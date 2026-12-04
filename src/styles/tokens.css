@@ -11,6 +11,11 @@
   --line: #e6ddce;
   --line-strong: #d3c7b4;
 
+  /* Canvas paper & ink (kept separate so the page can follow the theme) */
+  --canvas-paper: #fffdf8;
+  --canvas-ink: #1b1712;
+  --canvas-line: #e6ddce;
+
   /* Brand & AI Accents */
   --accent: #d98324;
   --accent-ink: #5c3208;
@@ -60,6 +65,11 @@
   --line: #2e2821;
   --line-strong: #40382e;
 
+  /* A dark-parchment page with light ink; templates blend their tint into it. */
+  --canvas-paper: #1b1712;
+  --canvas-ink: #f4ede1;
+  --canvas-line: #3a332b;
+
   --accent: #f0a24a;
   --accent-ink: #fbe6cc;
   --accent-tint: #3a2a17;
@@ -73,4 +83,6 @@
 
   --shadow-paper: 0 1px 2px rgba(0, 0, 0, 0.25), 0 8px 24px rgba(0, 0, 0, 0.35);
   --shadow-lift: 0 24px 60px rgba(0, 0, 0, 0.55);
+  --shadow-tool:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 8px 16px rgba(0, 0, 0, 0.5);
 }

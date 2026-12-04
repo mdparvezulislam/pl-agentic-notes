@@ -1,0 +1,20 @@
+import type { Metadata } from "next";
+import { ResetPasswordScreen } from "@/components/auth/auth-form";
+
+export const metadata: Metadata = {
+  title: "Choose a new password — PL Agentic Notebook",
+  description: "Set a new password for your PL Agentic Notebook account.",
+  robots: { index: false, follow: false },
+};
+
+export default async function ResetPasswordPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ token?: string; error?: string }>;
+}) {
+  const params = await searchParams;
+  const token = typeof params.token === "string" ? params.token : "";
+  const invalidToken = params.error === "INVALID_TOKEN" || !token;
+
+  return <ResetPasswordScreen token={token} invalidToken={invalidToken} />;
+}

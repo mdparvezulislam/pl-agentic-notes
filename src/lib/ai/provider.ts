@@ -7,20 +7,26 @@ import type { LanguageModel } from "ai";
 import { AppError } from "@/lib/errors";
 import { getEnv } from "@/lib/env";
 
-export type AiProviderId = "google" | "anthropic" | "openai";
-export type ResolvedProvider = AiProviderId | "cloudhike";
+export type ModelTier = "haiku" | "sonnet" | "fast";
+export type ResolvedProvider = "cloudhike" | "anthropic" | "google" | "openai";
 
 export type ResolvedModel = {
   model: LanguageModel;
   provider: ResolvedProvider;
   modelId: string;
+  tier: ModelTier;
 };
 
 /**
- * Prefer the CloudHike AI gateway when configured (one key, one bill, no
- * per-provider accounts). Fall back to direct provider keys for local dev.
+ * Model policy (product spec):
+ *   haiku  → default for chat, PDF Q&A, scheduler, AI cursor (cheap + fast)
+ *   sonnet → write-to-notebook / hard reasoning (opt-in)
+ *   fast   → classification, titles, tiny helper calls
+ *
+ * CloudHike's AI gateway is preferred because it is one key, one bill and an
+ * OpenAI-compatible endpoint. Direct provider keys remain as a local fallback.
  */
-export function getLanguageModel(preferred: AiProviderId = "google"): ResolvedModel {
+export function getLanguageModel(tier: ModelTier = "haiku"): ResolvedModel {
   const env = getEnv();
 
   if (env.AI_BASE_URL && env.AI_API_KEY) {
@@ -29,44 +35,31 @@ export function getLanguageModel(preferred: AiProviderId = "google"): ResolvedMo
       baseURL: env.AI_BASE_URL,
       apiKey: env.AI_API_KEY,
     });
-
     const modelId =
-      preferred === "anthropic"
+      tier === "sonnet"
         ? env.AI_MODEL_AGENT
-        : preferred === "openai"
-          ? env.AI_MODEL_FAST
-          : env.AI_MODEL_CHEAP;
-
-    return { model: cloudhike(modelId), provider: "cloudhike", modelId };
+        : tier === "fast"
+          ? env.AI_MODEL_CHEAP
+          : env.AI_MODEL_FAST;
+    return { model: cloudhike(modelId), provider: "cloudhike", modelId, tier };
   }
 
-  if (preferred === "google" && env.GOOGLE_GENERATIVE_AI_API_KEY) {
-    const google = createGoogleGenerativeAI({ apiKey: env.GOOGLE_GENERATIVE_AI_API_KEY });
-    return { model: google("gemini-2.5-flash"), provider: "google", modelId: "gemini-2.5-flash" };
-  }
-  if (preferred === "anthropic" && env.ANTHROPIC_API_KEY) {
-    const anthropic = createAnthropic({ apiKey: env.ANTHROPIC_API_KEY });
-    const modelId = "claude-haiku-4-5-20251001";
-    return { model: anthropic(modelId), provider: "anthropic", modelId };
-  }
-  if (preferred === "openai" && env.OPENAI_API_KEY) {
-    const openai = createOpenAI({ apiKey: env.OPENAI_API_KEY });
-    return { model: openai("gpt-4o-mini"), provider: "openai", modelId: "gpt-4o-mini" };
-  }
-
-  // Fallback to whichever direct key exists.
-  if (env.GOOGLE_GENERATIVE_AI_API_KEY) {
-    const google = createGoogleGenerativeAI({ apiKey: env.GOOGLE_GENERATIVE_AI_API_KEY });
-    return { model: google("gemini-2.5-flash"), provider: "google", modelId: "gemini-2.5-flash" };
-  }
+  const anthropicId = tier === "sonnet" ? "claude-sonnet-4-5" : "claude-haiku-4-5";
   if (env.ANTHROPIC_API_KEY) {
     const anthropic = createAnthropic({ apiKey: env.ANTHROPIC_API_KEY });
-    const modelId = "claude-haiku-4-5-20251001";
-    return { model: anthropic(modelId), provider: "anthropic", modelId };
+    return { model: anthropic(anthropicId), provider: "anthropic", modelId: anthropicId, tier };
   }
+
+  if (env.GOOGLE_GENERATIVE_AI_API_KEY) {
+    const google = createGoogleGenerativeAI({ apiKey: env.GOOGLE_GENERATIVE_AI_API_KEY });
+    const modelId = "gemini-2.5-flash";
+    return { model: google(modelId), provider: "google", modelId, tier };
+  }
+
   if (env.OPENAI_API_KEY) {
     const openai = createOpenAI({ apiKey: env.OPENAI_API_KEY });
-    return { model: openai("gpt-4o-mini"), provider: "openai", modelId: "gpt-4o-mini" };
+    const modelId = tier === "haiku" ? "gpt-4o-mini" : "gpt-4o";
+    return { model: openai(modelId), provider: "openai", modelId, tier };
   }
 
   throw new AppError({
@@ -75,4 +68,11 @@ export function getLanguageModel(preferred: AiProviderId = "google"): ResolvedMo
     messageBn: "AI API Key কনফিগার করা নেই। অনুগ্রহ করে অ্যাডমিনের সাথে যোগাযোগ করুন।",
     messageEn: "No AI provider is configured.",
   });
+}
+
+/** Convenience for UI copy; never exposes keys. */
+export function getDefaultModelLabel(): string {
+  const env = getEnv();
+  if (env.AI_BASE_URL && env.AI_API_KEY) return env.AI_MODEL_FAST;
+  return "claude-haiku-4-5";
 }

@@ -2,18 +2,18 @@
 
 import { useState } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
-import {
-  RedoIcon,
-  UndoIcon,
-} from "@hugeicons/core-free-icons";
+import { HighlighterIcon, RedoIcon, UndoIcon } from "@hugeicons/core-free-icons";
 import {
   useNotebookDoc,
   type ActiveTool,
   type DockPosition,
+  type ShapeKind,
   type StickyColorName,
 } from "@/store/use-notebook-doc";
+import { usePrefersReducedMotion } from "@/components/workspace/use-workspace-preferences";
 
 const SWATCHES = ["#1B1712", "#D98324", "#0F766E", "#DC2626", "#2563EB", "#7C3AED", "#16A34A"];
+const SHAPE_COLORS = ["#1B1712", "#D98324", "#0F766E", "#DC2626", "#2563EB", "#7C3AED"];
 const STICKY_COLORS: { name: StickyColorName; hex: string }[] = [
   { name: "yellow", hex: "#FFE79A" },
   { name: "pink", hex: "#FFD3E0" },
@@ -23,9 +23,15 @@ const STICKY_COLORS: { name: StickyColorName; hex: string }[] = [
   { name: "orange", hex: "#FFDCC2" },
 ];
 
-function PenSvg({ color, active }: { color: string; active: boolean }) {
+function PenSvg({ color, active, motion }: { color: string; active: boolean; motion: boolean }) {
   return (
-    <svg viewBox="0 0 32 64" className={`h-11 w-6 transition-transform ${active ? "-translate-y-2 -rotate-6" : ""}`}>
+    <svg
+      viewBox="0 0 32 64"
+      className={`h-11 w-6 ${motion ? "transition-transform" : ""} ${
+        active && motion ? "-translate-y-2 -rotate-6" : ""
+      }`}
+      aria-hidden="true"
+    >
       <defs>
         <linearGradient id="penBody" x1="0" y1="0" x2="1" y2="0">
           <stop offset="0%" stopColor="#334155" />
@@ -41,9 +47,15 @@ function PenSvg({ color, active }: { color: string; active: boolean }) {
   );
 }
 
-function PencilSvg({ color, active }: { color: string; active: boolean }) {
+function PencilSvg({ color, active, motion }: { color: string; active: boolean; motion: boolean }) {
   return (
-    <svg viewBox="0 0 32 64" className={`h-11 w-6 transition-transform ${active ? "-translate-y-2 -rotate-6" : ""}`}>
+    <svg
+      viewBox="0 0 32 64"
+      className={`h-11 w-6 ${motion ? "transition-transform" : ""} ${
+        active && motion ? "-translate-y-2 -rotate-6" : ""
+      }`}
+      aria-hidden="true"
+    >
       <defs>
         <linearGradient id="woodGrad" x1="0" y1="0" x2="1" y2="0">
           <stop offset="0%" stopColor="#F59E0B" />
@@ -60,9 +72,15 @@ function PencilSvg({ color, active }: { color: string; active: boolean }) {
   );
 }
 
-function HighlighterSvg({ color, active }: { color: string; active: boolean }) {
+function HighlighterSvg({ color, active, motion }: { color: string; active: boolean; motion: boolean }) {
   return (
-    <svg viewBox="0 0 36 64" className={`h-11 w-7 transition-transform ${active ? "-translate-y-2 -rotate-6" : ""}`}>
+    <svg
+      viewBox="0 0 36 64"
+      className={`h-11 w-7 ${motion ? "transition-transform" : ""} ${
+        active && motion ? "-translate-y-2 -rotate-6" : ""
+      }`}
+      aria-hidden="true"
+    >
       <polygon points="12,5 24,2 24,14 12,14" fill={color} />
       <rect x="9" y="14" width="18" height="42" rx="4" fill="#F8FAFC" stroke="#CBD5E1" strokeWidth="1.5" />
       <rect x="9" y="26" width="18" height="16" fill={color} opacity="0.85" />
@@ -70,9 +88,15 @@ function HighlighterSvg({ color, active }: { color: string; active: boolean }) {
   );
 }
 
-function EraserSvg({ active }: { active: boolean }) {
+function EraserSvg({ active, motion }: { active: boolean; motion: boolean }) {
   return (
-    <svg viewBox="0 0 34 64" className={`h-11 w-6 transition-transform ${active ? "-translate-y-2 -rotate-6" : ""}`}>
+    <svg
+      viewBox="0 0 34 64"
+      className={`h-11 w-6 ${motion ? "transition-transform" : ""} ${
+        active && motion ? "-translate-y-2 -rotate-6" : ""
+      }`}
+      aria-hidden="true"
+    >
       <rect x="7" y="8" width="20" height="20" rx="4" fill="#F472B6" />
       <rect x="7" y="24" width="20" height="32" rx="4" fill="#60A5FA" />
       <rect x="9" y="26" width="4" height="28" rx="2" fill="#FFFFFF" opacity="0.3" />
@@ -80,9 +104,15 @@ function EraserSvg({ active }: { active: boolean }) {
   );
 }
 
-function LassoSvg({ active }: { active: boolean }) {
+function LassoSvg({ active, motion }: { active: boolean; motion: boolean }) {
   return (
-    <svg viewBox="0 0 32 64" className={`h-11 w-6 transition-transform ${active ? "-translate-y-2 -rotate-6" : ""}`}>
+    <svg
+      viewBox="0 0 32 64"
+      className={`h-11 w-6 ${motion ? "transition-transform" : ""} ${
+        active && motion ? "-translate-y-2 -rotate-6" : ""
+      }`}
+      aria-hidden="true"
+    >
       <ellipse
         cx="16"
         cy="26"
@@ -98,6 +128,39 @@ function LassoSvg({ active }: { active: boolean }) {
   );
 }
 
+function ShapeToolSvg({ color, active, motion }: { color: string; active: boolean; motion: boolean }) {
+  return (
+    <svg
+      viewBox="0 0 32 64"
+      className={`h-11 w-7 ${motion ? "transition-transform" : ""} ${
+        active && motion ? "-translate-y-2 -rotate-6" : ""
+      }`}
+      aria-hidden="true"
+    >
+      <rect x="6" y="10" width="20" height="14" rx="2" fill="none" stroke={color} strokeWidth="2" />
+      <circle cx="16" cy="40" r="9" fill="none" stroke={color} strokeWidth="2" />
+      <path d="M8 56h16" stroke={color} strokeWidth="2" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function StickyToolSvg({ color, active, motion }: { color: string; active: boolean; motion: boolean }) {
+  return (
+    <svg
+      viewBox="0 0 32 64"
+      className={`h-11 w-7 ${motion ? "transition-transform" : ""} ${
+        active && motion ? "-translate-y-2 -rotate-6" : ""
+      }`}
+      aria-hidden="true"
+    >
+      <path d="M6 8h20v32l-8 8H6z" fill={color} stroke="rgba(0,0,0,0.16)" strokeWidth="1.2" />
+      <path d="M18 48v-8h8z" fill="rgba(0,0,0,0.14)" />
+    </svg>
+  );
+}
+
+type PopoverTool = "pen" | "pencil" | "highlighter" | "eraser" | "shape" | "sticky";
+
 export function FloatingDrawingDock() {
   const {
     activeTool,
@@ -109,6 +172,8 @@ export function FloatingDrawingDock() {
     setEraserWidth,
     stickyColor,
     setStickyColor,
+    shapeKind,
+    setShapeKind,
     dockPosition,
     setDockPosition,
     undo,
@@ -117,19 +182,16 @@ export function FloatingDrawingDock() {
     future,
   } = useNotebookDoc();
 
-  const [popoverTool, setPopoverTool] = useState<"pen" | "pencil" | "highlighter" | "eraser" | null>(
-    null,
-  );
+  const reducedMotion = usePrefersReducedMotion();
+  const motion = !reducedMotion;
+  const [popoverTool, setPopoverTool] = useState<PopoverTool | null>(null);
 
-  function handleSelectTool(tool: ActiveTool) {
-    if (
-      activeTool === tool &&
-      (tool === "pen" || tool === "pencil" || tool === "highlighter" || tool === "eraser")
-    ) {
+  function handleSelectTool(tool: PopoverTool) {
+    if (activeTool === tool) {
       setPopoverTool((prev) => (prev === tool ? null : tool));
     } else {
-      setActiveTool(tool);
-      setPopoverTool(null);
+      setActiveTool(tool as ActiveTool);
+      setPopoverTool(tool === "pen" || tool === "pencil" || tool === "highlighter" ? tool : null);
     }
   }
 
@@ -142,27 +204,54 @@ export function FloatingDrawingDock() {
         : "right-4 top-1/2 -translate-y-1/2 flex-col";
 
   const activeConfig =
-    popoverTool && popoverTool !== "eraser" ? toolSettings[popoverTool] : null;
+    popoverTool && popoverTool !== "eraser" && popoverTool !== "sticky"
+      ? toolSettings[popoverTool]
+      : null;
+
+  const popoverPosition =
+    dockPosition === "bottom"
+      ? "bottom-16 left-1/2 -translate-x-1/2"
+      : dockPosition === "left"
+        ? "left-16 top-1/2 -translate-y-1/2"
+        : "right-16 top-1/2 -translate-y-1/2";
+
+  const dockLabel =
+    activeTool === "select"
+      ? "Select"
+      : activeTool === "hand"
+        ? "Hand"
+        : activeTool === "lasso"
+          ? "Lasso"
+          : activeTool === "ai_cursor"
+            ? "AI Cursor"
+            : activeTool === "text"
+              ? "Text"
+              : activeTool === "sticky"
+                ? "Sticky"
+                : activeTool === "shape"
+                  ? "Shape"
+                  : activeTool[0].toUpperCase() + activeTool.slice(1);
 
   return (
-    <div className={`fixed z-30 flex items-center gap-2 ${posClasses}`}>
-      {/* Tool Settings Popover */}
+    <div
+      className={`fixed z-30 flex items-center gap-2 ${posClasses}`}
+      role="toolbar"
+      aria-label="Drawing tools"
+    >
       {popoverTool && (
         <div
-          className={`absolute z-40 w-64 rounded-[var(--radius-lg)] border border-line bg-surface p-3.5 shadow-lift ${
-            dockPosition === "bottom"
-              ? "bottom-16 left-1/2 -translate-x-1/2"
-              : dockPosition === "left"
-                ? "left-16 top-1/2 -translate-y-1/2"
-                : "right-16 top-1/2 -translate-y-1/2"
-          }`}
+          role="dialog"
+          aria-label={`${popoverTool} settings`}
+          className={`absolute z-40 w-64 rounded-[var(--radius-lg)] border border-line bg-surface p-3.5 shadow-lift ${popoverPosition}`}
         >
           <div className="flex items-center justify-between border-b border-line pb-2">
-            <span className="text-xs font-semibold capitalize text-ink">{popoverTool} Settings</span>
+            <span className="text-xs font-semibold capitalize text-ink">
+              {popoverTool} settings
+            </span>
             <button
               type="button"
               onClick={() => setPopoverTool(null)}
-              className="text-xs text-muted hover:text-ink"
+              className="rounded px-1 text-xs text-muted hover:text-ink"
             >
               Done
             </button>
@@ -171,21 +260,25 @@ export function FloatingDrawingDock() {
           {popoverTool === "eraser" ? (
             <div className="mt-3 space-y-3">
               <div className="flex gap-2">
-                {(["stroke", "pixel"] as const).map((m) => (
+                {(["stroke", "pixel"] as const).map((mode) => (
                   <button
-                    key={m}
+                    key={mode}
                     type="button"
-                    onClick={() => setEraserMode(m)}
+                    onClick={() => setEraserMode(mode)}
+                    aria-pressed={eraserMode === mode}
                     className={`flex-1 rounded-[var(--radius-sm)] py-1.5 text-xs font-medium capitalize ${
-                      eraserMode === m
+                      eraserMode === mode
                         ? "bg-accent text-white"
                         : "border border-line bg-paper text-ink-soft"
                     }`}
                   >
-                    {m} Erase
+                    {mode} erase
                   </button>
                 ))}
               </div>
+              <p lang="bn" className="text-[11px] leading-relaxed text-muted">
+                পিক্সেল ইরেজার শুধু আঁচড়ানো অংশ মুছে দেয়।
+              </p>
               <div>
                 <label className="flex justify-between text-xs text-ink-soft">
                   <span>Size</span>
@@ -194,11 +287,90 @@ export function FloatingDrawingDock() {
                 <input
                   type="range"
                   min={8}
-                  max={48}
+                  max={64}
                   value={toolSettings.eraser.strokeWidth}
-                  onChange={(e) => setEraserWidth(Number(e.target.value))}
+                  onChange={(event) => setEraserWidth(Number(event.target.value))}
+                  aria-label="Eraser size"
                   className="mt-1 w-full accent-accent"
                 />
+              </div>
+            </div>
+          ) : popoverTool === "shape" ? (
+            <div className="mt-3 space-y-3">
+              <div className="grid grid-cols-2 gap-1.5">
+                {(["rectangle", "ellipse", "line", "arrow"] as ShapeKind[]).map((kind) => (
+                  <button
+                    key={kind}
+                    type="button"
+                    onClick={() => {
+                      setShapeKind(kind);
+                      setActiveTool("shape");
+                    }}
+                    aria-pressed={shapeKind === kind}
+                    className={`rounded-[var(--radius-sm)] border py-1.5 text-xs font-medium capitalize ${
+                      shapeKind === kind
+                        ? "border-accent bg-accent-tint text-accent-ink"
+                        : "border-line bg-paper text-ink-soft"
+                    }`}
+                  >
+                    {kind}
+                  </button>
+                ))}
+              </div>
+              <div>
+                <p className="mb-1 flex justify-between text-xs text-ink-soft">
+                  <span>Colour</span>
+                  <span lang="bn">রং মনে রাখা হবে</span>
+                </p>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {SHAPE_COLORS.map((hex) => (
+                    <button
+                      key={hex}
+                      type="button"
+                      onClick={() => updateToolSetting("shape", { color: hex })}
+                      aria-label={`Shape colour ${hex}`}
+                      aria-pressed={toolSettings.shape.color.toLowerCase() === hex.toLowerCase()}
+                      className={`h-6 w-6 rounded-full border-2 ${
+                        toolSettings.shape.color.toLowerCase() === hex.toLowerCase()
+                          ? "scale-110 border-accent"
+                          : "border-line"
+                      }`}
+                      style={{ backgroundColor: hex }}
+                    />
+                  ))}
+                  <input
+                    type="color"
+                    aria-label="Custom shape colour"
+                    value={toolSettings.shape.color}
+                    onChange={(event) => updateToolSetting("shape", { color: event.target.value })}
+                    className="h-6 w-6 cursor-pointer rounded-full border border-line bg-transparent p-0"
+                  />
+                </div>
+              </div>
+            </div>
+          ) : popoverTool === "sticky" ? (
+            <div className="mt-3">
+              <p className="mb-1 flex justify-between text-xs text-ink-soft">
+                <span>Note colour</span>
+                <span lang="bn">স্টিকি নোটের রং</span>
+              </p>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {STICKY_COLORS.map((swatch) => (
+                  <button
+                    key={swatch.name}
+                    type="button"
+                    onClick={() => {
+                      setStickyColor(swatch.name);
+                      setActiveTool("sticky");
+                    }}
+                    aria-label={`Sticky note ${swatch.name}`}
+                    aria-pressed={stickyColor === swatch.name}
+                    className={`h-6 w-6 rounded-full border-2 ${
+                      stickyColor === swatch.name ? "scale-110 border-ink" : "border-line"
+                    }`}
+                    style={{ backgroundColor: swatch.hex }}
+                  />
+                ))}
               </div>
             </div>
           ) : (
@@ -210,18 +382,19 @@ export function FloatingDrawingDock() {
                       key={hex}
                       type="button"
                       onClick={() => updateToolSetting(popoverTool, { color: hex })}
-                      aria-label={`Color ${hex}`}
+                      aria-label={`Colour ${hex}`}
+                      aria-pressed={activeConfig.color === hex}
                       className={`h-6 w-6 rounded-full border-2 ${
-                        activeConfig.color === hex ? "border-accent scale-110" : "border-line"
+                        activeConfig.color === hex ? "scale-110 border-accent" : "border-line"
                       }`}
                       style={{ backgroundColor: hex }}
                     />
                   ))}
                   <input
                     type="color"
-                    aria-label="Custom color"
+                    aria-label="Custom colour"
                     value={activeConfig.color}
-                    onChange={(e) => updateToolSetting(popoverTool, { color: e.target.value })}
+                    onChange={(event) => updateToolSetting(popoverTool, { color: event.target.value })}
                     className="h-6 w-6 cursor-pointer rounded-full border border-line bg-transparent p-0"
                   />
                 </div>
@@ -237,9 +410,10 @@ export function FloatingDrawingDock() {
                     max={popoverTool === "highlighter" ? 36 : 16}
                     step={0.5}
                     value={activeConfig.strokeWidth}
-                    onChange={(e) =>
-                      updateToolSetting(popoverTool, { strokeWidth: Number(e.target.value) })
+                    onChange={(event) =>
+                      updateToolSetting(popoverTool, { strokeWidth: Number(event.target.value) })
                     }
+                    aria-label="Stroke thickness"
                     className="mt-1 w-full accent-accent"
                   />
                 </div>
@@ -256,9 +430,10 @@ export function FloatingDrawingDock() {
                       max={0.7}
                       step={0.05}
                       value={activeConfig.opacity}
-                      onChange={(e) =>
-                        updateToolSetting(popoverTool, { opacity: Number(e.target.value) })
+                      onChange={(event) =>
+                        updateToolSetting(popoverTool, { opacity: Number(event.target.value) })
                       }
+                      aria-label="Highlighter opacity"
                       className="mt-1 w-full accent-accent"
                     />
                   </div>
@@ -269,20 +444,24 @@ export function FloatingDrawingDock() {
         </div>
       )}
 
-      {/* 3D Pencil-Case Tray */}
       <div
         className={`flex items-center gap-1.5 rounded-[var(--radius-xl)] border border-line-strong bg-surface/95 px-3 py-2 shadow-tool backdrop-blur-md ${
           isVertical ? "flex-col" : "flex-row"
         }`}
       >
+        <span className="sr-only" aria-live="polite">
+          {dockLabel} tool selected
+        </span>
+
         <button
           type="button"
           onClick={() => handleSelectTool("pen")}
           title="Pen (P)"
           aria-label="Pen tool (P)"
+          aria-pressed={activeTool === "pen"}
           className="rounded-[var(--radius-md)] px-1.5 py-0.5 hover:bg-paper-deep"
         >
-          <PenSvg color={toolSettings.pen.color} active={activeTool === "pen"} />
+          <PenSvg color={toolSettings.pen.color} active={activeTool === "pen"} motion={motion} />
         </button>
 
         <button
@@ -290,9 +469,14 @@ export function FloatingDrawingDock() {
           onClick={() => handleSelectTool("pencil")}
           title="Pencil (B)"
           aria-label="Pencil tool (B)"
+          aria-pressed={activeTool === "pencil"}
           className="rounded-[var(--radius-md)] px-1.5 py-0.5 hover:bg-paper-deep"
         >
-          <PencilSvg color={toolSettings.pencil.color} active={activeTool === "pencil"} />
+          <PencilSvg
+            color={toolSettings.pencil.color}
+            active={activeTool === "pencil"}
+            motion={motion}
+          />
         </button>
 
         <button
@@ -300,11 +484,13 @@ export function FloatingDrawingDock() {
           onClick={() => handleSelectTool("highlighter")}
           title="Highlighter (H)"
           aria-label="Highlighter tool (H)"
+          aria-pressed={activeTool === "highlighter"}
           className="rounded-[var(--radius-md)] px-1.5 py-0.5 hover:bg-paper-deep"
         >
           <HighlighterSvg
             color={toolSettings.highlighter.color}
             active={activeTool === "highlighter"}
+            motion={motion}
           />
         </button>
 
@@ -313,47 +499,102 @@ export function FloatingDrawingDock() {
           onClick={() => handleSelectTool("eraser")}
           title="Eraser (E)"
           aria-label="Eraser tool (E)"
+          aria-pressed={activeTool === "eraser"}
           className="rounded-[var(--radius-md)] px-1.5 py-0.5 hover:bg-paper-deep"
         >
-          <EraserSvg active={activeTool === "eraser"} />
+          <EraserSvg active={activeTool === "eraser"} motion={motion} />
         </button>
 
         <button
           type="button"
-          onClick={() => handleSelectTool("lasso")}
-          title="Lasso Select (L)"
+          onClick={() => {
+            setActiveTool("lasso");
+            setPopoverTool(null);
+          }}
+          title="Lasso select (L)"
           aria-label="Lasso select tool (L)"
+          aria-pressed={activeTool === "lasso"}
           className="rounded-[var(--radius-md)] px-1.5 py-0.5 hover:bg-paper-deep"
         >
-          <LassoSvg active={activeTool === "lasso"} />
+          <LassoSvg active={activeTool === "lasso"} motion={motion} />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => handleSelectTool("shape")}
+          title="Shapes (S)"
+          aria-label="Shape tool (S)"
+          aria-pressed={activeTool === "shape"}
+          className="rounded-[var(--radius-md)] px-1.5 py-0.5 hover:bg-paper-deep"
+        >
+          <ShapeToolSvg
+            color={toolSettings.shape.color}
+            active={activeTool === "shape"}
+            motion={motion}
+          />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => handleSelectTool("sticky")}
+          title="Sticky note (N)"
+          aria-label="Sticky note tool (N)"
+          aria-pressed={activeTool === "sticky"}
+          className="rounded-[var(--radius-md)] px-1.5 py-0.5 hover:bg-paper-deep"
+        >
+          <StickyToolSvg
+            color={STICKY_COLORS.find((c) => c.name === stickyColor)?.hex ?? "#FFE79A"}
+            active={activeTool === "sticky"}
+            motion={motion}
+          />
         </button>
 
         <div className={isVertical ? "my-1 h-px w-6 bg-line" : "mx-1 h-6 w-px bg-line"} />
 
-        {/* Sticky color quick swatches */}
-        <div className={`hidden items-center gap-1 sm:flex ${isVertical ? "flex-col" : "flex-row"}`}>
-          {STICKY_COLORS.slice(0, 4).map((sc) => (
-            <button
-              key={sc.name}
-              type="button"
-              onClick={() => {
-                setStickyColor(sc.name);
-                setActiveTool("sticky");
-              }}
-              aria-label={`Sticky note ${sc.name}`}
-              className={`h-4 w-4 rounded-full border ${
-                activeTool === "sticky" && stickyColor === sc.name
-                  ? "scale-110 border-ink"
-                  : "border-line-strong"
-              }`}
-              style={{ backgroundColor: sc.hex }}
-            />
-          ))}
-        </div>
+        {/* Quick palettes stay in the tray; full settings open in the popover. */}
+        {activeTool === "shape" ? (
+          <div className={`flex items-center gap-1 ${isVertical ? "flex-col" : "flex-row"}`}>
+            {SHAPE_COLORS.slice(0, 5).map((hex) => (
+              <button
+                key={hex}
+                type="button"
+                onClick={() => updateToolSetting("shape", { color: hex })}
+                aria-label={`Shape colour ${hex}`}
+                aria-pressed={toolSettings.shape.color.toLowerCase() === hex.toLowerCase()}
+                className={`h-4 w-4 rounded-full border ${
+                  toolSettings.shape.color.toLowerCase() === hex.toLowerCase()
+                    ? "scale-110 border-ink"
+                    : "border-line-strong"
+                }`}
+                style={{ backgroundColor: hex }}
+              />
+            ))}
+          </div>
+        ) : (
+          <div className={`flex items-center gap-1 ${isVertical ? "flex-col" : "flex-row"}`}>
+            {STICKY_COLORS.slice(0, 4).map((swatch) => (
+              <button
+                key={swatch.name}
+                type="button"
+                onClick={() => {
+                  setStickyColor(swatch.name);
+                  setActiveTool("sticky");
+                }}
+                aria-label={`Sticky note ${swatch.name}`}
+                aria-pressed={activeTool === "sticky" && stickyColor === swatch.name}
+                className={`h-4 w-4 rounded-full border ${
+                  activeTool === "sticky" && stickyColor === swatch.name
+                    ? "scale-110 border-ink"
+                    : "border-line-strong"
+                }`}
+                style={{ backgroundColor: swatch.hex }}
+              />
+            ))}
+          </div>
+        )}
 
         <div className={isVertical ? "my-1 h-px w-6 bg-line" : "mx-1 h-6 w-px bg-line"} />
 
-        {/* Undo / Redo */}
         <button
           type="button"
           onClick={undo}
@@ -375,19 +616,31 @@ export function FloatingDrawingDock() {
           <HugeiconsIcon icon={RedoIcon} size={17} />
         </button>
 
-        {/* Dock Position Cycle */}
         <button
           type="button"
           onClick={() => {
             const order: DockPosition[] = ["bottom", "left", "right"];
-            const next = order[(order.indexOf(dockPosition) + 1) % order.length];
-            setDockPosition(next);
+            setDockPosition(order[(order.indexOf(dockPosition) + 1) % order.length]);
           }}
-          title="Move dock (Bottom / Left / Right)"
+          title="Move dock (bottom / left / right)"
           aria-label="Move tool dock position"
           className="hidden h-7 items-center rounded-[var(--radius-sm)] border border-line px-1.5 text-[10px] font-medium uppercase text-muted hover:bg-paper-deep sm:inline-flex"
         >
           {dockPosition[0]}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setActiveTool("highlighter");
+            setPopoverTool(null);
+          }}
+          title="Highlighter quick select (H)"
+          aria-label="Highlighter tool (H)"
+          aria-pressed={activeTool === "highlighter"}
+          className="hidden h-7 w-7 items-center justify-center rounded-[var(--radius-sm)] text-ink-soft hover:bg-paper-deep lg:inline-flex"
+        >
+          <HugeiconsIcon icon={HighlighterIcon} size={14} />
         </button>
       </div>
     </div>

@@ -74,11 +74,25 @@ const ServerEnvSchema = z.object({
   STRIPE_WEBHOOK_SECRET: z.string().optional(),
   STRIPE_PRICE_MONTHLY: z.string().optional(),
   STRIPE_PRICE_YEARLY: z.string().optional(),
+  STRIPE_PORTAL_RETURN_URL: z.string().url().optional(),
 
-  // CloudHike Connect
+  // CloudHike Connect (developer app registration → client id + secret)
   CLOUDHIKE_CLIENT_ID: z.string().optional(),
+  CLOUDHIKE_CLIENT_KEY: z.string().optional(), // alias accepted by the dashboard
   CLOUDHIKE_CLIENT_SECRET: z.string().optional(),
-  CLOUDHIKE_API_URL: z.string().url().default("https://cloudhike.dev/api"),
+  CLOUDHIKE_CONNECT_URL: z.string().url().default("https://cloudhike.dev/connect"),
+  CLOUDHIKE_TOKEN_URL: z
+    .string()
+    .url()
+    .default("https://cloudhike.dev/api/connect/token"),
+  CLOUDHIKE_API_URL: z.string().url().default("https://cloudhike.dev/api/v1"),
+  CLOUDHIKE_MCP_URL: z.string().url().default("https://cloudhike.dev/api/mcp"),
+
+  // Transactional email (CloudHike Email or Resend). Optional.
+  EMAIL_API_URL: z.string().url().optional(),
+  EMAIL_API_KEY: z.string().optional(),
+  EMAIL_FROM: z.string().optional(),
+  RESEND_API_KEY: z.string().optional(),
 
   // Infra
   REDIS_URL: z.string().optional(),
@@ -87,6 +101,11 @@ const ServerEnvSchema = z.object({
   POSTHOG_HOST: z.string().url().default("https://us.i.posthog.com"),
   LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
   CRON_SECRET: z.string().optional(),
+
+  // Usage / limits (server-side source of truth; UI reads via props, never env)
+  FALLBACK_AI_MODEL: z.string().default("anthropic/claude-haiku-4.5"),
+  MAX_UPLOAD_MB: z.coerce.number().int().positive().default(5),
+  MAX_IMAGE_MB: z.coerce.number().int().positive().default(8),
 
   // Optional local payments (Phase 10)
   BKASH_ENABLED: boolish,
@@ -118,6 +137,30 @@ export function getAdminEmails(env: ServerEnv = getEnv()): Set<string> {
       .map((value) => value.trim().toLowerCase())
       .filter(Boolean),
   );
+}
+
+/** CloudHike developer apps may expose the id as "client id" or "client key". */
+export function getCloudHikeClientId(env: ServerEnv = getEnv()): string | null {
+  return env.CLOUDHIKE_CLIENT_ID ?? env.CLOUDHIKE_CLIENT_KEY ?? null;
+}
+
+export function isStripeConfigured(env: ServerEnv = getEnv()): boolean {
+  return Boolean(env.STRIPE_SECRET_KEY && env.STRIPE_PRICE_MONTHLY && env.STRIPE_PRICE_YEARLY);
+}
+
+export function isCloudHikeConnectConfigured(env: ServerEnv = getEnv()): boolean {
+  return Boolean(getCloudHikeClientId(env) && env.CLOUDHIKE_CLIENT_SECRET);
+}
+
+export function getPlanPricing(env: ServerEnv = getEnv()) {
+  return {
+    free: 0,
+    monthly: env.PLAN_MONTHLY_USD,
+    yearly: env.PLAN_YEARLY_USD,
+    currency: "USD" as const,
+    monthlyBdt: env.NEXT_PUBLIC_PRO_MONTHLY_BDT,
+    yearlyBdt: env.NEXT_PUBLIC_PRO_YEARLY_BDT,
+  };
 }
 
 const REQUIRED_IN_PRODUCTION = [

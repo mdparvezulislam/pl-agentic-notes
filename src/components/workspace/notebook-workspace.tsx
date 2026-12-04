@@ -1,12 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Group, Panel, Separator } from "react-resizable-panels";
 import { toast } from "sonner";
 import {
   useNotebookDoc,
   type CanvasElement,
   type NotebookPageModel,
+  type PersistedToolSettings,
 } from "@/store/use-notebook-doc";
 import { WorkspaceHeader } from "@/components/workspace/workspace-header";
 import { PageSidebar } from "@/components/workspace/page-sidebar";
@@ -15,12 +17,35 @@ import { FloatingDrawingDock } from "@/components/workspace/floating-drawing-doc
 import { AiAgentDrawer } from "@/components/workspace/ai-agent-drawer";
 import { VoiceRecorderBar } from "@/components/workspace/voice-recorder-bar";
 import { ExportShareModal } from "@/components/workspace/export-share-modal";
+import type { InsertKind } from "@/components/workspace/insert-menu";
+import { detectVideoProvider } from "@/components/workspace/canvas-utils";
+import { useToolSettingsPersistence } from "@/components/workspace/tool-settings-persistence";
+import { useIsDesktop } from "@/components/workspace/use-workspace-preferences";
 
 interface NotebookWorkspaceProps {
   notebookId: string;
   notebookTitle: string;
   initialPages: NotebookPageModel[];
   initialElements: CanvasElement[];
+  initialToolSettings?: PersistedToolSettings | null;
+}
+
+interface UploadResponse {
+  assetId?: string;
+  url?: string;
+  kind?: string;
+  mime?: string;
+  name?: string;
+  size?: number;
+  error?: { messageBn?: string };
+}
+
+interface LinkPreviewResponse {
+  url?: string;
+  title?: string;
+  description?: string;
+  thumbnailUrl?: string;
+  provider?: "youtube" | "vimeo" | "web";
 }
 
 export function NotebookWorkspace({
@@ -28,21 +53,25 @@ export function NotebookWorkspace({
   notebookTitle,
   initialPages,
   initialElements,
+  initialToolSettings = null,
 }: NotebookWorkspaceProps) {
+  const router = useRouter();
+  const isDesktop = useIsDesktop();
+
   const {
     hydrate,
     setNotebookTitle,
+    pages,
     activePageId,
     elementsByPage,
     dirtyUpserts,
     dirtyDeletes,
-    setSaveStatus,
-    clearDirtyForPage,
     addPageLocal,
     updatePageTemplateLocal,
     removePageLocal,
     addElement,
     setActiveTool,
+    setSelectedIds,
     undo,
     redo,
     copySelected,
@@ -51,10 +80,16 @@ export function NotebookWorkspace({
     aiDrawerOpen,
   } = useNotebookDoc();
 
+  useToolSettingsPersistence(initialToolSettings);
+
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [voiceOpen, setVoiceOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
+
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const savingRef = useRef(false);
+  const flushDirtyRef = useRef<() => Promise<void>>(async () => {});
 
   useEffect(() => {
     hydrate({
@@ -65,168 +100,304 @@ export function NotebookWorkspace({
     });
   }, [hydrate, notebookId, notebookTitle, initialPages, initialElements]);
 
-  const flushDirty = useCallback(async () => {
-    const state = useNotebookDoc.getState();
-    const pageIds = new Set([
-      ...Object.keys(state.dirtyUpserts),
-      ...Object.keys(state.dirtyDeletes),
-    ]);
+  // Sidebar starts collapsed on phones so the canvas is never squeezed.
+  useEffect(() => {
+    if (!isDesktop) setSidebarOpen(false);
+  }, [isDesktop]);
 
-    const pendingPages = Array.from(pageIds).filter((pid) => {
-      const ups = Object.keys(state.dirtyUpserts[pid] ?? {}).length;
-      const dels = (state.dirtyDeletes[pid] ?? []).length;
-      return ups > 0 || dels > 0;
+  const flushDirty = useCallback(async () => {
+    if (savingRef.current) {
+      // A save is already in flight; make sure edits made during it get retried.
+      if (!retryTimerRef.current) {
+        retryTimerRef.current = setTimeout(() => {
+          retryTimerRef.current = null;
+          void flushDirtyRef.current();
+        }, 400);
+      }
+      return;
+    }
+    const initialState = useNotebookDoc.getState();
+    const livePageIds = new Set(initialState.pages.map((page) => page.id));
+    const pendingPages = Array.from(
+      new Set([
+        ...Object.keys(initialState.dirtyUpserts),
+        ...Object.keys(initialState.dirtyDeletes),
+      ]),
+    ).filter((pageId) => {
+      if (!livePageIds.has(pageId)) return false;
+      const upserts = Object.keys(initialState.dirtyUpserts[pageId] ?? {}).length;
+      const deletes = (initialState.dirtyDeletes[pageId] ?? []).length;
+      return upserts > 0 || deletes > 0;
     });
 
-    if (pendingPages.length === 0) return;
-
-    setSaveStatus("saving");
-    try {
-      for (const pid of pendingPages) {
-        const upserts = Object.values(state.dirtyUpserts[pid] ?? {});
-        const deletes = state.dirtyDeletes[pid] ?? [];
-        const res = await fetch(`/api/notebooks/${notebookId}/elements`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ pageId: pid, upserts, deletes }),
-        });
-        if (!res.ok) throw new Error("Failed to save");
-        clearDirtyForPage(
-          pid,
-          upserts.map((u) => u.id),
-          deletes,
-        );
-      }
-      setSaveStatus("saved");
-    } catch {
-      setSaveStatus("error");
+    if (pendingPages.length === 0) {
+      if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
+      return;
     }
-  }, [notebookId, clearDirtyForPage, setSaveStatus]);
 
-  // 1.5s Debounced Autosave
+    savingRef.current = true;
+    const store = useNotebookDoc.getState();
+    store.setSaveStatus("saving");
+
+    try {
+      const MAX_BATCH = 100;
+      for (const pageId of pendingPages) {
+        const snapshot = useNotebookDoc.getState();
+        const upserts = Object.values(snapshot.dirtyUpserts[pageId] ?? {});
+        const deletes = [...(snapshot.dirtyDeletes[pageId] ?? [])];
+
+        const sendBatch = async (batch: CanvasElement[], batchDeletes: string[]) => {
+          const res = await fetch(`/api/notebooks/${notebookId}/elements`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ pageId, upserts: batch, deletes: batchDeletes }),
+          });
+          if (!res.ok) throw new Error("save failed");
+          useNotebookDoc.getState().clearDirtyForPage(pageId, batch, batchDeletes);
+        };
+
+        let sentDeletes = false;
+        for (let index = 0; index < upserts.length; index += MAX_BATCH) {
+          const batch = upserts.slice(index, index + MAX_BATCH);
+          const batchDeletes = sentDeletes ? [] : deletes;
+          await sendBatch(batch, batchDeletes);
+          sentDeletes = true;
+        }
+        if (!sentDeletes && deletes.length > 0) {
+          await sendBatch([], deletes);
+        }
+      }
+
+      const after = useNotebookDoc.getState();
+      const stillDirty =
+        Object.entries(after.dirtyUpserts).some(
+          ([pageId, map]) => livePageIds.has(pageId) && Object.keys(map).length > 0,
+        ) ||
+        Object.entries(after.dirtyDeletes).some(
+          ([pageId, list]) => livePageIds.has(pageId) && list.length > 0,
+        );
+
+      after.setSaveStatus(stillDirty ? "idle" : "saved");
+      if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
+      if (stillDirty) {
+        // Edits landed while the request was in flight — flush them next tick.
+        retryTimerRef.current = setTimeout(() => {
+          retryTimerRef.current = null;
+          void flushDirtyRef.current();
+        }, 300);
+      }
+    } catch {
+      useNotebookDoc.getState().setSaveStatus("error");
+      // Auto-retry once more shortly; the header also exposes a manual retry.
+      if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = setTimeout(() => {
+        retryTimerRef.current = null;
+        void flushDirtyRef.current();
+      }, 5000);
+    } finally {
+      savingRef.current = false;
+    }
+  }, [notebookId]);
+
+  useEffect(() => {
+    flushDirtyRef.current = flushDirty;
+  }, [flushDirty]);
+
+  // Debounced autosave.
   useEffect(() => {
     const hasDirty =
-      Object.values(dirtyUpserts).some((m) => Object.keys(m).length > 0) ||
-      Object.values(dirtyDeletes).some((d) => d.length > 0);
+      Object.values(dirtyUpserts).some((map) => Object.keys(map).length > 0) ||
+      Object.values(dirtyDeletes).some((list) => list.length > 0);
 
     if (!hasDirty) return;
 
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
     saveTimerRef.current = setTimeout(() => {
       void flushDirty();
-    }, 1500);
+    }, 1200);
 
     return () => {
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
     };
   }, [dirtyUpserts, dirtyDeletes, flushDirty]);
 
-  // Flush on page hide / blur
+  // Flush on tab hide.
   useEffect(() => {
-    const onHide = () => {
+    const onVisibilityChange = () => {
       if (document.visibilityState === "hidden") void flushDirty();
     };
-    window.addEventListener("visibilitychange", onHide);
-    return () => window.removeEventListener("visibilitychange", onHide);
+    window.addEventListener("visibilitychange", onVisibilityChange);
+    return () => window.removeEventListener("visibilitychange", onVisibilityChange);
   }, [flushDirty]);
 
-  // Keyboard shortcuts
+  // Warn before leaving with unsaved work.
   useEffect(() => {
-    function onKeyDown(e: KeyboardEvent) {
-      const target = e.target as HTMLElement | null;
-      const isTyping =
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      const state = useNotebookDoc.getState();
+      const dirty =
+        Object.values(state.dirtyUpserts).some((map) => Object.keys(map).length > 0) ||
+        Object.values(state.dirtyDeletes).some((list) => list.length > 0);
+      if (!dirty) return;
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, []);
+
+  useEffect(
+    () => () => {
+      if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+    },
+    [],
+  );
+
+  // Keyboard shortcuts (stable tool names: highlighter = H, hand = G).
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      const target = event.target as HTMLElement | null;
+      if (
         target &&
         (target.tagName === "INPUT" ||
           target.tagName === "TEXTAREA" ||
-          target.isContentEditable);
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
 
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
-        e.preventDefault();
-        if (e.shiftKey) redo();
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "z") {
+        event.preventDefault();
+        if (event.shiftKey) redo();
         else undo();
         return;
       }
-
-      if (isTyping) return;
-
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "c") {
-        e.preventDefault();
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "c") {
+        event.preventDefault();
         copySelected();
         return;
       }
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "v") {
-        e.preventDefault();
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "v") {
+        event.preventDefault();
         pasteClipboard();
         return;
       }
-      if (e.key === "Delete" || e.key === "Backspace") {
+
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+
+      if (event.key === "Delete" || event.key === "Backspace") {
         deleteSelected();
         return;
       }
 
-      const k = e.key.toLowerCase();
-      if (k === "v" || k === "escape") setActiveTool("select");
-      else if (k === "h") setActiveTool("hand");
-      else if (k === "l") setActiveTool("lasso");
-      else if (k === "t") setActiveTool("text");
-      else if (k === "n") setActiveTool("sticky");
-      else if (k === "s") setActiveTool("shape");
-      else if (k === "p") setActiveTool("pen");
-      else if (k === "b") setActiveTool("pencil");
-      else if (k === "e") setActiveTool("eraser");
+      if (event.key === "Escape") {
+        setActiveTool("select");
+        setSelectedIds([]);
+        return;
+      }
+
+      const key = event.key.toLowerCase();
+      if (key === "v") setActiveTool("select");
+      else if (key === "g") setActiveTool("hand");
+      else if (key === "l") setActiveTool("lasso");
+      else if (key === "t") setActiveTool("text");
+      else if (key === "n") setActiveTool("sticky");
+      else if (key === "s") setActiveTool("shape");
+      else if (key === "p") setActiveTool("pen");
+      else if (key === "b") setActiveTool("pencil");
+      else if (key === "h") setActiveTool("highlighter");
+      else if (key === "e") setActiveTool("eraser");
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [undo, redo, copySelected, pasteClipboard, deleteSelected, setActiveTool]);
+  }, [
+    undo,
+    redo,
+    copySelected,
+    pasteClipboard,
+    deleteSelected,
+    setActiveTool,
+    setSelectedIds,
+  ]);
 
   async function handleRenameNotebook(title: string) {
     setNotebookTitle(title);
-    await fetch(`/api/notebooks/${notebookId}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ title }),
-    });
+    try {
+      const res = await fetch(`/api/notebooks/${notebookId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title }),
+      });
+      if (!res.ok) toast.error("নোটবুকের নাম সেভ করা যায়নি।");
+    } catch {
+      toast.error("নোটবুকের নাম সেভ করা যায়নি।");
+    }
   }
 
   async function handleAddPage(duplicateFromPageId?: string) {
-    const res = await fetch(`/api/notebooks/${notebookId}/pages`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ duplicateFromPageId }),
-    });
-    const data = (await res.json()) as {
-      page?: NotebookPageModel;
-      elements?: CanvasElement[];
-    };
-    if (!res.ok || !data.page) {
-      toast.error("নতুন পেজ তৈরি করা যায়নি।");
-      return;
+    try {
+      const res = await fetch(`/api/notebooks/${notebookId}/pages`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ duplicateFromPageId }),
+      });
+      const data = (await res.json()) as {
+        page?: NotebookPageModel;
+        elements?: CanvasElement[];
+      };
+      if (!res.ok || !data.page) {
+        toast.error("নতুন পেজ তৈরি করা যায়নি।");
+        return;
+      }
+      addPageLocal(data.page, data.elements ?? []);
+      toast.success(`Page ${data.page.pageNumber} added`);
+    } catch {
+      toast.error("নতুন পেজ তৈরি করা যায়নি।");
     }
-    addPageLocal(data.page, data.elements ?? []);
-    toast.success(`Page ${data.page.pageNumber} added`);
   }
 
   async function handleDeletePage(pageId: string) {
-    const res = await fetch(`/api/notebooks/${notebookId}/pages`, {
-      method: "DELETE",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ pageId }),
-    });
-    if (!res.ok) {
-      toast.error("পেজ ডিলিট করা যায়নি।");
+    if (pages.length <= 1) {
+      toast.error("নোটবুকের শেষ পেজটি ডিলিট করা যাবে না।");
       return;
     }
-    removePageLocal(pageId);
-    toast.success("Page deleted");
+    try {
+      const res = await fetch(`/api/notebooks/${notebookId}/pages`, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pageId }),
+      });
+      if (!res.ok) {
+        toast.error("পেজ ডিলিট করা যায়নি।");
+        return;
+      }
+      removePageLocal(pageId);
+      toast.success("Page deleted");
+    } catch {
+      toast.error("পেজ ডিলিট করা যায়নি।");
+    }
   }
 
   async function handleChangeTemplate(pageId: string, template: string) {
+    const previous = pages.find((page) => page.id === pageId)?.template ?? "lined";
     updatePageTemplateLocal(pageId, template);
-    await fetch(`/api/notebooks/${notebookId}/pages`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ pageId, template }),
-    });
+    try {
+      const res = await fetch(`/api/notebooks/${notebookId}/pages`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pageId, template }),
+      });
+      if (!res.ok) {
+        updatePageTemplateLocal(pageId, previous);
+        toast.error("টেমপ্লেট পরিবর্তন সেভ করা যায়নি।");
+      }
+    } catch {
+      updatePageTemplateLocal(pageId, previous);
+      toast.error("টেমপ্লেট পরিবর্তন সেভ করা যায়নি।");
+    }
   }
 
   async function handleUploadMedia(file: File, kind: "image" | "file") {
@@ -234,73 +405,77 @@ export function NotebookWorkspace({
     const form = new FormData();
     form.append("file", file);
     form.append("kind", kind);
-    const res = await fetch("/api/upload", { method: "POST", body: form });
-    const data = (await res.json()) as {
-      assetId?: string;
-      url?: string;
-      fileName?: string;
-      mimeType?: string;
-      sizeBytes?: number;
-      error?: { messageBn?: string };
-    };
-    if (!res.ok || !data.url || !data.assetId) {
-      toast.error(data.error?.messageBn ?? "আপলোড করা যায়নি।");
-      return;
-    }
+    form.append("notebookId", notebookId);
 
-    const zIndex = (elementsByPage[activePageId]?.length ?? 0) + 1;
-    if (kind === "image") {
-      addElement({
-        id: crypto.randomUUID(),
-        pageId: activePageId,
-        type: "image",
-        x: 80,
-        y: 80,
-        width: 320,
-        height: 220,
-        rotation: 0,
-        zIndex,
-        content: { kind: "image", assetId: data.assetId, url: data.url, alt: file.name },
-        style: {},
-        createdBy: "user",
-      });
-    } else {
-      addElement({
-        id: crypto.randomUUID(),
-        pageId: activePageId,
-        type: "file",
-        x: 80,
-        y: 80,
-        width: 280,
-        height: 64,
-        rotation: 0,
-        zIndex,
-        content: {
-          kind: "file",
-          assetId: data.assetId,
-          url: data.url,
-          fileName: data.fileName ?? file.name,
-          mimeType: data.mimeType ?? file.type,
-          sizeBytes: data.sizeBytes ?? file.size,
-        },
-        style: {},
-        createdBy: "user",
-      });
+    try {
+      const res = await fetch("/api/upload", { method: "POST", body: form });
+      const data = (await res.json()) as UploadResponse;
+      if (!res.ok || !data.url || !data.assetId) {
+        toast.error(data.error?.messageBn ?? "আপলোড করা যায়নি।");
+        return;
+      }
+
+      const pageElements = elementsByPage[activePageId] ?? [];
+      const zIndex = (pageElements.at(-1)?.zIndex ?? 0) + 1;
+
+      if (data.kind === "image") {
+        addElement({
+          id: crypto.randomUUID(),
+          pageId: activePageId,
+          type: "image",
+          x: 96,
+          y: 120,
+          width: 320,
+          height: 220,
+          rotation: 0,
+          zIndex,
+          content: {
+            kind: "image",
+            assetId: data.assetId,
+            url: data.url,
+            alt: data.name ?? file.name,
+          },
+          style: {},
+          createdBy: "user",
+        });
+      } else {
+        addElement({
+          id: crypto.randomUUID(),
+          pageId: activePageId,
+          type: "file",
+          x: 96,
+          y: 120,
+          width: 300,
+          height: 64,
+          rotation: 0,
+          zIndex,
+          content: {
+            kind: "file",
+            assetId: data.assetId,
+            url: data.url,
+            fileName: data.name ?? file.name,
+            mimeType: data.mime ?? file.type,
+            sizeBytes: data.size ?? file.size,
+          },
+          style: {},
+          createdBy: "user",
+        });
+      }
+      setActiveTool("select");
+    } catch {
+      toast.error("আপলোড করা যায়নি।");
     }
-    setActiveTool("select");
   }
 
-  async function handleInsertBlock(
-    kind: "table" | "link" | "code" | "equation" | "bullet" | "ordered" | "checklist",
-    url?: string,
-  ) {
+  async function handleInsertBlock(kind: InsertKind, url?: string) {
     if (!activePageId) return;
-    const zIndex = (elementsByPage[activePageId]?.length ?? 0) + 1;
+    const pageElements = elementsByPage[activePageId] ?? [];
+    const zIndex = (pageElements.at(-1)?.zIndex ?? 0) + 1;
     const base = {
       id: crypto.randomUUID(),
       pageId: activePageId,
       x: 72,
-      y: 96 + (zIndex % 5) * 28,
+      y: 96 + ((zIndex % 6) * 26),
       rotation: 0,
       zIndex,
       style: {},
@@ -311,15 +486,15 @@ export function NotebookWorkspace({
       addElement({
         ...base,
         type: "table",
-        width: 420,
-        height: 150,
+        width: 440,
+        height: 156,
         content: {
           kind: "table",
           hasHeader: true,
           rows: [
-            ["Topic", "Key Idea", "Status"],
-            ["Lesson 1", "Summary note", "Done"],
-            ["Lesson 2", "Practice CQ", "Pending"],
+            ["Topic", "Key idea", "Status"],
+            ["Lesson 1", "Summary note", ""],
+            ["Lesson 2", "Practice CQ", ""],
           ],
         },
       });
@@ -327,8 +502,8 @@ export function NotebookWorkspace({
       addElement({
         ...base,
         type: "code",
-        width: 400,
-        height: 160,
+        width: 420,
+        height: 168,
         content: {
           kind: "code",
           language: "typescript",
@@ -339,8 +514,8 @@ export function NotebookWorkspace({
       addElement({
         ...base,
         type: "equation",
-        width: 340,
-        height: 84,
+        width: 360,
+        height: 92,
         content: {
           kind: "equation",
           latex: "E = mc^2 + \\frac{1}{2}mv^2",
@@ -351,86 +526,135 @@ export function NotebookWorkspace({
       addElement({
         ...base,
         type: "list",
-        width: 320,
-        height: 140,
+        width: 340,
+        height: 148,
         content: {
           kind: "list",
           variant: kind,
           items: [
-            { text: "First point / প্রথম পয়েন্ট", checked: false },
-            { text: "Second point / দ্বিতীয় পয়েন্ট", checked: false },
+            { text: "First point / প্রথম পয়েন্ট", checked: false },
+            { text: "Second point / দ্বিতীয় পয়েন্ট", checked: false },
           ],
         },
       });
     } else if (kind === "link" && url) {
-      const res = await fetch("/api/links/preview", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url }),
-      });
-      const preview = (await res.json()) as {
-        url: string;
-        title?: string;
-        description?: string;
-        thumbnailUrl?: string;
-        provider?: "youtube" | "vimeo" | "web";
-      };
+      let preview: LinkPreviewResponse | null = null;
+      try {
+        const res = await fetch("/api/links/preview", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ url }),
+        });
+        if (res.ok) preview = (await res.json()) as LinkPreviewResponse;
+      } catch {
+        preview = null;
+      }
+
+      // The route only reports youtube|web; detect Vimeo from the URL itself.
+      const provider =
+        detectVideoProvider(url) ??
+        (preview?.provider === "youtube" || preview?.provider === "vimeo"
+          ? preview.provider
+          : "web");
+
       addElement({
         ...base,
         type: "link",
-        width: 420,
-        height: 100,
+        width: 440,
+        height: detectVideoProvider(url) ? 240 : 112,
         content: {
           kind: "link",
-          url: preview.url ?? url,
-          title: preview.title,
-          description: preview.description,
-          thumbnailUrl: preview.thumbnailUrl,
-          provider: preview.provider,
+          url: preview?.url ?? url,
+          title: preview?.title,
+          description: preview?.description,
+          thumbnailUrl: preview?.thumbnailUrl,
+          provider,
         },
       });
+    } else {
+      return;
     }
     setActiveTool("select");
   }
 
+  async function handleDeleteNotebook() {
+    try {
+      const res = await fetch(`/api/notebooks/${notebookId}`, { method: "DELETE" });
+      if (!res.ok) {
+        toast.error("নোটবুক ডিলিট করা যায়নি।");
+        return;
+      }
+      toast.success("Notebook deleted");
+      router.push("/dashboard");
+    } catch {
+      toast.error("নোটবুক ডিলিট করা যায়নি।");
+    }
+  }
+
+  const handleRetrySave = useCallback(() => {
+    if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
+    retryTimerRef.current = null;
+    void flushDirty();
+  }, [flushDirty]);
+
+  const drawerVisible = aiDrawerOpen;
+  const showDesktopSplit = drawerVisible && isDesktop;
+
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-paper text-ink">
+    <div className="flex h-[100dvh] flex-col overflow-hidden bg-paper text-ink">
       <WorkspaceHeader
         sidebarOpen={sidebarOpen}
-        onToggleSidebar={() => setSidebarOpen((p) => !p)}
+        onToggleSidebar={() => setSidebarOpen((previous) => !previous)}
         voiceOpen={voiceOpen}
-        onToggleVoice={() => setVoiceOpen((p) => !p)}
+        onToggleVoice={() => setVoiceOpen((previous) => !previous)}
         onOpenShareExport={() => setShareOpen(true)}
         onRenameNotebook={handleRenameNotebook}
-        onAddPage={() => handleAddPage()}
+        onAddPage={handleAddPage}
         onUploadMedia={handleUploadMedia}
         onInsertBlock={handleInsertBlock}
+        onRetrySave={handleRetrySave}
+        onDeleteNotebook={handleDeleteNotebook}
       />
 
-      <div className="relative flex flex-1 overflow-hidden">
+      <div className="relative flex min-h-0 flex-1 overflow-hidden">
         <PageSidebar
           open={sidebarOpen}
+          onClose={() => setSidebarOpen(false)}
           onAddPage={handleAddPage}
           onDeletePage={handleDeletePage}
           onChangeTemplate={handleChangeTemplate}
         />
-        {aiDrawerOpen ? (
-          <Group orientation="horizontal" className="flex-1 overflow-hidden">
-            <Panel defaultSize={68} minSize={40} className="flex overflow-hidden">
+
+        {showDesktopSplit ? (
+          <Group orientation="horizontal" className="flex min-w-0 flex-1 overflow-hidden">
+            <Panel defaultSize="72" minSize="45" maxSize="80" className="flex overflow-hidden">
               <CanvasStage />
             </Panel>
             <Separator className="w-1.5 cursor-col-resize bg-line transition-colors hover:bg-ai" />
-            <Panel defaultSize={32} minSize={22} maxSize={55} className="flex overflow-hidden">
+            <Panel defaultSize="28" minSize="20" maxSize="55" className="flex overflow-hidden">
               <AiAgentDrawer />
             </Panel>
           </Group>
         ) : (
           <CanvasStage />
         )}
+
         <FloatingDrawingDock />
         <VoiceRecorderBar open={voiceOpen} onClose={() => setVoiceOpen(false)} />
         <ExportShareModal open={shareOpen} onClose={() => setShareOpen(false)} />
       </div>
+
+      {/* Phones/tablets: the AI panel is a full-width overlay, not a split pane. */}
+      {drawerVisible && !isDesktop && (
+        <div
+          className="fixed inset-x-0 bottom-0 top-14 z-40 flex border-t border-line bg-surface md:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label="AI agent"
+        >
+          <AiAgentDrawer />
+        </div>
+      )}
     </div>
   );
 }

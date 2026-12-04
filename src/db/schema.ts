@@ -36,6 +36,14 @@ export const users = pgTable(
         reduceMotion?: boolean;
         defaultNotebookId?: string;
         browserContextId?: string;
+        notifications?: {
+          product?: boolean;
+          ai?: boolean;
+          billing?: boolean;
+          weeklyDigest?: boolean;
+        };
+        toolSettings?: Record<string, { color?: string; strokeWidth?: number; opacity?: number }>;
+        whatsNewSeenAt?: string;
       }>()
       .default({})
       .notNull(),
@@ -145,6 +153,7 @@ export const assets = pgTable(
     storageKey: text("storage_key").notNull(),
     mime: text("mime").notNull(),
     sizeBytes: integer("size_bytes").notNull(),
+    originalName: text("original_name"),
     width: integer("width"),
     height: integer("height"),
     pageCount: integer("page_count"),
@@ -291,7 +300,11 @@ export const notebookShares = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+    acceptedByUserId: text("accepted_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
     createdAt: createdAtCol(),
+    updatedAt: updatedAtCol(),
   },
   (t) => [
     uniqueIndex("shares_notebook_email_uq").on(t.notebookId, t.invitedEmail),
@@ -346,6 +359,8 @@ export const scheduledTasks = pgTable(
     status: text("status").default("active").notNull(), // active | paused | error
     nextRunAt: timestamp("next_run_at", { withTimezone: true }),
     lastRunAt: timestamp("last_run_at", { withTimezone: true }),
+    lastStatus: text("last_status"), // success | failed | skipped
+    lastError: text("last_error"),
     createdAt: createdAtCol(),
     updatedAt: updatedAtCol(),
   },
@@ -453,6 +468,7 @@ export const connections = pgTable(
     accessTokenEnc: text("access_token_enc").notNull(),
     projectId: text("project_id"),
     projectName: text("project_name"),
+    accountEmail: text("account_email"),
     aiBaseUrl: text("ai_base_url"),
     aiKeyEnc: text("ai_key_enc"),
     services: jsonb("services")

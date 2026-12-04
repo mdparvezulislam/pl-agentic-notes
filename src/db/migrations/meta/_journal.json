@@ -8,6 +8,13 @@
       "when": 1796406390477,
       "tag": "0000_youthful_skin",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796408366079,
+      "tag": "0001_kind_scarlet_spider",
+      "breakpoints": true
     }
   ]
 }

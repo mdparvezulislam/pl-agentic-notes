@@ -1,0 +1,116 @@
+"use client";
+
+import { useEffect, useRef, type ReactNode } from "react";
+import { HugeiconsIcon } from "@hugeicons/react";
+import type { IconSvgElement } from "@hugeicons/react";
+
+type MenuAlign = "left" | "right";
+
+interface MenuPanelProps {
+  open: boolean;
+  onClose: () => void;
+  children: ReactNode;
+  align?: MenuAlign;
+  label: string;
+  className?: string;
+}
+
+/**
+ * Accessible dropdown surface: roving-free menu, Escape closes, outside click
+ * closes, focus is moved to the first item on open (no focus trap).
+ */
+export function MenuPanel({
+  open,
+  onClose,
+  children,
+  align = "right",
+  label,
+  className = "",
+}: MenuPanelProps) {
+  const ref = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const node = ref.current;
+    const firstItem = node?.querySelector<HTMLElement>('[role="menuitem"]:not([disabled])');
+    firstItem?.focus({ preventScroll: true });
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        onClose();
+      }
+    };
+    const onPointerDown = (event: PointerEvent) => {
+      if (node && event.target instanceof Node && !node.contains(event.target)) onClose();
+    };
+    document.addEventListener("keydown", onKeyDown, true);
+    document.addEventListener("pointerdown", onPointerDown, true);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown, true);
+      document.removeEventListener("pointerdown", onPointerDown, true);
+    };
+  }, [open, onClose]);
+
+  if (!open) return null;
+
+  return (
+    <div
+      ref={ref}
+      role="menu"
+      aria-label={label}
+      className={`absolute top-full z-50 mt-1.5 min-w-[11rem] rounded-[var(--radius-md)] border border-line bg-surface p-1.5 shadow-lift ${
+        align === "right" ? "right-0" : "left-0"
+      } ${className}`}
+    >
+      {children}
+    </div>
+  );
+}
+
+interface MenuItemProps {
+  children: ReactNode;
+  icon?: IconSvgElement;
+  onSelect: () => void;
+  danger?: boolean;
+  disabled?: boolean;
+  shortcut?: string;
+}
+
+export function MenuItem({
+  children,
+  icon,
+  onSelect,
+  danger = false,
+  disabled = false,
+  shortcut,
+}: MenuItemProps) {
+  return (
+    <button
+      type="button"
+      role="menuitem"
+      disabled={disabled}
+      onClick={onSelect}
+      className={`flex w-full items-center gap-2 rounded-[var(--radius-sm)] px-2.5 py-1.5 text-left text-xs outline-none focus-visible:bg-paper-deep ${
+        danger ? "text-danger hover:bg-danger/10" : "text-ink hover:bg-paper-deep"
+      } disabled:cursor-not-allowed disabled:opacity-40`}
+    >
+      {icon && <HugeiconsIcon icon={icon} size={15} className="shrink-0" />}
+      <span className="flex-1 truncate">{children}</span>
+      {shortcut && <span className="shrink-0 text-[10px] text-muted">{shortcut}</span>}
+    </button>
+  );
+}
+
+export function MenuSeparator() {
+  return <div role="separator" className="my-1 border-t border-line" />;
+}
+
+export function MenuLabel({ children }: { children: ReactNode }) {
+  return (
+    <p className="px-2.5 pb-1 pt-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted">
+      {children}
+    </p>
+  );
+}

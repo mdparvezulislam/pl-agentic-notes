@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { asc, eq, inArray } from "drizzle-orm";
 import { getSession } from "@/lib/auth";
-import { getNotebookOrThrow } from "@/lib/notebooks/access";
+import { getNotebookForRead } from "@/lib/notebooks/access";
 import { getDb } from "@/db";
 import { pageElements, pages } from "@/db/schema";
 import { NotebookWorkspace } from "@/components/workspace/notebook-workspace";
@@ -19,7 +19,13 @@ export default async function NotebookWorkspacePage({
   }
 
   const { id } = await params;
-  const notebook = await getNotebookOrThrow(ctx.user.id, id);
+  // Access resolution covers the owner plus accepted view/edit collaborators.
+  const { notebook, role } = await getNotebookForRead(ctx.user.id, id);
+  if (role === "view") {
+    // Read-only collaborators get the dedicated reader, not an editable canvas.
+    if (notebook.shareToken) redirect(`/share/${notebook.shareToken}`);
+    redirect("/dashboard");
+  }
 
   const db = getDb();
   const notebookPages = await db
@@ -57,6 +63,7 @@ export default async function NotebookWorkspacePage({
     <NotebookWorkspace
       notebookId={notebook.id}
       notebookTitle={notebook.title}
+      initialToolSettings={ctx.user.settings?.toolSettings ?? null}
       initialPages={notebookPages.map((p) => ({
         id: p.id,
         notebookId: p.notebookId,

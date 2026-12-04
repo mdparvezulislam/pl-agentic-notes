@@ -21,6 +21,9 @@
   --color-success: var(--success);
   --color-warning: var(--warning);
   --color-info: var(--info);
+  --color-canvas-paper: var(--canvas-paper);
+  --color-canvas-ink: var(--canvas-ink);
+  --color-canvas-line: var(--canvas-line);
 
   --font-sans: var(--font-inter-tight), var(--font-hind-siliguri), ui-sans-serif, system-ui, sans-serif;
   --font-bn: var(--font-hind-siliguri), var(--font-inter-tight), ui-sans-serif, system-ui, sans-serif;
@@ -39,6 +42,40 @@ body {
   color: var(--ink);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
+}
+
+/* Notebook page: light parchment in light mode, dark parchment in dark mode.
+   Templates set --page-tint inline; we blend it into the active surface so a
+   vibrant template can never produce an unreadable (or blank white) page. */
+.page-tint {
+  background-color: var(--page-tint, var(--canvas-paper));
+}
+
+.dark .page-tint {
+  background-color: color-mix(in oklab, var(--page-tint, #ffffff) 12%, var(--canvas-paper));
+}
+
+.canvas-ink {
+  color: var(--canvas-ink);
+}
+
+/* Export capture: hide editing chrome without changing layout. */
+body.is-exporting [data-editor-chrome] {
+  visibility: hidden !important;
+}
+
+body.is-exporting [data-page-surface] {
+  box-shadow: none !important;
+}
+
+/* Animated status dots used by AI/browser surfaces. */
+@keyframes pan-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+.pan-pulse {
+  animation: pan-pulse 1.6s ease-in-out infinite;
 }
 
 [lang="bn"] {

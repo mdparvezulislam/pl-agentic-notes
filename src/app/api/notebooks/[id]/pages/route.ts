@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
-import { and, asc, eq } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db";
 import { notebooks, pageElements, pages } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
-import { getNotebookOrThrow, getPageOrThrow } from "@/lib/notebooks/access";
+import { getNotebookForWrite, getPageForRead, getPageForWrite } from "@/lib/notebooks/access";
 import { handleApiError } from "@/lib/api-response";
 import { AppError } from "@/lib/errors";
 
@@ -29,7 +29,8 @@ export async function POST(
   try {
     const { user } = await requireUser();
     const { id: notebookId } = await context.params;
-    const notebook = await getNotebookOrThrow(user.id, notebookId);
+    // Owner + edit collaborators can add pages; viewers cannot.
+    const { notebook } = await getNotebookForWrite(user.id, notebookId);
 
     const body = await req.json();
     const input = CreatePageSchema.parse(body);
@@ -46,8 +47,16 @@ export async function POST(
     let template = input.template ?? notebook.defaultTemplate;
 
     if (input.duplicateFromPageId) {
-      const { page: sourcePage } = await getPageOrThrow(user.id, input.duplicateFromPageId);
-      template = sourcePage.template;
+      const source = await getPageForRead(user.id, input.duplicateFromPageId);
+      if (source.page.notebookId !== notebookId) {
+        throw new AppError({
+          code: "PAGE_NOTEBOOK_MISMATCH",
+          status: 403,
+          messageBn: "এই পেজটি অন্য নোটবুকের, এখানে কপি করা যাবে না।",
+          messageEn: "The source page belongs to another notebook.",
+        });
+      }
+      template = source.page.template;
     }
 
     const [createdPage] = await db
@@ -74,6 +83,7 @@ export async function POST(
             sourceEls.map((el) => ({
               id: crypto.randomUUID(),
               pageId: newPageId,
+              // The copier owns the new rows, whoever drew the originals.
               userId: user.id,
               type: el.type,
               x: el.x,
@@ -94,7 +104,7 @@ export async function POST(
     await db
       .update(notebooks)
       .set({ pageCount: existingPages.length + 1, updatedAt: new Date() })
-      .where(and(eq(notebooks.id, notebookId), eq(notebooks.userId, user.id)));
+      .where(eq(notebooks.id, notebookId));
 
     return NextResponse.json({ page: createdPage, elements: copiedElements }, { status: 201 });
   } catch (err) {
@@ -109,17 +119,25 @@ export async function PATCH(
   try {
     const { user } = await requireUser();
     const { id: notebookId } = await context.params;
-    await getNotebookOrThrow(user.id, notebookId);
+    await getNotebookForWrite(user.id, notebookId);
 
     const body = await req.json();
     const input = UpdatePageSchema.parse(body);
-    await getPageOrThrow(user.id, input.pageId);
+    const { page } = await getPageForWrite(user.id, input.pageId);
+    if (page.notebookId !== notebookId) {
+      throw new AppError({
+        code: "PAGE_NOTEBOOK_MISMATCH",
+        status: 403,
+        messageBn: "পেজটি এই নোটবুকের নয়।",
+        messageEn: "The page does not belong to this notebook.",
+      });
+    }
 
     const db = getDb();
     const [updated] = await db
       .update(pages)
       .set({ template: input.template, updatedAt: new Date() })
-      .where(and(eq(pages.id, input.pageId), eq(pages.notebookId, notebookId)))
+      .where(eq(pages.id, input.pageId))
       .returning();
 
     return NextResponse.json({ page: updated });
@@ -135,11 +153,19 @@ export async function DELETE(
   try {
     const { user } = await requireUser();
     const { id: notebookId } = await context.params;
-    await getNotebookOrThrow(user.id, notebookId);
+    await getNotebookForWrite(user.id, notebookId);
 
     const body = await req.json();
     const input = DeletePageSchema.parse(body);
-    await getPageOrThrow(user.id, input.pageId);
+    const { page } = await getPageForWrite(user.id, input.pageId);
+    if (page.notebookId !== notebookId) {
+      throw new AppError({
+        code: "PAGE_NOTEBOOK_MISMATCH",
+        status: 403,
+        messageBn: "পেজটি এই নোটবুকের নয়।",
+        messageEn: "The page does not belong to this notebook.",
+      });
+    }
 
     const db = getDb();
     const allPages = await db
@@ -172,7 +198,7 @@ export async function DELETE(
     await db
       .update(notebooks)
       .set({ pageCount: remaining.length, updatedAt: new Date() })
-      .where(and(eq(notebooks.id, notebookId), eq(notebooks.userId, user.id)));
+      .where(eq(notebooks.id, notebookId));
 
     return NextResponse.json({ ok: true });
   } catch (err) {

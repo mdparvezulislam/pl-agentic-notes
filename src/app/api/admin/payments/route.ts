@@ -6,7 +6,7 @@ import { bkashPayments, users } from "@/db/schema";
 import { requireAdmin } from "@/lib/auth";
 import { handleApiError } from "@/lib/api-response";
 import { AppError } from "@/lib/errors";
-import { computePlanExpiry } from "@/lib/billing/plan";
+import { grantPlanManually } from "@/lib/billing/entitlements";
 
 const AdminActionSchema = z.object({
   paymentId: z.string().min(1),
@@ -68,15 +68,10 @@ export async function PATCH(req: Request) {
       .returning();
 
     if (input.action === "approve") {
+      // Reconciles users.plan + the subscriptions row in one place so the
+      // billing page always has consistent history (provider = "bkash").
       const planType = payment.planType === "yearly" ? "yearly" : "monthly";
-      await db
-        .update(users)
-        .set({
-          plan: planType,
-          planExpiresAt: computePlanExpiry(planType),
-          updatedAt: new Date(),
-        })
-        .where(eq(users.id, payment.userId));
+      await grantPlanManually(payment.userId, planType);
     }
 
     return NextResponse.json({ payment: updated });

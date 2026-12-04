@@ -6,22 +6,40 @@ import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { accounts, sessions, users, verifications } from "@/db/schema";
 import { getAdminEmails, getEnv } from "@/lib/env";
+import { buildResetPasswordEmail, isEmailConfigured, sendEmail } from "@/lib/email";
 import { AppError } from "@/lib/errors";
+import { log } from "@/lib/log";
+
+/** True only when both Google OAuth keys are configured. */
+export function isGoogleAuthEnabled(env = getEnv()): boolean {
+  return Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
+}
+
+/** Password reset needs a working transactional email provider. */
+export function isPasswordResetEnabled(env = getEnv()): boolean {
+  return isEmailConfigured(env);
+}
 
 export function getAuth() {
   const env = getEnv();
-  if (process.env.NODE_ENV === "production" && !env.AUTH_SECRET) {
-    throw new Error("AUTH_SECRET is required in production.");
+  // Never sign sessions with a public fallback: a predictable secret lets
+  // anyone mint a valid cookie for any user id.
+  if (!env.AUTH_SECRET) {
+    throw new Error(
+      "AUTH_SECRET is required. Generate one with `openssl rand -base64 48`.",
+    );
   }
   const db = getDb(env.DATABASE_URL);
   const adminEmails = getAdminEmails(env);
 
+  const googleClientId = env.GOOGLE_CLIENT_ID;
+  const googleClientSecret = env.GOOGLE_CLIENT_SECRET;
   const socialProviders =
-    env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
+    googleClientId && googleClientSecret
       ? {
           google: {
-            clientId: env.GOOGLE_CLIENT_ID,
-            clientSecret: env.GOOGLE_CLIENT_SECRET,
+            clientId: googleClientId,
+            clientSecret: googleClientSecret,
           },
         }
       : undefined;
@@ -36,11 +54,51 @@ export function getAuth() {
         verification: verifications,
       },
     }),
-    secret: env.AUTH_SECRET ?? "dev-only-secret-change-in-production-32ch",
-    baseURL: env.NEXT_PUBLIC_APP_URL,
+    secret: env.AUTH_SECRET,
+    baseURL: env.APP_URL,
+    trustedOrigins: Array.from(
+      new Set(
+        [
+          env.APP_URL,
+          env.NEXT_PUBLIC_APP_URL,
+          "http://localhost:3000",
+          "http://127.0.0.1:3000",
+        ].filter(Boolean),
+      ),
+    ),
     emailAndPassword: {
       enabled: true,
       minPasswordLength: 8,
+      maxPasswordLength: 128,
+      autoSignIn: true,
+      resetPasswordTokenExpiresIn: 60 * 60,
+      sendResetPassword: async ({ user, url }) => {
+        // Better Auth only calls this when an email provider is configured;
+        // without one the forgot-password page shows a "configure email"
+        // state instead of calling this route.
+        const message = buildResetPasswordEmail(url);
+        const result = await sendEmail({
+          to: user.email,
+          subject: message.subject,
+          html: message.html,
+          text: message.text,
+        });
+        if (!result.sent) {
+          // Do not throw: Better Auth would leak provider failures. The page
+          // still shows the neutral "check your email" confirmation.
+          log.warn("Password reset email was not delivered", { error: result.error });
+        }
+      },
+    },
+    session: {
+      expiresIn: 60 * 60 * 24 * 30,
+      updateAge: 60 * 60 * 24,
+      cookieCache: { enabled: false },
+    },
+    rateLimit: {
+      enabled: true,
+      window: 60,
+      max: 20,
     },
     ...(socialProviders ? { socialProviders } : {}),
     user: {
@@ -65,8 +123,14 @@ export function getAuth() {
       },
     },
     advanced: {
+      cookiePrefix: "pan",
       ipAddress: {
         ipAddressHeaders: ["cf-connecting-ip", "x-forwarded-for"],
+      },
+      defaultCookieAttributes: {
+        httpOnly: true,
+        sameSite: "lax",
+        secure: env.NODE_ENV === "production",
       },
     },
   });

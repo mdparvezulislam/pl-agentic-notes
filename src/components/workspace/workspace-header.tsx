@@ -1,18 +1,28 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
+import { useTheme } from "next-themes";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   Add01Icon,
   ArrowLeft01Icon,
+  CheckmarkCircle02Icon,
+  Copy01Icon,
   Cursor01Icon,
+  Delete02Icon,
+  Download01Icon,
   FileAttachmentIcon,
   HandGripIcon,
   Image01Icon,
+  KeyboardIcon,
+  Menu01Icon,
   Mic01Icon,
+  MoreHorizontalIcon,
   Note01Icon,
   PanelLeftIcon,
+  PencilEdit02Icon,
+  RefreshIcon,
   Share08Icon,
   ShapesIcon,
   SparklesIcon,
@@ -21,7 +31,20 @@ import {
   ZoomOutAreaIcon,
 } from "@hugeicons/core-free-icons";
 import { ThemeToggle } from "@/components/common/theme-toggle";
-import { useNotebookDoc, type ShapeKind } from "@/store/use-notebook-doc";
+import { InsertMenu, type InsertKind } from "@/components/workspace/insert-menu";
+import { KeyboardShortcutsDialog } from "@/components/workspace/keyboard-shortcuts-dialog";
+import {
+  MenuItem,
+  MenuLabel,
+  MenuPanel,
+  MenuSeparator,
+} from "@/components/workspace/menu-panel";
+import { stepZoom } from "@/components/workspace/canvas-utils";
+import {
+  useNotebookDoc,
+  type ActiveTool,
+  type ShapeKind,
+} from "@/store/use-notebook-doc";
 
 interface WorkspaceHeaderProps {
   sidebarOpen: boolean;
@@ -30,13 +53,42 @@ interface WorkspaceHeaderProps {
   onToggleVoice: () => void;
   onOpenShareExport: () => void;
   onRenameNotebook: (title: string) => Promise<void>;
-  onAddPage: () => Promise<void>;
+  onAddPage: (duplicateFromPageId?: string) => Promise<void>;
   onUploadMedia: (file: File, kind: "image" | "file") => Promise<void>;
-  onInsertBlock: (
-    kind: "table" | "link" | "code" | "equation" | "bullet" | "ordered" | "checklist",
-    url?: string,
-  ) => Promise<void>;
+  onInsertBlock: (kind: InsertKind, url?: string) => Promise<void>;
+  onRetrySave: () => void;
+  onDeleteNotebook: () => Promise<void>;
 }
+
+const SHAPE_COLORS = ["#1B1712", "#D98324", "#0F766E", "#DC2626", "#2563EB", "#7C3AED"];
+
+const TOOL_BUTTONS: {
+  tool: ActiveTool;
+  label: string;
+  shortcut: string;
+  icon: typeof Cursor01Icon;
+  tone?: "ai";
+}[] = [
+  { tool: "select", label: "Select", shortcut: "V", icon: Cursor01Icon },
+  { tool: "hand", label: "Hand / Pan", shortcut: "G", icon: HandGripIcon },
+  { tool: "ai_cursor", label: "AI Cursor", shortcut: "", icon: SparklesIcon, tone: "ai" },
+  { tool: "text", label: "Text box", shortcut: "T", icon: TextIcon },
+  { tool: "sticky", label: "Sticky note", shortcut: "N", icon: Note01Icon },
+  { tool: "shape", label: "Shapes", shortcut: "S", icon: ShapesIcon },
+];
+
+const DRAW_TOOL_BUTTONS: {
+  tool: ActiveTool;
+  label: string;
+  shortcut: string;
+  icon: typeof Cursor01Icon;
+}[] = [
+  { tool: "lasso", label: "Lasso select", shortcut: "L", icon: Cursor01Icon },
+  { tool: "pen", label: "Pen", shortcut: "P", icon: PencilEdit02Icon },
+  { tool: "pencil", label: "Pencil", shortcut: "B", icon: PencilEdit02Icon },
+  { tool: "highlighter", label: "Highlighter", shortcut: "H", icon: PencilEdit02Icon },
+  { tool: "eraser", label: "Eraser", shortcut: "E", icon: Delete02Icon },
+];
 
 export function WorkspaceHeader({
   sidebarOpen,
@@ -48,9 +100,12 @@ export function WorkspaceHeader({
   onAddPage,
   onUploadMedia,
   onInsertBlock,
+  onRetrySave,
+  onDeleteNotebook,
 }: WorkspaceHeaderProps) {
   const {
     notebookTitle,
+    activePageId,
     activeTool,
     setActiveTool,
     shapeKind,
@@ -60,29 +115,83 @@ export function WorkspaceHeader({
     saveStatus,
     aiDrawerOpen,
     setAiDrawerOpen,
+    toolSettings,
+    updateToolSetting,
   } = useNotebookDoc();
+
+  const { resolvedTheme, setTheme } = useTheme();
 
   const [editingTitle, setEditingTitle] = useState(false);
   const [draftTitle, setDraftTitle] = useState(notebookTitle);
   const [shapeMenuOpen, setShapeMenuOpen] = useState(false);
   const [insertMenuOpen, setInsertMenuOpen] = useState(false);
-  const [linkPromptOpen, setLinkPromptOpen] = useState(false);
-  const [linkUrl, setLinkUrl] = useState("");
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
+  const imageInputRef = useRef<HTMLInputElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   async function submitTitle() {
     setEditingTitle(false);
-    if (draftTitle.trim() && draftTitle.trim() !== notebookTitle) {
-      await onRenameNotebook(draftTitle.trim());
-    }
+    const next = draftTitle.trim();
+    if (next && next !== notebookTitle) await onRenameNotebook(next);
   }
 
+  function beginRename() {
+    setDraftTitle(notebookTitle);
+    setEditingTitle(true);
+    setMoreMenuOpen(false);
+  }
+
+  function selectTool(tool: ActiveTool) {
+    setActiveTool(tool);
+    setToolsMenuOpen(false);
+    if (tool === "shape") setShapeMenuOpen(true);
+  }
+
+  const saveIndicator = (
+    <span className="flex items-center" aria-live="polite" aria-atomic="true">
+      {saveStatus === "saving" && (
+        <span className="flex items-center gap-1.5 text-xs text-muted" title="Saving…">
+          <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-accent" aria-hidden="true" />
+          <span className="hidden sm:inline">Saving…</span>
+          <span className="sr-only sm:hidden">Saving</span>
+        </span>
+      )}
+      {saveStatus === "saved" && (
+        <span className="flex items-center gap-1 text-xs text-success" title="All changes saved">
+          <HugeiconsIcon icon={CheckmarkCircle02Icon} size={13} />
+          <span className="hidden sm:inline">Saved</span>
+          <span className="sr-only sm:hidden">Saved</span>
+        </span>
+      )}
+      {saveStatus === "error" && (
+        <button
+          type="button"
+          onClick={onRetrySave}
+          title="Save failed — retry"
+          className="flex items-center gap-1 rounded-[var(--radius-sm)] px-1 text-xs font-medium text-danger hover:bg-danger/10"
+        >
+          <HugeiconsIcon icon={RefreshIcon} size={13} />
+          <span className="hidden sm:inline">Save failed — retry</span>
+          <span className="sr-only sm:hidden">Save failed — retry</span>
+        </button>
+      )}
+      {saveStatus === "idle" && null}
+    </span>
+  );
+
   return (
-    <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-2 border-b border-line bg-surface/95 px-3 backdrop-blur-sm">
-      {/* Left */}
-      <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
+    <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-1.5 border-b border-line bg-surface/95 px-2 backdrop-blur-sm sm:gap-2 sm:px-3">
+      {/* Left: nav + editable title + save status */}
+      <div className="flex min-w-0 items-center gap-1 sm:gap-1.5">
         <Link
           href="/dashboard"
-          aria-label="Back to Dashboard"
+          aria-label="Back to dashboard"
+          title="Back to dashboard"
           className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-sm)] text-ink-soft hover:bg-paper-deep"
         >
           <HugeiconsIcon icon={ArrowLeft01Icon} size={18} />
@@ -90,8 +199,9 @@ export function WorkspaceHeader({
         <button
           type="button"
           onClick={onToggleSidebar}
-          aria-label="Toggle pages sidebar"
+          aria-label={sidebarOpen ? "Hide pages sidebar" : "Show pages sidebar"}
           aria-pressed={sidebarOpen}
+          aria-expanded={sidebarOpen}
           className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-sm)] hover:bg-paper-deep ${
             sidebarOpen ? "bg-paper-deep text-ink" : "text-ink-soft"
           }`}
@@ -104,175 +214,132 @@ export function WorkspaceHeader({
             type="text"
             autoFocus
             value={draftTitle}
-            onChange={(e) => setDraftTitle(e.target.value)}
-            onBlur={submitTitle}
-            onKeyDown={(e) => e.key === "Enter" && submitTitle()}
-            className="h-8 w-40 rounded-[var(--radius-sm)] border border-accent bg-paper px-2 text-sm font-semibold text-ink focus:outline-none"
+            aria-label="Notebook title"
+            onChange={(event) => setDraftTitle(event.target.value)}
+            onBlur={() => void submitTitle()}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") void submitTitle();
+              if (event.key === "Escape") {
+                setEditingTitle(false);
+                setDraftTitle(notebookTitle);
+              }
+            }}
+            className="h-8 w-32 rounded-[var(--radius-sm)] border border-accent bg-paper px-2 text-sm font-semibold text-ink focus:outline-none sm:w-48"
           />
         ) : (
           <button
             type="button"
-            onClick={() => {
-              setDraftTitle(notebookTitle);
-              setEditingTitle(true);
-            }}
-            className="max-w-[140px] truncate rounded-[var(--radius-sm)] px-1.5 py-1 text-sm font-semibold text-ink hover:bg-paper-deep sm:max-w-[200px]"
+            onClick={beginRename}
+            title="Rename notebook"
+            className="max-w-[110px] truncate rounded-[var(--radius-sm)] px-1.5 py-1 text-sm font-semibold text-ink hover:bg-paper-deep sm:max-w-[210px]"
           >
             {notebookTitle}
           </button>
         )}
 
-        <span className="hidden text-xs text-muted md:inline">
-          {saveStatus === "saving"
-            ? "Saving…"
-            : saveStatus === "error"
-              ? "Save failed"
-              : "Saved"}
-        </span>
+        <span className="flex items-center gap-2 pl-0.5 sm:pl-1">{saveIndicator}</span>
       </div>
 
-      {/* Center Tools */}
-      <div className="flex items-center gap-1 overflow-x-auto rounded-[var(--radius-md)] border border-line bg-paper px-1.5 py-1">
-        <button
-          type="button"
-          onClick={() => setActiveTool("select")}
-          title="Select (V)"
-          aria-label="Select tool (V)"
-          className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-sm)] ${
-            activeTool === "select" ? "bg-accent text-white" : "text-ink-soft hover:bg-paper-deep"
-          }`}
-        >
-          <HugeiconsIcon icon={Cursor01Icon} size={17} />
-        </button>
+      {/* Center: desktop tool row */}
+      <div className="hidden max-w-[46vw] items-center gap-1 overflow-x-auto rounded-[var(--radius-md)] border border-line bg-paper px-1.5 py-1 md:flex">
+        {TOOL_BUTTONS.map((item) => (
+          <div key={item.tool} className="relative">
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTool(item.tool);
+                setShapeMenuOpen(item.tool === "shape" ? (prev) => !prev : false);
+              }}
+              title={`${item.label}${item.shortcut ? ` (${item.shortcut})` : ""}`}
+              aria-label={`${item.label}${item.shortcut ? ` (${item.shortcut})` : ""}`}
+              aria-pressed={activeTool === item.tool}
+              className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-sm)] ${
+                activeTool === item.tool
+                  ? item.tone === "ai"
+                    ? "bg-ai text-white"
+                    : "bg-accent text-white"
+                  : item.tone === "ai"
+                    ? "text-ai hover:bg-ai-tint"
+                    : "text-ink-soft hover:bg-paper-deep"
+              }`}
+            >
+              <HugeiconsIcon icon={item.icon} size={17} />
+            </button>
 
-        <button
-          type="button"
-          onClick={() => setActiveTool("hand")}
-          title="Hand / Pan (H)"
-          aria-label="Hand pan tool (H)"
-          className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-sm)] ${
-            activeTool === "hand" ? "bg-accent text-white" : "text-ink-soft hover:bg-paper-deep"
-          }`}
-        >
-          <HugeiconsIcon icon={HandGripIcon} size={17} />
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTool("ai_cursor")}
-          title="AI Cursor"
-          aria-label="AI Cursor tool"
-          className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-sm)] ${
-            activeTool === "ai_cursor" ? "bg-ai text-white" : "text-ai hover:bg-ai-tint"
-          }`}
-        >
-          <HugeiconsIcon icon={SparklesIcon} size={17} />
-        </button>
+            {item.tool === "shape" && shapeMenuOpen && (
+              <MenuPanel
+                open={shapeMenuOpen}
+                onClose={() => setShapeMenuOpen(false)}
+                align="left"
+                label="Shape settings"
+                className="w-48"
+              >
+                <MenuLabel>Shape</MenuLabel>
+                {(["rectangle", "ellipse", "line", "arrow"] as ShapeKind[]).map((kind) => (
+                  <MenuItem
+                    key={kind}
+                    onSelect={() => {
+                      setShapeKind(kind);
+                      setActiveTool("shape");
+                      setShapeMenuOpen(false);
+                    }}
+                  >
+                    <span className="capitalize">{kind}</span>
+                    {shapeKind === kind && <span className="text-[10px] text-accent">●</span>}
+                  </MenuItem>
+                ))}
+                <MenuSeparator />
+                <MenuLabel>Colour</MenuLabel>
+                <div className="flex flex-wrap gap-1.5 px-2.5 pb-1.5">
+                  {SHAPE_COLORS.map((hex) => (
+                    <button
+                      key={hex}
+                      type="button"
+                      onClick={() => updateToolSetting("shape", { color: hex })}
+                      aria-label={`Shape colour ${hex}`}
+                      aria-pressed={
+                        toolSettings.shape.color.toLowerCase() === hex.toLowerCase()
+                      }
+                      className={`h-5 w-5 rounded-full border-2 ${
+                        toolSettings.shape.color.toLowerCase() === hex.toLowerCase()
+                          ? "scale-110 border-ink"
+                          : "border-line"
+                      }`}
+                      style={{ backgroundColor: hex }}
+                    />
+                  ))}
+                </div>
+              </MenuPanel>
+            )}
+          </div>
+        ))}
 
         <div className="mx-0.5 h-5 w-px bg-line" />
 
         <button
           type="button"
-          onClick={() => setActiveTool("text")}
-          title="Text Box (T)"
-          aria-label="Text box tool (T)"
-          className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-sm)] ${
-            activeTool === "text" ? "bg-accent text-white" : "text-ink-soft hover:bg-paper-deep"
-          }`}
-        >
-          <HugeiconsIcon icon={TextIcon} size={17} />
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTool("sticky")}
-          title="Sticky Note (N)"
-          aria-label="Sticky note tool (N)"
-          className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-sm)] ${
-            activeTool === "sticky" ? "bg-accent text-white" : "text-ink-soft hover:bg-paper-deep"
-          }`}
-        >
-          <HugeiconsIcon icon={Note01Icon} size={17} />
-        </button>
-
-        <div className="relative">
-          <button
-            type="button"
-            onClick={() => {
-              setActiveTool("shape");
-              setShapeMenuOpen((p) => !p);
-              setInsertMenuOpen(false);
-            }}
-            title="Shapes (S)"
-            aria-label="Shapes tool (S)"
-            className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-sm)] ${
-              activeTool === "shape" ? "bg-accent text-white" : "text-ink-soft hover:bg-paper-deep"
-            }`}
-          >
-            <HugeiconsIcon icon={ShapesIcon} size={17} />
-          </button>
-
-          {shapeMenuOpen && (
-            <div className="absolute left-0 top-10 z-40 w-36 rounded-[var(--radius-md)] border border-line bg-surface p-1 shadow-lift">
-              {(["rectangle", "ellipse", "line", "arrow"] as ShapeKind[]).map((sk) => (
-                <button
-                  key={sk}
-                  type="button"
-                  onClick={() => {
-                    setShapeKind(sk);
-                    setActiveTool("shape");
-                    setShapeMenuOpen(false);
-                  }}
-                  className={`flex w-full items-center rounded-[var(--radius-sm)] px-2.5 py-1.5 text-left text-xs capitalize ${
-                    shapeKind === sk ? "bg-accent-tint text-accent-ink font-medium" : "text-ink hover:bg-paper-deep"
-                  }`}
-                >
-                  {sk}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-
-        <label
-          title="Upload Image"
-          className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-[var(--radius-sm)] text-ink-soft hover:bg-paper-deep"
+          onClick={() => imageInputRef.current?.click()}
+          title="Upload image"
+          aria-label="Upload image"
+          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-sm)] text-ink-soft hover:bg-paper-deep"
         >
           <HugeiconsIcon icon={Image01Icon} size={17} />
-          <input
-            type="file"
-            accept="image/png,image/jpeg,image/webp,image/gif"
-            className="sr-only"
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              if (f) void onUploadMedia(f, "image");
-              e.target.value = "";
-            }}
-          />
-        </label>
-
-        <label
-          title="Upload File"
-          className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-[var(--radius-sm)] text-ink-soft hover:bg-paper-deep"
+        </button>
+        <button
+          type="button"
+          onClick={() => fileInputRef.current?.click()}
+          title="Upload file"
+          aria-label="Upload file"
+          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-sm)] text-ink-soft hover:bg-paper-deep"
         >
           <HugeiconsIcon icon={FileAttachmentIcon} size={17} />
-          <input
-            type="file"
-            className="sr-only"
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              if (f) void onUploadMedia(f, "file");
-              e.target.value = "";
-            }}
-          />
-        </label>
-
+        </button>
         <button
           type="button"
           onClick={onToggleVoice}
           aria-pressed={voiceOpen}
-          title="Voice Note (Bangla / English)"
-          aria-label="Toggle Voice Note"
+          title="Voice note (Bangla / English)"
+          aria-label="Toggle voice note"
           className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-sm)] ${
             voiceOpen ? "bg-ai text-white" : "text-ink-soft hover:bg-paper-deep"
           }`}
@@ -280,79 +347,121 @@ export function WorkspaceHeader({
           <HugeiconsIcon icon={Mic01Icon} size={17} />
         </button>
 
-        {/* Insert (+) Menu */}
         <div className="relative">
           <button
             type="button"
-            onClick={() => {
-              setInsertMenuOpen((p) => !p);
-              setShapeMenuOpen(false);
-            }}
-            title="Insert Block (+)"
+            onClick={() => setInsertMenuOpen((prev) => !prev)}
+            title="Insert block"
             aria-label="Insert block menu"
+            aria-haspopup="menu"
+            aria-expanded={insertMenuOpen}
             className="inline-flex h-8 items-center gap-1 rounded-[var(--radius-sm)] px-2 text-xs font-medium text-ink-soft hover:bg-paper-deep"
           >
             <HugeiconsIcon icon={Add01Icon} size={15} />
-            <span className="hidden sm:inline">Insert</span>
+            <span>Insert</span>
           </button>
-
-          {insertMenuOpen && (
-            <div className="absolute right-0 top-10 z-40 w-48 rounded-[var(--radius-md)] border border-line bg-surface p-1.5 shadow-lift">
-              {[
-                { id: "table", label: "Table" },
-                { id: "code", label: "Code Block" },
-                { id: "equation", label: "Equation (KaTeX)" },
-                { id: "bullet", label: "Bullet List" },
-                { id: "ordered", label: "Ordered List" },
-                { id: "checklist", label: "Checklist" },
-              ].map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => {
-                    setInsertMenuOpen(false);
-                    void onInsertBlock(
-                      item.id as "table" | "code" | "equation" | "bullet" | "ordered" | "checklist",
-                    );
-                  }}
-                  className="flex w-full items-center rounded-[var(--radius-sm)] px-2.5 py-1.5 text-left text-xs text-ink hover:bg-paper-deep"
-                >
-                  {item.label}
-                </button>
-              ))}
-              <button
-                type="button"
-                onClick={() => {
-                  setInsertMenuOpen(false);
-                  setLinkPromptOpen(true);
-                }}
-                className="flex w-full items-center rounded-[var(--radius-sm)] px-2.5 py-1.5 text-left text-xs text-ink hover:bg-paper-deep"
-              >
-                Link / Video Card
-              </button>
-            </div>
-          )}
+          <InsertMenu
+            open={insertMenuOpen}
+            onClose={() => setInsertMenuOpen(false)}
+            onInsert={(kind, url) => void onInsertBlock(kind, url)}
+            align="right"
+          />
         </div>
       </div>
 
-      {/* Right */}
-      <div className="flex shrink-0 items-center gap-1.5">
-        <div className="hidden items-center gap-0.5 rounded-[var(--radius-sm)] border border-line bg-paper px-1 py-0.5 md:flex">
+      {/* Center: mobile tools + insert */}
+      <div className="flex items-center gap-1 md:hidden">
+        <div className="relative">
           <button
             type="button"
-            onClick={() => setZoom(zoom - 0.1)}
+            onClick={() => setToolsMenuOpen((prev) => !prev)}
+            aria-label="Drawing tools"
+            aria-haspopup="menu"
+            aria-expanded={toolsMenuOpen}
+            className={`inline-flex h-9 w-9 items-center justify-center rounded-[var(--radius-sm)] ${
+              toolsMenuOpen ? "bg-paper-deep text-ink" : "text-ink-soft hover:bg-paper-deep"
+            }`}
+          >
+            <HugeiconsIcon icon={Menu01Icon} size={18} />
+          </button>
+          <MenuPanel
+            open={toolsMenuOpen}
+            onClose={() => setToolsMenuOpen(false)}
+            align="left"
+            label="Drawing tools"
+            className="w-56"
+          >
+            <MenuLabel>Tools</MenuLabel>
+            {[...TOOL_BUTTONS, ...DRAW_TOOL_BUTTONS].map((item) => (
+              <MenuItem
+                key={item.tool}
+                icon={item.icon}
+                shortcut={item.shortcut}
+                onSelect={() => selectTool(item.tool)}
+              >
+                {item.label}
+              </MenuItem>
+            ))}
+            <MenuSeparator />
+            <MenuLabel>Media</MenuLabel>
+            <MenuItem icon={Image01Icon} onSelect={() => imageInputRef.current?.click()}>
+              Upload image
+            </MenuItem>
+            <MenuItem icon={FileAttachmentIcon} onSelect={() => fileInputRef.current?.click()}>
+              Upload file
+            </MenuItem>
+            <MenuItem icon={Mic01Icon} onSelect={onToggleVoice}>
+              Voice note
+            </MenuItem>
+          </MenuPanel>
+        </div>
+
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => setInsertMenuOpen((prev) => !prev)}
+            aria-label="Insert block"
+            aria-haspopup="menu"
+            aria-expanded={insertMenuOpen}
+            className="inline-flex h-9 w-9 items-center justify-center rounded-[var(--radius-sm)] text-ink-soft hover:bg-paper-deep"
+          >
+            <HugeiconsIcon icon={Add01Icon} size={18} />
+          </button>
+          <InsertMenu
+            open={insertMenuOpen}
+            onClose={() => setInsertMenuOpen(false)}
+            onInsert={(kind, url) => void onInsertBlock(kind, url)}
+            align="right"
+          />
+        </div>
+      </div>
+
+      {/* Right: zoom, page, share, AI, more */}
+      <div className="flex shrink-0 items-center gap-1">
+        <div className="hidden items-center gap-0.5 rounded-[var(--radius-sm)] border border-line bg-paper px-1 py-0.5 sm:flex">
+          <button
+            type="button"
+            onClick={() => setZoom(stepZoom(zoom, -1))}
             aria-label="Zoom out"
+            title="Zoom out"
             className="inline-flex h-7 w-7 items-center justify-center rounded-[var(--radius-sm)] text-ink-soft hover:bg-paper-deep"
           >
             <HugeiconsIcon icon={ZoomOutAreaIcon} size={15} />
           </button>
-          <span className="min-w-[40px] text-center text-xs font-medium text-ink">
-            {Math.round(zoom * 100)}%
-          </span>
           <button
             type="button"
-            onClick={() => setZoom(zoom + 0.1)}
+            onClick={() => setZoom(1)}
+            aria-label={`Zoom ${Math.round(zoom * 100)} percent, reset to 100%`}
+            title="Reset zoom to 100%"
+            className="min-w-[44px] rounded px-1 text-center text-xs font-medium text-ink hover:bg-paper-deep"
+          >
+            {Math.round(zoom * 100)}%
+          </button>
+          <button
+            type="button"
+            onClick={() => setZoom(stepZoom(zoom, 1))}
             aria-label="Zoom in"
+            title="Zoom in"
             className="inline-flex h-7 w-7 items-center justify-center rounded-[var(--radius-sm)] text-ink-soft hover:bg-paper-deep"
           >
             <HugeiconsIcon icon={ZoomInAreaIcon} size={15} />
@@ -362,77 +471,196 @@ export function WorkspaceHeader({
         <button
           type="button"
           onClick={() => void onAddPage()}
-          className="hidden h-9 items-center gap-1 rounded-[var(--radius-md)] border border-line bg-surface px-2.5 text-xs font-medium text-ink hover:bg-paper-deep sm:inline-flex"
+          title="Add page"
+          aria-label="Add page"
+          className="inline-flex h-9 w-9 shrink-0 items-center justify-center gap-1 rounded-[var(--radius-md)] border border-line bg-surface text-xs font-medium text-ink hover:bg-paper-deep sm:w-auto sm:px-2.5"
         >
           <HugeiconsIcon icon={Add01Icon} size={14} />
-          <span>Page</span>
+          <span className="hidden lg:inline">Page</span>
         </button>
 
         <button
           type="button"
           onClick={onOpenShareExport}
-          aria-label="Share or Export notebook"
-          className="hidden h-9 items-center gap-1 rounded-[var(--radius-md)] border border-line bg-surface px-2.5 text-xs font-medium text-ink hover:bg-paper-deep sm:inline-flex"
+          title="Share or export"
+          aria-label="Share or export notebook"
+          className="inline-flex h-9 w-9 shrink-0 items-center justify-center gap-1 rounded-[var(--radius-md)] border border-line bg-surface text-xs font-medium text-ink hover:bg-paper-deep sm:w-auto sm:px-2.5"
         >
           <HugeiconsIcon icon={Share08Icon} size={14} />
-          <span>Share</span>
+          <span className="hidden lg:inline">Share</span>
         </button>
 
         <button
           type="button"
           onClick={() => setAiDrawerOpen(!aiDrawerOpen)}
           aria-pressed={aiDrawerOpen}
-          className="inline-flex h-9 items-center gap-1.5 rounded-[var(--radius-md)] bg-ai px-3 text-xs font-medium text-white hover:opacity-95"
+          title="AI Agent"
+          aria-label={aiDrawerOpen ? "Close AI agent" : "Open AI agent"}
+          className="inline-flex h-9 items-center gap-1.5 rounded-[var(--radius-md)] bg-ai px-2.5 text-xs font-medium text-white hover:opacity-95 sm:px-3"
         >
           <HugeiconsIcon icon={SparklesIcon} size={15} />
           <span className="hidden sm:inline">AI Agent</span>
         </button>
 
-        <ThemeToggle />
+        <div className="hidden sm:flex">
+          <ThemeToggle />
+        </div>
+
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => {
+              setMoreMenuOpen((prev) => !prev);
+              setConfirmDelete(false);
+            }}
+            aria-label="More notebook actions"
+            aria-haspopup="menu"
+            aria-expanded={moreMenuOpen}
+            title="More actions"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-[var(--radius-md)] border border-line bg-surface text-ink-soft hover:bg-paper-deep"
+          >
+            <HugeiconsIcon icon={MoreHorizontalIcon} size={17} />
+          </button>
+
+          <MenuPanel
+            open={moreMenuOpen}
+            onClose={() => {
+              setMoreMenuOpen(false);
+              setConfirmDelete(false);
+            }}
+            align="right"
+            label="Notebook actions"
+            className="w-56"
+          >
+            <MenuLabel>Notebook</MenuLabel>
+            <MenuItem icon={PencilEdit02Icon} onSelect={beginRename} shortcut="✎">
+              Rename
+            </MenuItem>
+            <MenuItem
+              icon={Copy01Icon}
+              onSelect={() => {
+                setMoreMenuOpen(false);
+                if (activePageId) void onAddPage(activePageId);
+              }}
+            >
+              Duplicate page
+            </MenuItem>
+            <MenuItem
+              icon={Download01Icon}
+              onSelect={() => {
+                setMoreMenuOpen(false);
+                onOpenShareExport();
+              }}
+            >
+              Export / Share
+            </MenuItem>
+
+            <MenuSeparator />
+            <MenuLabel>View</MenuLabel>
+            <MenuItem
+              icon={RefreshIcon}
+              onSelect={() => setZoom(1)}
+              shortcut={`${Math.round(zoom * 100)}%`}
+            >
+              Reset zoom
+            </MenuItem>
+            <MenuItem icon={ZoomInAreaIcon} onSelect={() => setZoom(stepZoom(zoom, 1))} shortcut="+">
+              Zoom in
+            </MenuItem>
+            <MenuItem icon={ZoomOutAreaIcon} onSelect={() => setZoom(stepZoom(zoom, -1))} shortcut="−">
+              Zoom out
+            </MenuItem>
+            <MenuItem
+              icon={SparklesIcon}
+              onSelect={() => {
+                setTheme(resolvedTheme === "dark" ? "light" : "dark");
+              }}
+            >
+              Toggle dark mode
+            </MenuItem>
+
+            <MenuSeparator />
+            <MenuItem
+              icon={KeyboardIcon}
+              onSelect={() => {
+                setMoreMenuOpen(false);
+                setShortcutsOpen(true);
+              }}
+              shortcut="?"
+            >
+              Keyboard shortcuts
+            </MenuItem>
+
+            <MenuSeparator />
+            {confirmDelete ? (
+              <div className="space-y-1.5 px-1 pb-1 pt-1">
+                <p className="px-1.5 text-[11px] font-medium text-danger">
+                  Delete this notebook and all pages?
+                </p>
+                <p lang="bn" className="px-1.5 text-[10px] text-muted">
+                  এটি ফিরিয়ে আনা যাবে না।
+                </p>
+                <div className="flex justify-end gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDelete(false)}
+                    className="h-7 rounded-[var(--radius-sm)] border border-line px-2 text-[11px] font-medium text-ink-soft hover:bg-paper-deep"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={deleting}
+                    onClick={() => {
+                      setDeleting(true);
+                      void onDeleteNotebook().finally(() => setDeleting(false));
+                    }}
+                    className="h-7 rounded-[var(--radius-sm)] bg-danger px-2.5 text-[11px] font-medium text-white disabled:opacity-60"
+                  >
+                    {deleting ? "Deleting…" : "Delete"}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <MenuItem
+                icon={Delete02Icon}
+                danger
+                onSelect={() => setConfirmDelete(true)}
+              >
+                Delete notebook
+              </MenuItem>
+            )}
+          </MenuPanel>
+        </div>
       </div>
 
-      {/* Inline Link URL Prompt Modal */}
-      {linkPromptOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (!linkUrl.trim()) return;
-              setLinkPromptOpen(false);
-              const u = linkUrl.trim();
-              setLinkUrl("");
-              await onInsertBlock("link", u);
-            }}
-            className="w-full max-w-md space-y-3 rounded-[var(--radius-lg)] border border-line bg-surface p-4 shadow-lift"
-          >
-            <h3 className="text-sm font-semibold text-ink">Insert Link or YouTube Video</h3>
-            <input
-              type="url"
-              required
-              autoFocus
-              value={linkUrl}
-              onChange={(e) => setLinkUrl(e.target.value)}
-              placeholder="https://youtube.com/watch?v=... or https://..."
-              className="h-10 w-full rounded-[var(--radius-md)] border border-line-strong bg-paper px-3 text-sm text-ink focus:border-accent focus:outline-none"
-            />
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setLinkPromptOpen(false)}
-                className="h-9 rounded-[var(--radius-sm)] border border-line px-3 text-xs font-medium text-ink-soft"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="h-9 rounded-[var(--radius-sm)] bg-accent px-4 text-xs font-medium text-white"
-              >
-                Add Card
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
+      <input
+        ref={imageInputRef}
+        type="file"
+        accept="image/png,image/jpeg,image/webp,image/gif"
+        className="sr-only"
+        aria-hidden="true"
+        tabIndex={-1}
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          if (file) void onUploadMedia(file, "image");
+          event.target.value = "";
+        }}
+      />
+      <input
+        ref={fileInputRef}
+        type="file"
+        className="sr-only"
+        aria-hidden="true"
+        tabIndex={-1}
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          if (file) void onUploadMedia(file, "file");
+          event.target.value = "";
+        }}
+      />
+
+      <KeyboardShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
     </header>
   );
 }

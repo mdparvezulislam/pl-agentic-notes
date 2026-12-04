@@ -57,6 +57,104 @@ export interface DrawingToolConfig {
   opacity: number;
 }
 
+export interface TextToolConfig {
+  color: string;
+  fontSize: number;
+  fontFamily: "bn" | "sans";
+}
+
+/** Tools whose colour/thickness can be tuned from the dock. */
+export type DrawingToolKey = "pen" | "pencil" | "highlighter" | "shape";
+
+/**
+ * Shape stored in `users.settings.toolSettings` (JSONB) and in localStorage.
+ * Every field is optional so a partial payload always merges over defaults.
+ */
+export type PersistedToolSettings = Record<
+  string,
+  { color?: string; strokeWidth?: number; opacity?: number; fontSize?: number }
+>;
+
+export interface NotebookToolSettings {
+  pen: DrawingToolConfig;
+  pencil: DrawingToolConfig;
+  highlighter: DrawingToolConfig;
+  eraser: { strokeWidth: number };
+  shape: DrawingToolConfig;
+  text: TextToolConfig;
+}
+
+const ZOOM_MIN = 0.25;
+const ZOOM_MAX = 4;
+
+const STICKY_COLOR_NAMES: StickyColorName[] = [
+  "yellow",
+  "pink",
+  "blue",
+  "green",
+  "purple",
+  "orange",
+];
+
+function finiteNumber(value: unknown, fallback: number, min: number, max: number): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
+  return Math.min(max, Math.max(min, value));
+}
+
+function colorString(value: unknown, fallback: string): string {
+  return typeof value === "string" && value.trim().length > 0 ? value.trim() : fallback;
+}
+
+/** Validates + merges a persisted/local toolSettings blob over the defaults. */
+export function mergePersistedToolSettings(
+  defaults: NotebookToolSettings,
+  persisted: PersistedToolSettings | null | undefined,
+): NotebookToolSettings {
+  if (!persisted || typeof persisted !== "object") return defaults;
+  const next: NotebookToolSettings = {
+    pen: { ...defaults.pen },
+    pencil: { ...defaults.pencil },
+    highlighter: { ...defaults.highlighter },
+    eraser: { ...defaults.eraser },
+    shape: { ...defaults.shape },
+    text: { ...defaults.text },
+  };
+
+  for (const key of ["pen", "pencil", "highlighter", "shape"] as const) {
+    const raw = persisted[key];
+    if (!raw || typeof raw !== "object") continue;
+    next[key] = {
+      color: colorString(raw.color, next[key].color),
+      strokeWidth: finiteNumber(raw.strokeWidth, next[key].strokeWidth, 1, 64),
+      opacity: finiteNumber(raw.opacity, next[key].opacity, 0, 1),
+    };
+  }
+
+  const eraser = persisted.eraser;
+  if (eraser && typeof eraser === "object") {
+    next.eraser.strokeWidth = finiteNumber(eraser.strokeWidth, next.eraser.strokeWidth, 6, 64);
+  }
+
+  const text = persisted.text;
+  if (text && typeof text === "object") {
+    next.text = {
+      color: colorString(text.color, next.text.color),
+      fontSize: finiteNumber(text.fontSize, next.text.fontSize, 10, 96),
+      fontFamily: next.text.fontFamily,
+    };
+  }
+
+  return next;
+}
+
+export function readPersistedStickyColor(
+  persisted: PersistedToolSettings | null | undefined,
+): StickyColorName | null {
+  const raw = persisted?.sticky?.color;
+  if (typeof raw !== "string") return null;
+  return STICKY_COLOR_NAMES.includes(raw as StickyColorName) ? (raw as StickyColorName) : null;
+}
+
 interface HistorySnapshot {
   elementsByPage: Record<string, CanvasElement[]>;
   selectedIds: string[];
@@ -80,13 +178,12 @@ interface NotebookDocState {
   dockPosition: DockPosition;
   zoom: number;
 
-  toolSettings: {
-    pen: DrawingToolConfig;
-    pencil: DrawingToolConfig;
-    highlighter: DrawingToolConfig;
-    eraser: { strokeWidth: number };
-  };
+  toolSettings: NotebookToolSettings;
+  /** Last `--canvas-ink` value applied, so theme switches only re-tint defaults. */
+  themeInk: string | null;
 
+  /** Element ids last known to be persisted on the server, per page. */
+  knownIds: Record<string, string[]>;
   dirtyUpserts: Record<string, Record<string, CanvasElement>>;
   dirtyDeletes: Record<string, string[]>;
   saveStatus: "idle" | "saving" | "saved" | "error";
@@ -116,11 +213,12 @@ interface NotebookDocState {
   setStickyColor: (color: StickyColorName) => void;
   setDockPosition: (pos: DockPosition) => void;
   setZoom: (zoom: number) => void;
-  updateToolSetting: (
-    tool: "pen" | "pencil" | "highlighter",
-    patch: Partial<DrawingToolConfig>,
-  ) => void;
+  updateToolSetting: (tool: DrawingToolKey, patch: Partial<DrawingToolConfig>) => void;
+  updateTextSetting: (patch: Partial<TextToolConfig>) => void;
   setEraserWidth: (width: number) => void;
+  hydrateToolSettings: (persisted: PersistedToolSettings | null | undefined) => void;
+  /** Keeps default ink in sync with the active theme (dark mode visibility). */
+  syncThemeInk: (ink: string) => void;
 
   setSelectedIds: (ids: string[]) => void;
   addElement: (el: CanvasElement) => void;
@@ -136,13 +234,42 @@ interface NotebookDocState {
   redo: () => void;
 
   setSaveStatus: (status: "idle" | "saving" | "saved" | "error") => void;
-  clearDirtyForPage: (pageId: string, upsertedIds: string[], deletedIds: string[]) => void;
+  clearDirtyForPage: (
+    pageId: string,
+    sentElements: CanvasElement[],
+    deletedIds: string[],
+  ) => void;
 
   setAiDrawerOpen: (open: boolean) => void;
   setAiAttachedContext: (ctx: string | null) => void;
   setPreviewElements: (els: CanvasElement[]) => void;
   commitPreview: () => void;
   discardPreview: () => void;
+}
+
+/**
+ * Rewrites the dirty sets from scratch after undo/redo. Without this an undone
+ * add would be re-upserted (and an undone delete re-deleted) on the next save.
+ */
+function resyncDirty(state: {
+  elementsByPage: Record<string, CanvasElement[]>;
+  knownIds: Record<string, string[]>;
+  dirtyUpserts: Record<string, Record<string, CanvasElement>>;
+  dirtyDeletes: Record<string, string[]>;
+}) {
+  const pages = new Set([
+    ...Object.keys(state.elementsByPage),
+    ...Object.keys(state.knownIds),
+  ]);
+  for (const pageId of pages) {
+    const current = state.elementsByPage[pageId] ?? [];
+    const currentIds = new Set(current.map((el) => el.id));
+    const known = state.knownIds[pageId] ?? [];
+    state.dirtyUpserts[pageId] = {};
+    for (const el of current) state.dirtyUpserts[pageId][el.id] = el;
+    state.dirtyDeletes[pageId] = known.filter((id) => !currentIds.has(id));
+    state.knownIds[pageId] = [...currentIds];
+  }
 }
 
 export const useNotebookDoc = create<NotebookDocState>()(
@@ -167,8 +294,12 @@ export const useNotebookDoc = create<NotebookDocState>()(
       pencil: { color: "#4A4239", strokeWidth: 2.5, opacity: 0.85 },
       highlighter: { color: "#FACC15", strokeWidth: 16, opacity: 0.35 },
       eraser: { strokeWidth: 18 },
+      shape: { color: "#1B1712", strokeWidth: 2, opacity: 1 },
+      text: { color: "#1B1712", fontSize: 16, fontFamily: "bn" },
     },
+    themeInk: null,
 
+    knownIds: {},
     dirtyUpserts: {},
     dirtyDeletes: {},
     saveStatus: "idle",
@@ -193,6 +324,9 @@ export const useNotebookDoc = create<NotebookDocState>()(
           map[el.pageId].push(el);
         }
         state.elementsByPage = map;
+        state.knownIds = Object.fromEntries(
+          Object.entries(map).map(([pageId, list]) => [pageId, list.map((el) => el.id)]),
+        );
         state.selectedIds = [];
         state.dirtyUpserts = {};
         state.dirtyDeletes = {};
@@ -216,6 +350,7 @@ export const useNotebookDoc = create<NotebookDocState>()(
       set((state) => {
         state.pages.push(page);
         state.elementsByPage[page.id] = elements;
+        state.knownIds[page.id] = elements.map((el) => el.id);
         state.activePageId = page.id;
       }),
 
@@ -231,6 +366,9 @@ export const useNotebookDoc = create<NotebookDocState>()(
           .filter((p) => p.id !== pageId)
           .map((p, idx) => ({ ...p, pageNumber: idx + 1 }));
         delete state.elementsByPage[pageId];
+        delete state.knownIds[pageId];
+        delete state.dirtyUpserts[pageId];
+        delete state.dirtyDeletes[pageId];
         if (state.activePageId === pageId) {
           state.activePageId = state.pages[0]?.id ?? "";
         }
@@ -264,7 +402,7 @@ export const useNotebookDoc = create<NotebookDocState>()(
 
     setZoom: (zoom) =>
       set((state) => {
-        state.zoom = Math.min(2, Math.max(0.5, Number(zoom.toFixed(2))));
+        state.zoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Number(zoom.toFixed(2))));
       }),
 
     updateToolSetting: (tool, patch) =>
@@ -272,9 +410,48 @@ export const useNotebookDoc = create<NotebookDocState>()(
         Object.assign(state.toolSettings[tool], patch);
       }),
 
+    updateTextSetting: (patch) =>
+      set((state) => {
+        Object.assign(state.toolSettings.text, patch);
+      }),
+
     setEraserWidth: (width) =>
       set((state) => {
-        state.toolSettings.eraser.strokeWidth = width;
+        state.toolSettings.eraser.strokeWidth = Math.min(64, Math.max(6, width));
+      }),
+
+    hydrateToolSettings: (persisted) =>
+      set((state) => {
+        if (!persisted || typeof persisted !== "object") return;
+        const merged = mergePersistedToolSettings(state.toolSettings, persisted);
+        // Saved colours are absolute; if a light-mode ink was persisted and the
+        // canvas is now dark, swap the old default ink for the current one.
+        const activeInk = state.themeInk;
+        if (activeInk) {
+          const normalize = (color: string) =>
+            color.toLowerCase() === "#1b1712" ? activeInk : color;
+          merged.pen.color = normalize(merged.pen.color);
+          merged.pencil.color = normalize(merged.pencil.color);
+          merged.shape.color = normalize(merged.shape.color);
+          merged.text.color = normalize(merged.text.color);
+        }
+        state.toolSettings = merged;
+        const sticky = readPersistedStickyColor(persisted);
+        if (sticky) state.stickyColor = sticky;
+      }),
+
+    syncThemeInk: (ink) =>
+      set((state) => {
+        if (!ink) return;
+        const previous = state.themeInk;
+        if (previous === ink) return;
+        const replace = (current: string) =>
+          previous === null || current.toLowerCase() === previous.toLowerCase() ? ink : current;
+        state.toolSettings.pen.color = replace(state.toolSettings.pen.color);
+        state.toolSettings.pencil.color = replace(state.toolSettings.pencil.color);
+        state.toolSettings.shape.color = replace(state.toolSettings.shape.color);
+        state.toolSettings.text.color = replace(state.toolSettings.text.color);
+        state.themeInk = ink;
       }),
 
     setSelectedIds: (ids) =>
@@ -303,6 +480,8 @@ export const useNotebookDoc = create<NotebookDocState>()(
 
         if (!state.elementsByPage[el.pageId]) state.elementsByPage[el.pageId] = [];
         state.elementsByPage[el.pageId].push(el);
+        if (!state.knownIds[el.pageId]) state.knownIds[el.pageId] = [];
+        if (!state.knownIds[el.pageId].includes(el.id)) state.knownIds[el.pageId].push(el.id);
         if (!state.dirtyUpserts[el.pageId]) state.dirtyUpserts[el.pageId] = {};
         state.dirtyUpserts[el.pageId][el.id] = el;
         state.saveStatus = "idle";
@@ -321,6 +500,8 @@ export const useNotebookDoc = create<NotebookDocState>()(
         for (const el of els) {
           if (!state.elementsByPage[el.pageId]) state.elementsByPage[el.pageId] = [];
           state.elementsByPage[el.pageId].push(el);
+          if (!state.knownIds[el.pageId]) state.knownIds[el.pageId] = [];
+          if (!state.knownIds[el.pageId].includes(el.id)) state.knownIds[el.pageId].push(el.id);
           if (!state.dirtyUpserts[el.pageId]) state.dirtyUpserts[el.pageId] = {};
           state.dirtyUpserts[el.pageId][el.id] = el;
         }
@@ -331,7 +512,7 @@ export const useNotebookDoc = create<NotebookDocState>()(
       set((state) => {
         if (recordHistory) {
           state.past.push({
-            elementsByPage: structuredClone(state.elementsByPage),
+            elementsByPage: clonePlain(state.elementsByPage),
             selectedIds: [...state.selectedIds],
           });
           if (state.past.length > MAX_HISTORY) state.past.shift();
@@ -366,6 +547,9 @@ export const useNotebookDoc = create<NotebookDocState>()(
         state.future = [];
 
         state.elementsByPage[pageId] = list.filter((e) => e.id !== id);
+        if (state.knownIds[pageId]) {
+          state.knownIds[pageId] = state.knownIds[pageId].filter((x) => x !== id);
+        }
         if (state.dirtyUpserts[pageId]) delete state.dirtyUpserts[pageId][id];
         if (!state.dirtyDeletes[pageId]) state.dirtyDeletes[pageId] = [];
         if (!state.dirtyDeletes[pageId].includes(id)) state.dirtyDeletes[pageId].push(id);
@@ -389,6 +573,11 @@ export const useNotebookDoc = create<NotebookDocState>()(
           (e) => !delSet.has(e.id),
         );
         if (!state.dirtyDeletes[activePageId]) state.dirtyDeletes[activePageId] = [];
+        if (state.knownIds[activePageId]) {
+          state.knownIds[activePageId] = state.knownIds[activePageId].filter(
+            (x) => !delSet.has(x),
+          );
+        }
         for (const id of state.selectedIds) {
           if (state.dirtyUpserts[activePageId]) delete state.dirtyUpserts[activePageId][id];
           if (!state.dirtyDeletes[activePageId].includes(id)) {
@@ -433,6 +622,8 @@ export const useNotebookDoc = create<NotebookDocState>()(
             zIndex: (state.elementsByPage[pageId].at(-1)?.zIndex ?? 0) + 1,
           };
           state.elementsByPage[pageId].push(clone);
+          if (!state.knownIds[pageId]) state.knownIds[pageId] = [];
+          state.knownIds[pageId].push(id);
           state.dirtyUpserts[pageId][id] = clone;
           pastedIds.push(id);
         }
@@ -450,12 +641,7 @@ export const useNotebookDoc = create<NotebookDocState>()(
         });
         state.elementsByPage = prev.elementsByPage;
         state.selectedIds = prev.selectedIds;
-        for (const pageId of Object.keys(state.elementsByPage)) {
-          if (!state.dirtyUpserts[pageId]) state.dirtyUpserts[pageId] = {};
-          for (const el of state.elementsByPage[pageId]) {
-            state.dirtyUpserts[pageId][el.id] = el;
-          }
-        }
+        resyncDirty(state);
         state.saveStatus = "idle";
       }),
 
@@ -469,12 +655,7 @@ export const useNotebookDoc = create<NotebookDocState>()(
         });
         state.elementsByPage = next.elementsByPage;
         state.selectedIds = next.selectedIds;
-        for (const pageId of Object.keys(state.elementsByPage)) {
-          if (!state.dirtyUpserts[pageId]) state.dirtyUpserts[pageId] = {};
-          for (const el of state.elementsByPage[pageId]) {
-            state.dirtyUpserts[pageId][el.id] = el;
-          }
-        }
+        resyncDirty(state);
         state.saveStatus = "idle";
       }),
 
@@ -483,15 +664,28 @@ export const useNotebookDoc = create<NotebookDocState>()(
         state.saveStatus = status;
       }),
 
-    clearDirtyForPage: (pageId, upsertedIds, deletedIds) =>
+    clearDirtyForPage: (pageId, sentElements, deletedIds) =>
       set((state) => {
+        // Only clear an upsert when the current element is still byte-identical
+        // to what we sent. Edits that landed during the request stay dirty.
         if (state.dirtyUpserts[pageId]) {
-          for (const id of upsertedIds) delete state.dirtyUpserts[pageId][id];
+          for (const sent of sentElements) {
+            const current = state.elementsByPage[pageId]?.find((el) => el.id === sent.id);
+            if (!current) continue;
+            if (JSON.stringify(current) === JSON.stringify(sent)) {
+              delete state.dirtyUpserts[pageId][sent.id];
+            }
+          }
         }
         if (state.dirtyDeletes[pageId]) {
           const delSet = new Set(deletedIds);
           state.dirtyDeletes[pageId] = state.dirtyDeletes[pageId].filter((id) => !delSet.has(id));
         }
+        // Track what the server now has so an undo can compute real deletions.
+        const known = new Set(state.knownIds[pageId] ?? []);
+        for (const sent of sentElements) known.add(sent.id);
+        for (const id of deletedIds) known.delete(id);
+        state.knownIds[pageId] = [...known];
       }),
 
     setAiDrawerOpen: (open) =>
@@ -522,7 +716,11 @@ export const useNotebookDoc = create<NotebookDocState>()(
         const committedIds: string[] = [];
         for (const el of state.previewElements) {
           if (!state.elementsByPage[el.pageId]) state.elementsByPage[el.pageId] = [];
-          state.elementsByPage[el.pageId].push(el);
+          const existing = state.elementsByPage[el.pageId].findIndex((x) => x.id === el.id);
+          if (existing >= 0) state.elementsByPage[el.pageId][existing] = el;
+          else state.elementsByPage[el.pageId].push(el);
+          if (!state.knownIds[el.pageId]) state.knownIds[el.pageId] = [];
+          if (!state.knownIds[el.pageId].includes(el.id)) state.knownIds[el.pageId].push(el.id);
           if (!state.dirtyUpserts[el.pageId]) state.dirtyUpserts[el.pageId] = {};
           state.dirtyUpserts[el.pageId][el.id] = el;
           committedIds.push(el.id);

@@ -4,91 +4,87 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { ArrowRight01Icon, Loading03Icon } from "@hugeicons/core-free-icons";
+import {
+  Alert02Icon,
+  ArrowLeft01Icon,
+  ArrowRight01Icon,
+  CheckmarkCircle02Icon,
+  GoogleIcon,
+  Loading03Icon,
+  LockPasswordIcon,
+  Mail01Icon,
+  SparklesIcon,
+  UserIcon,
+  ViewIcon,
+  ViewOffIcon,
+} from "@hugeicons/core-free-icons";
 import { authClient } from "@/lib/auth-client";
 import { STRINGS } from "@/lib/i18n/strings";
 import { ThemeToggle } from "@/components/common/theme-toggle";
+import {
+  ForgotPasswordInputSchema,
+  LoginInputSchema,
+  RegisterInputSchema,
+  ResetPasswordInputSchema,
+  fieldErrorsFromZod,
+  resolveNextPath,
+  type FieldErrors,
+} from "@/lib/auth/validation";
 
-interface AuthFormProps {
+export interface AuthFormProps {
   mode: "login" | "register";
+  /** Server-computed: Google OAuth is only offered when both keys exist. */
+  googleEnabled?: boolean;
+  /** Safe, same-origin path to land on after auth. */
+  next?: string;
+  /** Optional one-line notice (e.g. after a password reset). */
+  notice?: string;
 }
 
-export function AuthForm({ mode }: AuthFormProps) {
-  const router = useRouter();
-  const isRegister = mode === "register";
+interface FieldProps {
+  id: string;
+  label: string;
+  helper?: string;
+  error?: string;
+  icon: React.ReactNode;
+  children: React.ReactNode;
+}
 
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [errorBn, setErrorBn] = useState<string | null>(null);
-  const [pending, setPending] = useState(false);
+function Field({ id, label, helper, error, icon, children }: FieldProps) {
+  return (
+    <div>
+      <label htmlFor={id} className="block text-sm font-medium text-ink">
+        {label}
+      </label>
+      <div className="relative mt-1.5">
+        <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" aria-hidden="true">
+          {icon}
+        </span>
+        {children}
+      </div>
+      {error ? (
+        <p id={`${id}-error`} role="alert" className="mt-1.5 flex items-start gap-1.5 text-xs text-danger">
+          <HugeiconsIcon icon={Alert02Icon} size={13} strokeWidth={1.8} className="mt-0.5 shrink-0" />
+          {error}
+        </p>
+      ) : (
+        helper && (
+          <p lang="bn" className="mt-1.5 text-xs text-muted">
+            {helper}
+          </p>
+        )
+      )}
+    </div>
+  );
+}
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setErrorBn(null);
+function inputClass(hasError: boolean): string {
+  return `h-11 w-full rounded-[var(--radius-md)] border bg-surface pl-10 pr-3.5 text-sm text-ink placeholder:text-muted focus:outline-none ${
+    hasError ? "border-danger focus:border-danger" : "border-line-strong focus:border-accent"
+  }`;
+}
 
-    if (isRegister && name.trim().length < 2) {
-      setErrorBn("অনুগ্রহ করে আপনার নাম লিখুন (কমপক্ষে ২ অক্ষর)।");
-      return;
-    }
-    if (!email.includes("@")) {
-      setErrorBn("সঠিক ইমেইল ঠিকানা লিখুন।");
-      return;
-    }
-    if (password.length < 8) {
-      setErrorBn("পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে।");
-      return;
-    }
-
-    setPending(true);
-    try {
-      if (isRegister) {
-        const res = await authClient.signUp.email({
-          name: name.trim(),
-          email: email.trim(),
-          password,
-        });
-        if (res.error) {
-          setErrorBn(
-            res.error.message?.toLowerCase().includes("exist")
-              ? "এই ইমেইল দিয়ে আগেই অ্যাকাউন্ট খোলা হয়েছে।"
-              : res.error.message || "রেজিস্ট্রেশন করা যায়নি।",
-          );
-          return;
-        }
-      } else {
-        const res = await authClient.signIn.email({
-          email: email.trim(),
-          password,
-        });
-        if (res.error) {
-          setErrorBn("ইমেইল বা পাসওয়ার্ড সঠিক নয়। আবার চেষ্টা করুন।");
-          return;
-        }
-      }
-      router.push("/dashboard");
-      router.refresh();
-    } catch {
-      setErrorBn("নেটওয়ার্ক সমস্যা হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।");
-    } finally {
-      setPending(false);
-    }
-  }
-
-  async function handleGoogle() {
-    setErrorBn(null);
-    setPending(true);
-    try {
-      await authClient.signIn.social({
-        provider: "google",
-        callbackURL: "/dashboard",
-      });
-    } catch {
-      setErrorBn("Google লগইন চালু করা যায়নি।");
-      setPending(false);
-    }
-  }
-
+function AuthShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="grid min-h-screen grid-cols-1 bg-paper text-ink lg:grid-cols-2">
       <div className="flex flex-col justify-between px-5 py-8 sm:px-10">
@@ -102,20 +98,184 @@ export function AuthForm({ mode }: AuthFormProps) {
           <ThemeToggle />
         </div>
 
-        <div className="mx-auto w-full max-w-[400px] py-10">
-          <h1 className="text-2xl font-semibold tracking-tight">
-            {isRegister ? STRINGS.auth.signUpTitle : STRINGS.auth.signInTitle}
-          </h1>
-          <p lang="bn" className="mt-1.5 text-sm text-ink-soft">
-            {isRegister ? STRINGS.auth.signUpBn : STRINGS.auth.signInBn}
-          </p>
+        <div className="mx-auto w-full max-w-[420px] py-10">{children}</div>
 
+        <p className="text-xs text-muted">Projukti Labs · Paper &amp; Ink Smart Notebook</p>
+      </div>
+
+      {/* Right: paper preview, built from tokens + gradients (no images). */}
+      <aside className="relative hidden items-center justify-center overflow-hidden border-l border-line bg-paper-deep p-12 lg:flex">
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 opacity-90"
+          style={{
+            background:
+              "radial-gradient(60% 50% at 20% 10%, var(--accent-tint) 0%, transparent 70%), radial-gradient(55% 45% at 85% 85%, var(--ai-tint) 0%, transparent 72%), linear-gradient(160deg, var(--paper-deep) 0%, var(--paper) 100%)",
+          }}
+        />
+        <div className="relative w-full max-w-md rotate-[-1.2deg] rounded-[var(--radius-lg)] border border-line bg-surface p-8 shadow-paper">
+          <div className="flex items-center justify-between border-b border-line pb-3">
+            <span className="text-xs font-medium text-muted">Physics · Lecture 04</span>
+            <span className="inline-flex items-center gap-1 rounded-full bg-ai-tint px-2.5 py-0.5 text-xs font-medium text-ai">
+              <HugeiconsIcon icon={SparklesIcon} size={12} strokeWidth={2} />
+              AI note
+            </span>
+          </div>
+          <div className="mt-5 space-y-4">
+            <h2 className="font-[family-name:var(--font-hand-bn)] text-2xl text-ink" lang="bn">
+              সালোকসংশ্লেষণ (Photosynthesis)
+            </h2>
+            <p lang="bn" className="text-sm text-ink-soft" style={{ lineHeight: 1.8 }}>
+              যে জৈব রাসায়নিক প্রক্রিয়ায় সবুজ উদ্ভিদ সূর্যালোকের উপস্থিতিতে শর্করা জাতীয় খাদ্য তৈরি
+              করে, তাকে সালোকসংশ্লেষণ বলে।
+            </p>
+            <div className="rounded-[var(--radius-md)] bg-[var(--sticky-yellow)] p-3.5 text-sm text-[var(--sticky-yellow-ink)]">
+              <p className="font-semibold">Quick formula</p>
+              <p className="mt-1 font-mono text-xs">6CO₂ + 12H₂O → C₆H₁₂O₆ + 6O₂ + 6H₂O</p>
+            </div>
+            <div className="flex items-center gap-2 rounded-[var(--radius-md)] border border-line bg-paper px-3 py-2 text-xs text-ink-soft">
+              <HugeiconsIcon icon={CheckmarkCircle02Icon} size={15} strokeWidth={1.8} className="text-success" />
+              Written by the agent · placement checked
+            </div>
+          </div>
+        </div>
+      </aside>
+    </div>
+  );
+}
+
+export function AuthForm({ mode, googleEnabled = false, next, notice }: AuthFormProps) {
+  const router = useRouter();
+  const isRegister = mode === "register";
+  const nextTarget = resolveNextPath(next);
+
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [errors, setErrors] = useState<FieldErrors>({});
+  const [serverError, setServerError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  const [googlePending, setGooglePending] = useState(false);
+
+  async function handleSubmit(event: React.FormEvent) {
+    event.preventDefault();
+    if (pending || googlePending) return;
+    setServerError(null);
+
+    if (isRegister) {
+      const parsed = RegisterInputSchema.safeParse({ name, email, password });
+      if (!parsed.success) {
+        setErrors(fieldErrorsFromZod(parsed.error));
+        return;
+      }
+      setErrors({});
+      setPending(true);
+      try {
+        const result = await authClient.signUp.email({
+          name: parsed.data.name,
+          email: parsed.data.email,
+          password: parsed.data.password,
+        });
+        if (result.error) {
+          const message = result.error.message?.toLowerCase() ?? "";
+          if (message.includes("exist")) {
+            setErrors({ email: "An account with this email already exists." });
+          } else {
+            setServerError(result.error.message || "Could not create your account. Try again.");
+          }
+          return;
+        }
+        router.push(nextTarget);
+        router.refresh();
+      } catch {
+        setServerError("Network problem. Check your connection and try again.");
+      } finally {
+        setPending(false);
+      }
+      return;
+    }
+
+    const parsed = LoginInputSchema.safeParse({ email, password });
+    if (!parsed.success) {
+      setErrors(fieldErrorsFromZod(parsed.error));
+      return;
+    }
+    setErrors({});
+    setPending(true);
+    try {
+      const result = await authClient.signIn.email({
+        email: parsed.data.email,
+        password: parsed.data.password,
+      });
+      if (result.error) {
+        setServerError("Email or password is incorrect. / ইমেইল বা পাসওয়ার্ড সঠিক নয়।");
+        return;
+      }
+      router.push(nextTarget);
+      router.refresh();
+    } catch {
+      setServerError("Network problem. Check your connection and try again.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function handleGoogle() {
+    if (pending || googlePending) return;
+    setServerError(null);
+    setErrors({});
+    setGooglePending(true);
+    try {
+      const result = await authClient.signIn.social({
+        provider: "google",
+        callbackURL: nextTarget,
+        errorCallbackURL: "/login",
+      });
+      // On success the auth client redirects the browser. Only an explicit
+      // error keeps the user here — and it must never leave a stuck spinner.
+      if (result?.error) {
+        setServerError(result.error.message || "Google sign-in could not start. Try email instead.");
+        setGooglePending(false);
+      }
+    } catch {
+      setServerError("Google sign-in could not start. Try email instead.");
+      setGooglePending(false);
+    }
+  }
+
+  return (
+    <AuthShell>
+      <h1 className="text-2xl font-semibold tracking-tight">
+        {isRegister ? STRINGS.auth.signUpTitle : STRINGS.auth.signInTitle}
+      </h1>
+      <p lang="bn" className="mt-1.5 text-sm text-ink-soft">
+        {isRegister ? STRINGS.auth.signUpBn : STRINGS.auth.signInBn}
+      </p>
+
+      {notice && (
+        <p
+          role="status"
+          className="mt-4 flex items-start gap-2 rounded-[var(--radius-md)] border border-success/30 bg-success/10 px-3 py-2 text-sm text-ink"
+        >
+          <HugeiconsIcon icon={CheckmarkCircle02Icon} size={16} strokeWidth={1.8} className="mt-0.5 shrink-0 text-success" />
+          {notice}
+        </p>
+      )}
+
+      {googleEnabled && (
+        <>
           <button
             type="button"
-            disabled={pending}
-            onClick={handleGoogle}
-            className="mt-6 flex h-11 w-full items-center justify-center gap-2.5 rounded-[var(--radius-md)] border border-line-strong bg-surface px-4 text-sm font-medium text-ink transition-colors hover:bg-paper-deep disabled:opacity-60"
+            disabled={pending || googlePending}
+            onClick={() => void handleGoogle()}
+            className="mt-6 flex h-11 w-full items-center justify-center gap-2.5 rounded-[var(--radius-md)] border border-line-strong bg-surface px-4 text-sm font-medium text-ink transition-colors hover:bg-paper-deep focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60"
           >
+            {googlePending ? (
+              <HugeiconsIcon icon={Loading03Icon} size={18} className="animate-spin" />
+            ) : (
+              <HugeiconsIcon icon={GoogleIcon} size={18} strokeWidth={1.8} />
+            )}
             <span>{STRINGS.auth.googleBtn}</span>
           </button>
 
@@ -124,127 +284,433 @@ export function AuthForm({ mode }: AuthFormProps) {
             <span className="text-xs text-muted">OR</span>
             <div className="h-px flex-1 bg-line" />
           </div>
+        </>
+      )}
 
-          <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-            {isRegister && (
-              <div>
-                <label htmlFor="auth-name" className="block text-sm font-medium text-ink">
-                  Full Name
-                </label>
-                <input
-                  id="auth-name"
-                  type="text"
-                  autoComplete="name"
-                  required
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="আপনার নাম লিখুন"
-                  className="mt-1.5 h-11 w-full rounded-[var(--radius-md)] border border-line-strong bg-surface px-3.5 text-sm text-ink placeholder:text-muted focus:border-accent focus:outline-none"
-                />
-              </div>
-            )}
+      <form onSubmit={(event) => void handleSubmit(event)} className={googleEnabled ? "space-y-4" : "mt-6 space-y-4"} noValidate>
+        {isRegister && (
+          <Field
+            id="auth-name"
+            label="Full name"
+            helper="আপনার পুরো নাম লিখুন (কমপক্ষে ২ অক্ষর)।"
+            error={errors.name}
+            icon={<HugeiconsIcon icon={UserIcon} size={17} strokeWidth={1.8} />}
+          >
+            <input
+              id="auth-name"
+              type="text"
+              autoComplete="name"
+              value={name}
+              onChange={(event) => {
+                setName(event.target.value);
+                if (errors.name) setErrors((prev) => ({ ...prev, name: undefined }));
+              }}
+              placeholder="আপনার নাম"
+              aria-invalid={Boolean(errors.name)}
+              aria-describedby={errors.name ? "auth-name-error" : undefined}
+              className={inputClass(Boolean(errors.name))}
+            />
+          </Field>
+        )}
 
-            <div>
-              <label htmlFor="auth-email" className="block text-sm font-medium text-ink">
-                Email
-              </label>
-              <input
-                id="auth-email"
-                type="email"
-                autoComplete="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@example.com"
-                className="mt-1.5 h-11 w-full rounded-[var(--radius-md)] border border-line-strong bg-surface px-3.5 text-sm text-ink placeholder:text-muted focus:border-accent focus:outline-none"
-              />
-            </div>
+        <Field
+          id="auth-email"
+          label="Email"
+          helper="যে ইমেইলে অ্যাকাউন্ট খুলেছেন সেটি দিন।"
+          error={errors.email}
+          icon={<HugeiconsIcon icon={Mail01Icon} size={17} strokeWidth={1.8} />}
+        >
+          <input
+            id="auth-email"
+            type="email"
+            autoComplete="email"
+            inputMode="email"
+            value={email}
+            onChange={(event) => {
+              setEmail(event.target.value);
+              if (errors.email) setErrors((prev) => ({ ...prev, email: undefined }));
+            }}
+            placeholder="you@example.com"
+            aria-invalid={Boolean(errors.email)}
+            aria-describedby={errors.email ? "auth-email-error" : undefined}
+            className={inputClass(Boolean(errors.email))}
+          />
+        </Field>
 
-            <div>
-              <label htmlFor="auth-password" className="block text-sm font-medium text-ink">
-                Password
-              </label>
-              <input
-                id="auth-password"
-                type="password"
-                autoComplete={isRegister ? "new-password" : "current-password"}
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="কমপক্ষে ৮ অক্ষর"
-                className="mt-1.5 h-11 w-full rounded-[var(--radius-md)] border border-line-strong bg-surface px-3.5 text-sm text-ink placeholder:text-muted focus:border-accent focus:outline-none"
-              />
-              {isRegister && (
-                <p lang="bn" className="mt-1 text-xs text-muted">
-                  নিরাপত্তার জন্য কমপক্ষে ৮ অক্ষরের পাসওয়ার্ড ব্যবহার করুন।
-                </p>
-              )}
-            </div>
+        <Field
+          id="auth-password"
+          label="Password"
+          helper={isRegister ? "নিরাপত্তার জন্য কমপক্ষে ৮ অক্ষরের পাসওয়ার্ড ব্যবহার করুন।" : undefined}
+          error={errors.password}
+          icon={<HugeiconsIcon icon={LockPasswordIcon} size={17} strokeWidth={1.8} />}
+        >
+          <input
+            id="auth-password"
+            type={showPassword ? "text" : "password"}
+            autoComplete={isRegister ? "new-password" : "current-password"}
+            value={password}
+            onChange={(event) => {
+              setPassword(event.target.value);
+              if (errors.password) setErrors((prev) => ({ ...prev, password: undefined }));
+            }}
+            placeholder={isRegister ? "কমপক্ষে ৮ অক্ষর" : "••••••••"}
+            aria-invalid={Boolean(errors.password)}
+            aria-describedby={errors.password ? "auth-password-error" : undefined}
+            className={`${inputClass(Boolean(errors.password))} pr-11`}
+          />
+          <button
+            type="button"
+            onClick={() => setShowPassword((value) => !value)}
+            aria-label={showPassword ? "Hide password" : "Show password"}
+            aria-pressed={showPassword}
+            className="absolute right-1.5 top-1/2 inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-[var(--radius-sm)] text-muted hover:bg-paper-deep hover:text-ink"
+          >
+            <HugeiconsIcon icon={showPassword ? ViewOffIcon : ViewIcon} size={17} strokeWidth={1.8} />
+          </button>
+        </Field>
 
-            {errorBn && (
-              <p
-                lang="bn"
-                role="alert"
-                className="rounded-[var(--radius-sm)] border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger"
-              >
-                {errorBn}
-              </p>
-            )}
-
-            <button
-              type="submit"
-              disabled={pending}
-              className="flex h-11 w-full items-center justify-center gap-2 rounded-[var(--radius-md)] bg-accent px-4 text-sm font-medium text-white transition-opacity hover:opacity-95 disabled:opacity-60"
-            >
-              {pending ? (
-                <HugeiconsIcon icon={Loading03Icon} size={18} className="animate-spin" />
-              ) : (
-                <>
-                  <span>{isRegister ? "Create Account" : "Sign In"}</span>
-                  <HugeiconsIcon icon={ArrowRight01Icon} size={18} />
-                </>
-              )}
-            </button>
-          </form>
-
-          <p className="mt-6 text-center text-sm text-ink-soft">
-            {isRegister ? "Already have an account? " : "New to PL Agentic Notebook? "}
-            <Link
-              href={isRegister ? "/login" : "/register"}
-              className="font-medium text-accent underline-offset-4 hover:underline"
-            >
-              {isRegister ? "Sign in" : "Create free account"}
+        {!isRegister && (
+          <div className="flex justify-end">
+            <Link href="/forgot-password" className="text-xs font-medium text-accent underline-offset-4 hover:underline">
+              Forgot password?
             </Link>
+          </div>
+        )}
+
+        {serverError && (
+          <p
+            role="alert"
+            className="flex items-start gap-2 rounded-[var(--radius-sm)] border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger"
+          >
+            <HugeiconsIcon icon={Alert02Icon} size={15} strokeWidth={1.8} className="mt-0.5 shrink-0" />
+            {serverError}
           </p>
+        )}
+
+        <button
+          type="submit"
+          disabled={pending || googlePending}
+          className="flex h-11 w-full items-center justify-center gap-2 rounded-[var(--radius-md)] bg-accent px-4 text-sm font-semibold text-white transition-opacity hover:opacity-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60"
+        >
+          {pending ? (
+            <HugeiconsIcon icon={Loading03Icon} size={18} className="animate-spin" />
+          ) : (
+            <>
+              <span>{isRegister ? "Create account" : "Sign in"}</span>
+              <HugeiconsIcon icon={ArrowRight01Icon} size={18} strokeWidth={1.8} />
+            </>
+          )}
+        </button>
+      </form>
+
+      <p className="mt-6 text-center text-sm text-ink-soft">
+        {isRegister ? "Already have an account? " : "New to PL Agentic Notebook? "}
+        <Link
+          href={isRegister ? "/login" : "/register"}
+          className="font-medium text-accent underline-offset-4 hover:underline"
+        >
+          {isRegister ? "Sign in" : "Create a free account"}
+        </Link>
+      </p>
+    </AuthShell>
+  );
+}
+
+export interface ForgotPasswordScreenProps {
+  /** False when no transactional email provider is configured. */
+  emailConfigured: boolean;
+}
+
+export function ForgotPasswordScreen({ emailConfigured }: ForgotPasswordScreenProps) {
+  const [email, setEmail] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  const [sent, setSent] = useState(false);
+
+  async function handleSubmit(event: React.FormEvent) {
+    event.preventDefault();
+    if (pending) return;
+    const parsed = ForgotPasswordInputSchema.safeParse({ email });
+    if (!parsed.success) {
+      setError(parsed.error.issues[0]?.message ?? "Enter a valid email address.");
+      return;
+    }
+    setError(null);
+    setPending(true);
+    try {
+      const result = await authClient.requestPasswordReset({
+        email: parsed.data.email,
+        redirectTo: `${window.location.origin}/reset-password`,
+      });
+      if (result.error) {
+        setError(result.error.message || "Could not send the reset email. Try again.");
+        return;
+      }
+      // Neutral confirmation — never reveal whether the account exists.
+      setSent(true);
+    } catch {
+      setError("Network problem. Check your connection and try again.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <AuthShell>
+      <Link
+        href="/login"
+        className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-soft hover:text-ink"
+      >
+        <HugeiconsIcon icon={ArrowLeft01Icon} size={15} strokeWidth={1.8} />
+        Back to sign in
+      </Link>
+
+      <h1 className="mt-4 text-2xl font-semibold tracking-tight">Reset your password</h1>
+      <p lang="bn" className="mt-1.5 text-sm text-ink-soft">
+        আপনার অ্যাকাউন্টের ইমেইল দিন — আমরা একটি রিসেট লিংক পাঠাব।
+      </p>
+
+      {!emailConfigured ? (
+        <div className="mt-6 space-y-3 rounded-[var(--radius-md)] border border-line bg-surface p-4">
+          <p className="text-sm font-medium text-ink">Password reset email is not configured yet.</p>
+          <p lang="bn" className="text-sm text-ink-soft">
+            এই সার্ভারে ইমেইল সার্ভিস কনফিগার করা নেই, তাই স্বয়ংক্রিয় রিসেট লিংক পাঠানো যাচ্ছে না।
+          </p>
+          <p className="text-xs text-muted">
+            Self-hosted admins: set <code className="rounded bg-paper-deep px-1 py-0.5">EMAIL_API_URL</code> +{" "}
+            <code className="rounded bg-paper-deep px-1 py-0.5">EMAIL_API_KEY</code> (or{" "}
+            <code className="rounded bg-paper-deep px-1 py-0.5">RESEND_API_KEY</code>) and{" "}
+            <code className="rounded bg-paper-deep px-1 py-0.5">EMAIL_FROM</code>, then restart the app.
+          </p>
+          <a
+            href="mailto:support@projuktilabs.com"
+            className="inline-flex h-10 items-center justify-center gap-2 rounded-[var(--radius-md)] border border-line bg-paper px-4 text-sm font-medium text-ink hover:bg-paper-deep"
+          >
+            <HugeiconsIcon icon={Mail01Icon} size={16} strokeWidth={1.8} />
+            Contact support
+          </a>
         </div>
-
-        <p className="text-xs text-muted">Projukti Labs · Paper &amp; Ink Smart Notebook</p>
-      </div>
-
-      {/* Right paper preview */}
-      <aside className="hidden items-center justify-center border-l border-line bg-paper-deep p-12 lg:flex">
-        <div className="w-full max-w-md rounded-[var(--radius-lg)] border border-line bg-surface p-8 shadow-paper">
-          <div className="flex items-center justify-between border-b border-line pb-3">
-            <span className="text-xs font-medium text-muted">Physics · Lecture 04</span>
-            <span className="rounded-full bg-ai-tint px-2.5 py-0.5 text-xs font-medium text-ai">
-              AI Note
+      ) : sent ? (
+        <div role="status" className="mt-6 flex items-start gap-2 rounded-[var(--radius-md)] border border-success/30 bg-success/10 px-4 py-3 text-sm text-ink">
+          <HugeiconsIcon icon={CheckmarkCircle02Icon} size={17} strokeWidth={1.8} className="mt-0.5 shrink-0 text-success" />
+          <span>
+            If this email is registered, a reset link is on its way. It expires in one hour.
+            <span lang="bn" className="mt-1 block text-xs text-ink-soft">
+              এই ইমেইল নিবন্ধিত থাকলে একটি রিসেট লিংক পাঠানো হয়েছে (এক ঘণ্টা পর্যন্ত বৈধ)।
             </span>
-          </div>
-          <div className="mt-5 space-y-4">
-            <h2 className="font-[family-name:var(--font-hand-bn)] text-2xl text-ink" lang="bn">
-              সালোকসংশ্লেষণ (Photosynthesis)
-            </h2>
-            <p lang="bn" className="text-sm text-ink-soft">
-              যে জৈব রাসায়নিক প্রক্রিয়ায় সবুজ উদ্ভিদ সূর্যালোকের উপস্থিতিতে শর্করা জাতীয় খাদ্য তৈরি
-              করে, তাকে সালোকসংশ্লেষণ বলে।
-            </p>
-            <div className="rounded-[var(--radius-md)] bg-[var(--sticky-yellow)] p-3.5 text-sm text-[var(--sticky-yellow-ink)]">
-              <p className="font-semibold">Quick Formula</p>
-              <p className="mt-1 font-mono text-xs">6CO₂ + 12H₂O → C₆H₁₂O₆ + 6O₂ + 6H₂O</p>
-            </div>
-          </div>
+          </span>
         </div>
-      </aside>
-    </div>
+      ) : (
+        <form onSubmit={(event) => void handleSubmit(event)} className="mt-6 space-y-4" noValidate>
+          <Field
+            id="forgot-email"
+            label="Email"
+            error={error ?? undefined}
+            icon={<HugeiconsIcon icon={Mail01Icon} size={17} strokeWidth={1.8} />}
+          >
+            <input
+              id="forgot-email"
+              type="email"
+              autoComplete="email"
+              inputMode="email"
+              value={email}
+              onChange={(event) => {
+                setEmail(event.target.value);
+                if (error) setError(null);
+              }}
+              placeholder="you@example.com"
+              aria-invalid={Boolean(error)}
+              aria-describedby={error ? "forgot-email-error" : undefined}
+              className={inputClass(Boolean(error))}
+            />
+          </Field>
+
+          <button
+            type="submit"
+            disabled={pending}
+            className="flex h-11 w-full items-center justify-center gap-2 rounded-[var(--radius-md)] bg-accent px-4 text-sm font-semibold text-white transition-opacity hover:opacity-95 disabled:opacity-60"
+          >
+            {pending ? (
+              <HugeiconsIcon icon={Loading03Icon} size={18} className="animate-spin" />
+            ) : (
+              <>
+                <span>Send reset link</span>
+                <HugeiconsIcon icon={ArrowRight01Icon} size={18} strokeWidth={1.8} />
+              </>
+            )}
+          </button>
+        </form>
+      )}
+    </AuthShell>
+  );
+}
+
+export interface ResetPasswordScreenProps {
+  token: string;
+  /** Set when the reset link is missing/expired (query `error=INVALID_TOKEN`). */
+  invalidToken?: boolean;
+}
+
+export function ResetPasswordScreen({ token, invalidToken = false }: ResetPasswordScreenProps) {
+  const router = useRouter();
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [errors, setErrors] = useState<FieldErrors>({});
+  const [pending, setPending] = useState(false);
+  const [done, setDone] = useState(false);
+
+  const unusable = invalidToken || token.trim().length === 0;
+
+  async function handleSubmit(event: React.FormEvent) {
+    event.preventDefault();
+    if (pending || unusable) return;
+    const parsed = ResetPasswordInputSchema.safeParse({ password, confirmPassword });
+    if (!parsed.success) {
+      setErrors(fieldErrorsFromZod(parsed.error));
+      return;
+    }
+    setErrors({});
+    setPending(true);
+    try {
+      const result = await authClient.resetPassword({
+        newPassword: parsed.data.password,
+        token,
+      });
+      if (result.error) {
+        setErrors({ form: result.error.message || "This reset link is invalid or has expired." });
+        return;
+      }
+      setDone(true);
+      window.setTimeout(() => {
+        router.push("/login?reset=1");
+        router.refresh();
+      }, 900);
+    } catch {
+      setErrors({ form: "Network problem. Check your connection and try again." });
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <AuthShell>
+      <Link
+        href="/login"
+        className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-soft hover:text-ink"
+      >
+        <HugeiconsIcon icon={ArrowLeft01Icon} size={15} strokeWidth={1.8} />
+        Back to sign in
+      </Link>
+
+      <h1 className="mt-4 text-2xl font-semibold tracking-tight">Choose a new password</h1>
+      <p lang="bn" className="mt-1.5 text-sm text-ink-soft">
+        নতুন পাসওয়ার্ড দিন (কমপক্ষে ৮ অক্ষর)। রিসেট করার পর আবার লগইন করতে হবে।
+      </p>
+
+      {unusable ? (
+        <div className="mt-6 space-y-3 rounded-[var(--radius-md)] border border-danger/30 bg-danger/10 p-4">
+          <p className="text-sm font-medium text-danger">This reset link is invalid or has expired.</p>
+          <p lang="bn" className="text-sm text-ink-soft">
+            লিংকটির মেয়াদ শেষ হয়ে থাকতে পারে। অনুগ্রহ করে আবার রিসেট লিংক চান।
+          </p>
+          <Link
+            href="/forgot-password"
+            className="inline-flex h-10 items-center justify-center rounded-[var(--radius-md)] bg-accent px-4 text-sm font-semibold text-white hover:opacity-95"
+          >
+            Request a new link
+          </Link>
+        </div>
+      ) : done ? (
+        <div role="status" className="mt-6 flex items-start gap-2 rounded-[var(--radius-md)] border border-success/30 bg-success/10 px-4 py-3 text-sm text-ink">
+          <HugeiconsIcon icon={CheckmarkCircle02Icon} size={17} strokeWidth={1.8} className="mt-0.5 shrink-0 text-success" />
+          <span>
+            Password updated. Redirecting to sign in…
+            <span lang="bn" className="mt-1 block text-xs text-ink-soft">
+              পাসওয়ার্ড আপডেট হয়েছে। লগইন পেজে নিয়ে যাওয়া হচ্ছে…
+            </span>
+          </span>
+        </div>
+      ) : (
+        <form onSubmit={(event) => void handleSubmit(event)} className="mt-6 space-y-4" noValidate>
+          <Field
+            id="reset-password"
+            label="New password"
+            helper="কমপক্ষে ৮ অক্ষরের শক্ত পাসওয়ার্ড ব্যবহার করুন।"
+            error={errors.password}
+            icon={<HugeiconsIcon icon={LockPasswordIcon} size={17} strokeWidth={1.8} />}
+          >
+            <input
+              id="reset-password"
+              type={showPassword ? "text" : "password"}
+              autoComplete="new-password"
+              value={password}
+              onChange={(event) => {
+                setPassword(event.target.value);
+                if (errors.password) setErrors((prev) => ({ ...prev, password: undefined }));
+              }}
+              placeholder="কমপক্ষে ৮ অক্ষর"
+              aria-invalid={Boolean(errors.password)}
+              aria-describedby={errors.password ? "reset-password-error" : undefined}
+              className={`${inputClass(Boolean(errors.password))} pr-11`}
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((value) => !value)}
+              aria-label={showPassword ? "Hide password" : "Show password"}
+              aria-pressed={showPassword}
+              className="absolute right-1.5 top-1/2 inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-[var(--radius-sm)] text-muted hover:bg-paper-deep hover:text-ink"
+            >
+              <HugeiconsIcon icon={showPassword ? ViewOffIcon : ViewIcon} size={17} strokeWidth={1.8} />
+            </button>
+          </Field>
+
+          <Field
+            id="reset-confirm"
+            label="Confirm new password"
+            error={errors.confirmPassword}
+            icon={<HugeiconsIcon icon={LockPasswordIcon} size={17} strokeWidth={1.8} />}
+          >
+            <input
+              id="reset-confirm"
+              type={showPassword ? "text" : "password"}
+              autoComplete="new-password"
+              value={confirmPassword}
+              onChange={(event) => {
+                setConfirmPassword(event.target.value);
+                if (errors.confirmPassword) {
+                  setErrors((prev) => ({ ...prev, confirmPassword: undefined }));
+                }
+              }}
+              placeholder="আবার পাসওয়ার্ড লিখুন"
+              aria-invalid={Boolean(errors.confirmPassword)}
+              aria-describedby={errors.confirmPassword ? "reset-confirm-error" : undefined}
+              className={inputClass(Boolean(errors.confirmPassword))}
+            />
+          </Field>
+
+          {errors.form && (
+            <p role="alert" className="rounded-[var(--radius-sm)] border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">
+              {errors.form}
+            </p>
+          )}
+
+          <button
+            type="submit"
+            disabled={pending}
+            className="flex h-11 w-full items-center justify-center gap-2 rounded-[var(--radius-md)] bg-accent px-4 text-sm font-semibold text-white transition-opacity hover:opacity-95 disabled:opacity-60"
+          >
+            {pending ? (
+              <HugeiconsIcon icon={Loading03Icon} size={18} className="animate-spin" />
+            ) : (
+              <>
+                <span>Update password</span>
+                <HugeiconsIcon icon={ArrowRight01Icon} size={18} strokeWidth={1.8} />
+              </>
+            )}
+          </button>
+        </form>
+      )}
+    </AuthShell>
   );
 }

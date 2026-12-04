@@ -1,7 +1,10 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Inter_Tight, Hind_Siliguri, Galada, Caveat, JetBrains_Mono } from "next/font/google";
 import { AppProviders } from "@/components/providers/app-providers";
+import { getEnv } from "@/lib/env";
 import "./globals.css";
+
+const appUrl = getEnv().NEXT_PUBLIC_APP_URL;
 
 const interTight = Inter_Tight({
   subsets: ["latin"],
@@ -35,10 +38,65 @@ const jetbrainsMono = JetBrains_Mono({
   display: "swap",
 });
 
+const title = "PL Agentic Notebook — Bangla-first AI paper notebook";
+const description =
+  "An agentic notebook for Bangladesh: Bangla-English AI notes, a real paper canvas, 17 print-ready templates, PDF study assistant, cloud browser research, voice notes and scheduled agents. Share read-only or editable links.";
+
 export const metadata: Metadata = {
-  title: "PL Agentic Notebook — Projukti Labs",
-  description:
-    "Projukti Labs Agentic Notebook: Bangla-English AI smart notebook, canvas workspace, voice notes, and autonomous research.",
+  metadataBase: new URL(appUrl),
+  title: {
+    default: title,
+    template: "%s · PL Agentic Notebook",
+  },
+  description,
+  applicationName: "PL Agentic Notebook",
+  keywords: [
+    "Bangla notebook",
+    "AI notebook",
+    "agentic notebook",
+    "Bangladesh study app",
+    "Bangla note taking",
+    "digital paper notebook",
+    "AI study assistant",
+    "PDF summarizer Bangla",
+    "canvas notes",
+    "Projukti Labs",
+  ],
+  authors: [{ name: "Projukti Labs" }],
+  creator: "Projukti Labs",
+  publisher: "Projukti Labs",
+  category: "productivity",
+  alternates: { canonical: "/" },
+  openGraph: {
+    type: "website",
+    url: appUrl,
+    siteName: "PL Agentic Notebook",
+    title,
+    description,
+    locale: "bn_BD",
+    alternateLocale: ["en_US"],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title,
+    description,
+  },
+  robots: {
+    index: true,
+    follow: true,
+  },
+  icons: {
+    icon: "/icon.svg",
+  },
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#fbf7ee" },
+    { media: "(prefers-color-scheme: dark)", color: "#14110e" },
+  ],
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

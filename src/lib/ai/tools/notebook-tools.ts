@@ -1,0 +1,101 @@
+import { tool } from "ai";
+import type { ToolSet } from "ai";
+import { z } from "zod";
+import { MAX_PAGES_PER_RUN } from "@/lib/ai/budget";
+import {
+  AgentElementInputSchema,
+  AgentElementPatchSchema,
+  applyAgentElementUpdate,
+  applyAgentElements,
+  createAgentPage,
+  type AgentPageInfo,
+} from "@/lib/ai/apply";
+
+export interface NotebookToolContext {
+  userId: string;
+  notebookId: string;
+  pageId: string;
+  agentRunId: string;
+  /** Shared per-run counter so page creation cannot run away. */
+  createdPages: AgentPageInfo[];
+}
+
+export type NotebookToolName = "add_element" | "update_element" | "create_page";
+
+/**
+ * Write-mode tools. Every mutation goes through `apply.ts`, which validates the
+ * content schema, runs placement.ts and only then touches the database.
+ */
+export function buildNotebookTools(ctx: NotebookToolContext): ToolSet {
+  return {
+    add_element: tool({
+      description:
+        "Write one structured block (heading/paragraph, sticky, list, table, code, equation, link, divider or diagram) to a notebook page. " +
+        "Do NOT pass coordinates — the placement engine decides x/y and avoids overlap. " +
+        "Omit pageId to write on the current page. If the current page is full, a new page is created automatically and returned in `pages`.",
+      inputSchema: z.object({
+        pageId: z.string().min(1).optional(),
+        element: AgentElementInputSchema,
+      }),
+      execute: async ({ pageId, element }) => {
+        const targetPageId = pageId ?? ctx.pageId;
+        const result = await applyAgentElements({
+          userId: ctx.userId,
+          notebookId: ctx.notebookId,
+          pageId: targetPageId,
+          agentRunId: ctx.agentRunId,
+          items: [element],
+          pagesAlreadyCreated: ctx.createdPages.length,
+        });
+        ctx.createdPages.push(...result.pages);
+        return { ...result, runId: ctx.agentRunId };
+      },
+    }),
+
+    update_element: tool({
+      description:
+        "Update an existing element on the current notebook (content, style, width or height). " +
+        "Never use this to move an element by coordinates; placement owns positions.",
+      inputSchema: z.object({
+        elementId: z.string().min(1),
+        patch: AgentElementPatchSchema,
+      }),
+      execute: async ({ elementId, patch }) => {
+        const element = await applyAgentElementUpdate({
+          userId: ctx.userId,
+          notebookId: ctx.notebookId,
+          elementId,
+          patch,
+          agentRunId: ctx.agentRunId,
+        });
+        return { ok: true, kind: "elements", runId: ctx.agentRunId, elements: [element], pages: [] };
+      },
+    }),
+
+    create_page: tool({
+      description:
+        "Create a new page in this notebook when the current page is full or the user asks for a new page. " +
+        "Returns the new page id; use it as `pageId` in later add_element calls.",
+      inputSchema: z.object({
+        template: z.string().min(1).max(40).default("lined"),
+      }),
+      execute: async ({ template }) => {
+        if (ctx.createdPages.length >= MAX_PAGES_PER_RUN) {
+          return {
+            ok: false,
+            kind: "page",
+            error: `A single run may create at most ${MAX_PAGES_PER_RUN} pages. Ask the user before adding more.`,
+          };
+        }
+        const page = await createAgentPage({
+          userId: ctx.userId,
+          notebookId: ctx.notebookId,
+          template,
+        });
+        ctx.createdPages.push(page);
+        ctx.pageId = page.id;
+        return { ok: true, kind: "page", runId: ctx.agentRunId, page };
+      },
+    }),
+  };
+}

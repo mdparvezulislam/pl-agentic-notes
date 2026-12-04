@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db";
 import { notebooks } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
-import { getNotebookOrThrow } from "@/lib/notebooks/access";
+import { getNotebookForRead, getNotebookForWrite, getNotebookOwner } from "@/lib/notebooks/access";
 import { handleApiError } from "@/lib/api-response";
 
 const UpdateNotebookSchema = z.object({
@@ -22,8 +22,9 @@ export async function GET(
   try {
     const { user } = await requireUser();
     const { id } = await context.params;
-    const notebook = await getNotebookOrThrow(user.id, id);
-    return NextResponse.json({ notebook });
+    // Read access: owner, editor or viewer of a shared notebook.
+    const { notebook, role } = await getNotebookForRead(user.id, id);
+    return NextResponse.json({ notebook, role });
   } catch (err) {
     return handleApiError(err);
   }
@@ -36,7 +37,8 @@ export async function PATCH(
   try {
     const { user } = await requireUser();
     const { id } = await context.params;
-    await getNotebookOrThrow(user.id, id);
+    // Editable collaborators may rename the notebook; viewers may not.
+    await getNotebookForWrite(user.id, id);
 
     const body = await req.json();
     const input = UpdateNotebookSchema.parse(body);
@@ -48,7 +50,7 @@ export async function PATCH(
         ...input,
         updatedAt: new Date(),
       })
-      .where(and(eq(notebooks.id, id), eq(notebooks.userId, user.id)))
+      .where(eq(notebooks.id, id))
       .returning();
 
     return NextResponse.json({ notebook: updated });
@@ -64,12 +66,11 @@ export async function DELETE(
   try {
     const { user } = await requireUser();
     const { id } = await context.params;
-    await getNotebookOrThrow(user.id, id);
+    // Only the owner can delete the notebook.
+    await getNotebookOwner(user.id, id);
 
     const db = getDb();
-    await db
-      .delete(notebooks)
-      .where(and(eq(notebooks.id, id), eq(notebooks.userId, user.id)));
+    await db.delete(notebooks).where(eq(notebooks.id, id));
 
     return NextResponse.json({ ok: true });
   } catch (err) {

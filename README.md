@@ -3,7 +3,7 @@
 **Projukti Labs · AI agentic notebook, planner and research workspace**
 A paper-like notebook where an AI agent can write, draw, research the live web and run scheduled work — built for Bangladeshi students, teachers and creators first.
 
-> Status: **Planning complete (v0.1)**. No application code yet. This repo currently contains the build plan, data model, agent design and delivery roadmap.
+> Status: **v0.3 — hybrid build running** (Better Auth + CloudHike Postgres/S3/AI, canvas workspace, agent sidebar, share links with view/edit ACL, PNG/PDF/ZIP export, bKash manual payments). See [`docs/STATUS.md`](docs/STATUS.md) for verified commands and known gaps.
 > Legacy codename in earlier drafts: *Inkfolio BD*.
 
 ---
@@ -100,18 +100,74 @@ pl-agentic-notebook/
 
 ---
 
-## 5. First run (after Phase 0 scaffold)
+## 5. Quick start
 
 ```bash
 pnpm install
-cp .env.example .env.local        # fill DATABASE_URL, AUTH_SECRET, S3_*, AI keys
+cp .env.example .env.local        # fill DATABASE_URL, AUTH_SECRET, S3_*, AI key, APP_URL
+openssl rand -base64 48           # → AUTH_SECRET
 pnpm db:migrate                   # apply src/db/migrations
-pnpm dev                          # web
-pnpm dev:worker                   # agent worker (separate terminal)
+pnpm dev                          # web (vinext/vite)
+pnpm dev:worker                   # agent worker, separate terminal
 pnpm typecheck && pnpm lint && pnpm test
 ```
 
----
+Minimum env to boot the web app: `DATABASE_URL`, `AUTH_SECRET`, `APP_URL`,
+`NEXT_PUBLIC_APP_URL`. Google login, email invites/password reset, AI, uploads and
+billing each stay hidden/degraded until their keys are present — none of them block
+sign-up with email + password.
+
+### Auth setup
+
+- **Email + password** works out of the box (Better Auth, HTTP-only cookie, 8–128 char
+  passwords, 20 req/min rate limit).
+- **Google OAuth** (optional): create an OAuth client in Google Cloud Console →
+  *APIs & Services → Credentials → OAuth client ID → Web application*.
+  - Authorised JavaScript origin: `${APP_URL}` (e.g. `http://localhost:3000`)
+  - Authorised redirect URI: `${APP_URL}/api/auth/callback/google`
+  - Add both the local and production URLs to the same client, then set
+    `GOOGLE_CLIENT_ID` + `GOOGLE_CLIENT_SECRET` and restart. The `/login` and
+    `/register` pages hide the Google button unless both keys exist
+    (`isGoogleAuthEnabled()`).
+- **Password reset / invite emails** (optional): set `EMAIL_API_URL` +
+  `EMAIL_API_KEY` + `EMAIL_FROM`, or `RESEND_API_KEY` + `EMAIL_FROM`. Without it:
+  `/forgot-password` shows a clear "email not configured / contact support" state
+  and the share dialog falls back to a copyable invite link (it never claims an
+  email was sent). `/api/health` reports `checks.email`.
+- Local Google test: `APP_URL=http://localhost:3000` must match the redirect URI
+  exactly; signed-in users are redirected away from `/login` and `/register`, and
+  `?next=` only accepts same-origin paths starting with `/`.
+
+### Sharing, permissions & export
+
+- **Share dialog** (workspace header → *Share*): public link on/off, Read only vs
+  Can edit, copy link, email invites with role, collaborator list with remove /
+  copy-invite-link. Link toggling rotates the token when sharing is re-enabled, so
+  old URLs stop working.
+- **Access model** (`src/lib/notebooks/access.ts`): `owner`, `edit` (owner or
+  accepted `notebook_shares.role = edit`, matched by current email or
+  `acceptedByUserId`) and `view`. Reads allow view+, writes allow edit+, share
+  management and delete are owner-only. Element upserts force the writer's
+  `userId` and reject element ids from another page.
+- **Public reader** `/share/[token]`: renders all 13 element kinds (strokes as SVG,
+  KaTeX equations, sticky notes, tables, lists, images/files through the
+  share-aware `/api/assets/:id`), template backgrounds, `robots: noindex`, and a
+  first-view accept that marks the invite accepted.
+- **Export** (workspace → *Export*): current page PNG/PDF, all pages as PNG ZIP, or
+  the whole notebook as A4 portrait PDF. Captures the `[data-page-surface]` node at
+  2× at any zoom, hides editing chrome via `body.is-exporting`, reports page x/y +
+  percent progress, and supports cancel.
+
+### Deploy notes
+
+- Web on Vercel/CloudHike Hosted App; keep `APP_ROLE=web` there and run the agent
+  worker separately (`APP_ROLE=worker`) because live browsers cannot live in a
+  serverless function.
+- Run `pnpm db:migrate` against the production database before the first deploy.
+- Set `APP_URL` / `NEXT_PUBLIC_APP_URL` to the public HTTPS URL; Better Auth's
+  trusted origins and OAuth redirect URIs are derived from it.
+- `pnpm build` + `pnpm start` for the production server; `/api/health` is the
+  readiness probe (presence-only checks, never secret values).
 
 ## 6. Non-negotiables
 

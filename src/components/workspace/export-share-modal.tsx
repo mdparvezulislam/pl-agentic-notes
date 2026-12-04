@@ -1,321 +1,1017 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { Cancel01Icon, Copy01Icon, Download04Icon, Loading03Icon } from "@hugeicons/core-free-icons";
+import {
+  Alert02Icon,
+  Cancel01Icon,
+  Copy01Icon,
+  Download04Icon,
+  Link01Icon,
+  Loading03Icon,
+  Mail01Icon,
+  Share08Icon,
+  Tick02Icon,
+  UserAdd01Icon,
+} from "@hugeicons/core-free-icons";
 import { toPng } from "html-to-image";
 import { jsPDF } from "jspdf";
 import JSZip from "jszip";
 import { toast } from "sonner";
 import { useNotebookDoc } from "@/store/use-notebook-doc";
+import {
+  EXPORT_KIND_LABEL,
+  exportProgressPercent,
+  pageImageFileName,
+  pagesZipFileName,
+  pdfFileName,
+  singlePagePngFileName,
+  type ExportKind,
+} from "@/lib/notebooks/export-utils";
+import {
+  inviteEmailSchema,
+  type CollaboratorRole,
+  type SharePermission,
+} from "@/lib/notebooks/share-access";
 
-interface ExportShareModalProps {
+export interface ExportShareModalProps {
   open: boolean;
   onClose: () => void;
 }
 
+interface Collaborator {
+  id: string;
+  email: string;
+  role: CollaboratorRole;
+  acceptedAt: string | null;
+  invitedAt: string;
+}
+
+interface ShareSettingsResponse {
+  shareToken: string | null;
+  sharePermission: SharePermission;
+  shareUrl: string | null;
+  collaborators: Collaborator[];
+  emailConfigured: boolean;
+  emailSent?: boolean;
+  emailError?: string | null;
+  copyInviteLink?: boolean;
+  inviteUrl?: string;
+}
+
+type ShareStatus = "loading" | "ready" | "forbidden" | "error";
+
+interface ExportProgressState {
+  kind: ExportKind;
+  page: number;
+  total: number;
+  percent: number;
+  label: string;
+}
+
+function isAbortError(err: unknown): boolean {
+  return err instanceof DOMException && err.name === "AbortError";
+}
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, ms));
+}
+
+function nextFrame(): Promise<void> {
+  return new Promise((resolve) => window.requestAnimationFrame(() => resolve()));
+}
+
+async function waitForFrames(count: number): Promise<void> {
+  for (let i = 0; i < count; i++) await nextFrame();
+}
+
+function cssVar(name: string): string {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+}
+
+/** Works with today's single stage node and the canvas team's zoom layer. */
+function findPageSurface(): HTMLElement | null {
+  const marked = document.querySelector<HTMLElement>("[data-page-surface]");
+  if (marked) return marked;
+  return document.getElementById("canvas-page-stage");
+}
+
+function findZoomLayer(node: HTMLElement): HTMLElement | null {
+  let current = node.parentElement;
+  while (current && current !== document.body) {
+    if (current.style.transform && current.style.transform !== "none") return current;
+    current = current.parentElement;
+  }
+  return null;
+}
+
+async function copyToClipboard(value: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(value);
+      return true;
+    }
+  } catch {
+    // fall through
+  }
+  try {
+    const input = document.createElement("textarea");
+    input.value = value;
+    input.setAttribute("readonly", "");
+    input.style.position = "fixed";
+    input.style.opacity = "0";
+    document.body.appendChild(input);
+    input.select();
+    const ok = document.execCommand("copy");
+    document.body.removeChild(input);
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+function triggerDownload(href: string, fileName: string, revoke = false) {
+  const anchor = document.createElement("a");
+  anchor.href = href;
+  anchor.download = fileName;
+  document.body.appendChild(anchor);
+  anchor.click();
+  document.body.removeChild(anchor);
+  if (revoke) window.setTimeout(() => URL.revokeObjectURL(href), 1000);
+}
+
 export function ExportShareModal({ open, onClose }: ExportShareModalProps) {
   const { notebookId, notebookTitle, pages, activePageId, setActivePage } = useNotebookDoc();
+
   const [tab, setTab] = useState<"share" | "export">("share");
+
+  // ── Share state ─────────────────────────────────────────────────────────
+  const [shareStatus, setShareStatus] = useState<ShareStatus>("loading");
+  const [shareError, setShareError] = useState<string | null>(null);
   const [shareToken, setShareToken] = useState<string | null>(null);
-  const [permission, setPermission] = useState<"private" | "view" | "edit">("private");
+  const [permission, setPermission] = useState<SharePermission>("private");
+  const [collaborators, setCollaborators] = useState<Collaborator[]>([]);
+  const [emailConfigured, setEmailConfigured] = useState(false);
+  const [permissionPending, setPermissionPending] = useState(false);
+  const [lastPublicPermission, setLastPublicPermission] = useState<"view" | "edit">("view");
+  const [copied, setCopied] = useState<"link" | "invite" | null>(null);
   const [inviteEmail, setInviteEmail] = useState("");
-  const [invites, setInvites] = useState<{ id: string; invitedEmail: string; role: string }[]>([]);
-  const [exportProgress, setExportProgress] = useState<string | null>(null);
+  const [inviteRole, setInviteRole] = useState<CollaboratorRole>("view");
+  const [inviteError, setInviteError] = useState<string | null>(null);
+  const [invitePending, setInvitePending] = useState(false);
+  const [inviteNotice, setInviteNotice] = useState<{ url: string; emailSent: boolean } | null>(null);
+  const [removingEmail, setRemovingEmail] = useState<string | null>(null);
+
+  // ── Export state ────────────────────────────────────────────────────────
+  const [exporting, setExporting] = useState<ExportProgressState | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  const shareUrl =
+    shareToken !== null
+      ? `${typeof window !== "undefined" ? window.location.origin : ""}/share/${shareToken}`
+      : null;
+
+  const applyShareResponse = useCallback((data: ShareSettingsResponse) => {
+    setShareToken(data.shareToken);
+    setPermission(data.sharePermission);
+    setCollaborators(data.collaborators ?? []);
+    setEmailConfigured(data.emailConfigured);
+    if (data.sharePermission === "view" || data.sharePermission === "edit") {
+      setLastPublicPermission(data.sharePermission);
+    }
+    setShareStatus("ready");
+    setShareError(null);
+  }, []);
+
+  const loadShare = useCallback(async () => {
+    if (!notebookId) return;
+    setShareStatus("loading");
+    setShareError(null);
+    try {
+      const response = await fetch(`/api/notebooks/${notebookId}/share`, {
+        headers: { accept: "application/json" },
+      });
+      if (response.status === 401) {
+        setShareStatus("error");
+        setShareError("Please sign in again to manage sharing.");
+        return;
+      }
+      if (response.status === 403 || response.status === 404) {
+        setShareStatus("forbidden");
+        return;
+      }
+      if (!response.ok) throw new Error(`Share settings failed (${response.status})`);
+      applyShareResponse((await response.json()) as ShareSettingsResponse);
+    } catch {
+      setShareStatus("error");
+      setShareError("Could not load sharing settings. Check your connection and retry.");
+    }
+  }, [applyShareResponse, notebookId]);
 
   useEffect(() => {
-    if (!open || !notebookId) return;
-    void fetch(`/api/notebooks/${notebookId}/share`)
-      .then((r) => r.json())
-      .then((d: { shareToken?: string | null; sharePermission?: "private" | "view" | "edit"; invites?: { id: string; invitedEmail: string; role: string }[] }) => {
-        setShareToken(d.shareToken ?? null);
-        setPermission(d.sharePermission ?? "private");
-        setInvites(d.invites ?? []);
-      })
-      .catch(() => null);
-  }, [open, notebookId]);
+    if (!open) return;
+    setTab("share");
+    setInviteError(null);
+    setInviteNotice(null);
+    setCopied(null);
+    void loadShare();
+  }, [open, loadShare]);
+
+  // Focus + Escape + focus trap.
+  useEffect(() => {
+    if (!open) return;
+    const previouslyFocused = document.activeElement as HTMLElement | null;
+    closeButtonRef.current?.focus();
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        if (abortRef.current) {
+          abortRef.current.abort();
+        } else {
+          onCloseRef.current();
+        }
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const root = dialogRef.current;
+      if (!root) return;
+      const focusable = Array.from(
+        root.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter((element) => element.offsetParent !== null);
+      if (focusable.length === 0) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+      previouslyFocused?.focus?.();
+    };
+  }, [open]);
+
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort();
+    };
+  }, []);
+
+  async function updatePermission(next: SharePermission) {
+    if (!notebookId || permissionPending) return;
+    setPermissionPending(true);
+    const previous = permission;
+    setPermission(next);
+    if (next === "view" || next === "edit") setLastPublicPermission(next);
+    try {
+      const response = await fetch(`/api/notebooks/${notebookId}/share`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ permission: next }),
+      });
+      if (!response.ok) throw new Error("Failed to update link permission");
+      applyShareResponse((await response.json()) as ShareSettingsResponse);
+      if (next === "private") {
+        toast.success("Public link turned off. / পাবলিক লিংক বন্ধ হয়েছে");
+      } else {
+        toast.success("Link permission updated. / লিংকের অনুমতি আপডেট হয়েছে");
+      }
+    } catch {
+      setPermission(previous);
+      toast.error("Could not update the link permission.");
+    } finally {
+      setPermissionPending(false);
+    }
+  }
+
+  async function handleInvite(event: React.FormEvent) {
+    event.preventDefault();
+    if (!notebookId || invitePending) return;
+    const parsed = inviteEmailSchema.safeParse(inviteEmail);
+    if (!parsed.success) {
+      setInviteError(parsed.error.issues[0]?.message ?? "Enter a valid email address.");
+      return;
+    }
+    setInviteError(null);
+    setInvitePending(true);
+    setInviteNotice(null);
+    try {
+      const response = await fetch(`/api/notebooks/${notebookId}/share`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ emails: [parsed.data], role: inviteRole }),
+      });
+      if (!response.ok) {
+        const data = (await response.json().catch(() => null)) as { error?: { message?: string } } | null;
+        throw new Error(data?.error?.message ?? "Invite failed");
+      }
+      const data = (await response.json()) as ShareSettingsResponse;
+      applyShareResponse(data);
+      setInviteEmail("");
+      const inviteUrl = data.inviteUrl ?? shareUrl ?? "";
+      setInviteNotice({ url: inviteUrl, emailSent: Boolean(data.emailSent) });
+      if (data.emailSent) {
+        toast.success("Invite email sent. / ইনভাইট ইমেইল পাঠানো হয়েছে");
+      } else {
+        // No email provider configured (or the provider failed) — be honest and
+        // let the owner copy the link instead of faking a delivery.
+        toast("Invitation saved. Copy the invite link to share it.");
+      }
+    } catch (err) {
+      setInviteError(err instanceof Error ? err.message : "Invite failed. Try again.");
+    } finally {
+      setInvitePending(false);
+    }
+  }
+
+  async function removeCollaborator(email: string) {
+    if (!notebookId || removingEmail) return;
+    setRemovingEmail(email);
+    try {
+      const response = await fetch(
+        `/api/notebooks/${notebookId}/share?email=${encodeURIComponent(email)}`,
+        { method: "DELETE" },
+      );
+      if (!response.ok) throw new Error("Remove failed");
+      applyShareResponse((await response.json()) as ShareSettingsResponse);
+      toast.success("Collaborator removed. / সহযোগী সরানো হয়েছে");
+    } catch {
+      toast.error("Could not remove this collaborator.");
+    } finally {
+      setRemovingEmail(null);
+    }
+  }
+
+  async function copy(tag: "link" | "invite", value: string | null) {
+    if (!value) return;
+    const ok = await copyToClipboard(value);
+    if (!ok) {
+      toast.error("Could not copy. Select the link and copy it manually.");
+      return;
+    }
+    setCopied(tag);
+    window.setTimeout(() => setCopied(null), 2000);
+    toast.success(tag === "invite" ? "Invite link copied. / ইনভাইট লিংক কপি হয়েছে" : "Link copied. / লিংক কপি হয়েছে");
+  }
+
+  // ── Export ──────────────────────────────────────────────────────────────
+  function captureScrollSnapshot() {
+    const surface = findPageSurface();
+    const scroller = surface?.parentElement ?? null;
+    return {
+      scrollX: window.scrollX,
+      scrollY: window.scrollY,
+      scroller,
+      scrollerTop: scroller?.scrollTop ?? 0,
+      scrollerLeft: scroller?.scrollLeft ?? 0,
+    };
+  }
+
+  function restoreScrollSnapshot(snapshot: ReturnType<typeof captureScrollSnapshot>) {
+    window.scrollTo(snapshot.scrollX, snapshot.scrollY);
+    if (snapshot.scroller) {
+      snapshot.scroller.scrollTop = snapshot.scrollerTop;
+      snapshot.scroller.scrollLeft = snapshot.scrollerLeft;
+    }
+  }
+
+  /**
+   * Capture the page at its natural size, independent of the workspace zoom.
+   * Editing chrome is hidden through `body.is-exporting`; the zoom transform is
+   * temporarily neutralised and always restored.
+   */
+  async function captureCurrentPage(signal: AbortSignal): Promise<string> {
+    const node = findPageSurface();
+    if (!node) throw new Error("The page is still loading. Try again in a moment.");
+
+    const zoomLayer = findZoomLayer(node);
+    const previousNodeTransform = node.style.transform;
+    const previousNodeOrigin = node.style.transformOrigin;
+    const previousZoomTransform = zoomLayer?.style.transform ?? null;
+
+    if (zoomLayer) zoomLayer.style.transform = "none";
+    node.style.transform = "none";
+    document.body.classList.add("is-exporting");
+
+    try {
+      if (document.fonts && typeof document.fonts.ready?.then === "function") {
+        await document.fonts.ready;
+      }
+      await waitForFrames(2);
+      if (signal.aborted) throw new DOMException("Export cancelled", "AbortError");
+
+      const computed = getComputedStyle(node);
+      const backgroundColor =
+        computed.backgroundColor && computed.backgroundColor !== "rgba(0, 0, 0, 0)"
+          ? computed.backgroundColor
+          : cssVar("--surface") || cssVar("--canvas-paper") || "transparent";
+
+      return await toPng(node, {
+        pixelRatio: 2,
+        cacheBust: true,
+        backgroundColor,
+        style: { transform: "none", transformOrigin: "top left" },
+        filter: (domNode: HTMLElement) => {
+          if (!domNode?.hasAttribute) return true;
+          if (domNode.hasAttribute("data-editor-chrome")) return false;
+          if (domNode.hasAttribute("data-export-skip")) return false;
+          return true;
+        },
+      });
+    } finally {
+      document.body.classList.remove("is-exporting");
+      node.style.transform = previousNodeTransform;
+      node.style.transformOrigin = previousNodeOrigin;
+      if (zoomLayer) zoomLayer.style.transform = previousZoomTransform ?? "";
+    }
+  }
+
+  function buildPdf(images: string[], fileName: string) {
+    const pdf = new jsPDF({ orientation: "portrait", unit: "pt", format: "a4" });
+    const width = pdf.internal.pageSize.getWidth();
+    const height = pdf.internal.pageSize.getHeight();
+    images.forEach((dataUrl, index) => {
+      if (index > 0) pdf.addPage();
+      pdf.addImage(dataUrl, "PNG", 0, 0, width, height);
+    });
+    pdf.save(fileName);
+  }
+
+  async function runExport(kind: ExportKind) {
+    if (exporting) return;
+    if (pages.length === 0) {
+      toast.error("This notebook has no pages to export.");
+      return;
+    }
+
+    const isWholeNotebook = kind === "zip-png" || kind === "notebook-pdf";
+    const currentPage = pages.find((page) => page.id === activePageId) ?? pages[0];
+    const targets = isWholeNotebook ? pages : [currentPage];
+
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const originalPageId = activePageId;
+    const scrollSnapshot = captureScrollSnapshot();
+
+    setExporting({
+      kind,
+      page: 0,
+      total: targets.length,
+      percent: 0,
+      label: "Preparing export… / এক্সপোর্ট প্রস্তুত হচ্ছে…",
+    });
+
+    const images: string[] = [];
+    const failedPages: number[] = [];
+
+    try {
+      for (let index = 0; index < targets.length; index++) {
+        if (controller.signal.aborted) throw new DOMException("Export cancelled", "AbortError");
+        const page = targets[index];
+        setExporting({
+          kind,
+          page: index + 1,
+          total: targets.length,
+          percent: exportProgressPercent(index, targets.length),
+          label: `Rendering page ${index + 1} of ${targets.length}…`,
+        });
+
+        if (page.id !== activePageId) {
+          setActivePage(page.id);
+          await waitForFrames(2);
+          await delay(120);
+        }
+
+        try {
+          images.push(await captureCurrentPage(controller.signal));
+        } catch (err) {
+          if (isAbortError(err)) throw err;
+          // A single bad page (e.g. a cross-origin image that cannot be
+          // inlined) must not lose the rest of the export.
+          failedPages.push(index + 1);
+        }
+
+        setExporting({
+          kind,
+          page: index + 1,
+          total: targets.length,
+          percent: exportProgressPercent(index + 1, targets.length),
+          label: `Page ${index + 1} of ${targets.length} ready`,
+        });
+      }
+
+      if (controller.signal.aborted) throw new DOMException("Export cancelled", "AbortError");
+      if (images.length === 0) throw new Error("No page could be captured. Try again.");
+
+      let fileName: string;
+      if (kind === "current-png") {
+        fileName = singlePagePngFileName(notebookTitle);
+        triggerDownload(images[0], fileName);
+      } else if (kind === "current-pdf") {
+        fileName = pdfFileName(notebookTitle, "page");
+        buildPdf([images[0]], fileName);
+      } else if (kind === "zip-png") {
+        fileName = pagesZipFileName(notebookTitle);
+        const zip = new JSZip();
+        images.forEach((dataUrl, index) => {
+          const base64 = dataUrl.split(",")[1] ?? "";
+          zip.file(pageImageFileName(index), base64, { base64: true });
+        });
+        const blob = await zip.generateAsync({ type: "blob" });
+        const objectUrl = URL.createObjectURL(blob);
+        triggerDownload(objectUrl, fileName, true);
+      } else {
+        fileName = pdfFileName(notebookTitle, "notebook");
+        buildPdf(images, fileName);
+      }
+
+      if (failedPages.length > 0) {
+        toast(`Saved ${fileName}. Skipped page${failedPages.length > 1 ? "s" : ""} ${failedPages.join(", ")}.`);
+      } else {
+        toast.success(`Saved ${fileName}`);
+      }
+    } catch (err) {
+      if (isAbortError(err)) {
+        toast("Export cancelled. / এক্সপোর্ট বাতিল হয়েছে");
+      } else {
+        toast.error(err instanceof Error ? err.message : "Export failed. Try again.");
+      }
+    } finally {
+      document.body.classList.remove("is-exporting");
+      abortRef.current = null;
+      setExporting(null);
+      if (isWholeNotebook && originalPageId) setActivePage(originalPageId);
+      restoreScrollSnapshot(scrollSnapshot);
+    }
+  }
 
   if (!open) return null;
 
-  const shareUrl =
-    typeof window !== "undefined" && shareToken
-      ? `${window.location.origin}/share/${shareToken}`
-      : "";
-
-  async function updatePermission(nextPerm: "private" | "view" | "edit") {
-    setPermission(nextPerm);
-    const res = await fetch(`/api/notebooks/${notebookId}/share`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ sharePermission: nextPerm }),
-    });
-    const data = (await res.json()) as { shareToken?: string | null };
-    if (res.ok) {
-      setShareToken(data.shareToken ?? null);
-      toast.success("শেয়ার সেটিংস আপডেট হয়েছে।");
-    }
-  }
-
-  async function handleInvite(e: React.FormEvent) {
-    e.preventDefault();
-    if (!inviteEmail.trim()) return;
-    const res = await fetch(`/api/notebooks/${notebookId}/share`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        inviteEmail: inviteEmail.trim(),
-        inviteRole: permission === "edit" ? "edit" : "view",
-      }),
-    });
-    const data = (await res.json()) as { invites?: { id: string; invitedEmail: string; role: string }[] };
-    if (res.ok) {
-      setInvites(data.invites ?? []);
-      setInviteEmail("");
-      toast.success("ইনভাইট পাঠানো হয়েছে!");
-    }
-  }
-
-  async function captureActivePagePng(): Promise<string> {
-    const el = document.getElementById("canvas-page-stage");
-    if (!el) throw new Error("Canvas page element not found");
-    return toPng(el, { pixelRatio: 2, cacheBust: true });
-  }
-
-  async function handleExportCurrentPng() {
-    setExportProgress("Rendering PNG...");
-    try {
-      const dataUrl = await captureActivePagePng();
-      const a = document.createElement("a");
-      a.href = dataUrl;
-      a.download = `${notebookTitle}-page.png`;
-      a.click();
-      toast.success("PNG ডাউনলোড হয়েছে!");
-    } catch {
-      toast.error("PNG এক্সপোর্ট করা যায়নি।");
-    } finally {
-      setExportProgress(null);
-    }
-  }
-
-  async function handleExportPdf(allPages: boolean) {
-    const originalPage = activePageId;
-    try {
-      const targetPages = allPages ? pages : pages.filter((p) => p.id === activePageId);
-      const pdf = new jsPDF({ orientation: "portrait", unit: "px", format: [794, 1123] });
-
-      for (let i = 0; i < targetPages.length; i++) {
-        setExportProgress(`Exporting page ${i + 1} of ${targetPages.length}...`);
-        if (allPages) {
-          setActivePage(targetPages[i].id);
-          await new Promise((r) => setTimeout(r, 120));
-        }
-        const img = await captureActivePagePng();
-        if (i > 0) pdf.addPage([794, 1123], "portrait");
-        pdf.addImage(img, "PNG", 0, 0, 794, 1123);
-      }
-
-      pdf.save(`${notebookTitle}${allPages ? "" : "-page"}.pdf`);
-      toast.success("PDF এক্সপোর্ট সম্পন্ন হয়েছে!");
-    } catch {
-      toast.error("PDF এক্সপোর্ট করা যায়নি।");
-    } finally {
-      if (allPages && originalPage) setActivePage(originalPage);
-      setExportProgress(null);
-    }
-  }
-
-  async function handleExportZip() {
-    const originalPage = activePageId;
-    try {
-      const zip = new JSZip();
-      for (let i = 0; i < pages.length; i++) {
-        setExportProgress(`Packaging page ${i + 1} of ${pages.length}...`);
-        setActivePage(pages[i].id);
-        await new Promise((r) => setTimeout(r, 120));
-        const dataUrl = await captureActivePagePng();
-        const base64 = dataUrl.split(",")[1];
-        const num = String(i + 1).padStart(3, "0");
-        zip.file(`page-${num}.png`, base64, { base64: true });
-      }
-      const blob = await zip.generateAsync({ type: "blob" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `${notebookTitle}-pages.zip`;
-      a.click();
-      URL.revokeObjectURL(url);
-      toast.success("ZIP ফাইল ডাউনলোড হয়েছে!");
-    } catch {
-      toast.error("ZIP এক্সপোর্ট করা যায়নি।");
-    } finally {
-      if (originalPage) setActivePage(originalPage);
-      setExportProgress(null);
-    }
-  }
+  const publicLinkOn = permission !== "private";
+  const exportDisabled = exporting !== null;
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Share and Export Notebook"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/45 p-3 sm:p-4"
+      role="presentation"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget && !exporting) onClose();
+      }}
     >
-      <div className="w-full max-w-lg overflow-hidden rounded-[var(--radius-lg)] border border-line bg-surface shadow-lift">
-        <div className="flex items-center justify-between border-b border-line px-5 py-3.5">
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={() => setTab("share")}
-              className={`rounded-[var(--radius-sm)] px-3 py-1.5 text-xs font-semibold ${
-                tab === "share" ? "bg-accent text-white" : "text-ink-soft hover:bg-paper-deep"
-              }`}
-            >
-              Share
-            </button>
-            <button
-              type="button"
-              onClick={() => setTab("export")}
-              className={`rounded-[var(--radius-sm)] px-3 py-1.5 text-xs font-semibold ${
-                tab === "export" ? "bg-accent text-white" : "text-ink-soft hover:bg-paper-deep"
-              }`}
-            >
-              Export
-            </button>
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="export-share-title"
+        className="flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-[var(--radius-lg)] border border-line bg-surface shadow-lift"
+      >
+        <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-3 sm:px-5">
+          <div className="min-w-0">
+            <h2 id="export-share-title" className="truncate text-sm font-semibold text-ink">
+              Share &amp; export
+            </h2>
+            <p lang="bn" className="truncate text-[11px] text-muted">
+              নোটবুক শেয়ার করুন বা এক্সপোর্ট করুন
+            </p>
           </div>
           <button
+            ref={closeButtonRef}
             type="button"
-            onClick={onClose}
-            aria-label="Close modal"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--radius-sm)] text-ink-soft hover:bg-paper-deep"
+            onClick={() => {
+              if (exporting) abortRef.current?.abort();
+              if (!exporting) onClose();
+            }}
+            aria-label="Close share and export dialog"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-sm)] text-ink-soft hover:bg-paper-deep focus-visible:outline-2 focus-visible:outline-accent"
           >
-            <HugeiconsIcon icon={Cancel01Icon} size={18} />
+            <HugeiconsIcon icon={Cancel01Icon} size={18} strokeWidth={1.8} />
           </button>
         </div>
 
-        <div className="p-5">
+        <div role="tablist" aria-label="Share or export" className="flex gap-1 border-b border-line px-3 py-2">
+          {(
+            [
+              ["share", "Share", Share08Icon],
+              ["export", "Export", Download04Icon],
+            ] as const
+          ).map(([value, label, icon]) => (
+            <button
+              key={value}
+              type="button"
+              role="tab"
+              id={`share-export-tab-${value}`}
+              aria-selected={tab === value}
+              aria-controls={`share-export-panel-${value}`}
+              onClick={() => setTab(value)}
+              className={`inline-flex items-center gap-1.5 rounded-[var(--radius-sm)] px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-accent ${
+                tab === value ? "bg-accent text-white" : "text-ink-soft hover:bg-paper-deep"
+              }`}
+            >
+              <HugeiconsIcon icon={icon} size={15} strokeWidth={1.8} />
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-5">
           {tab === "share" ? (
-            <div className="space-y-4">
-              <div>
-                <label className="block text-xs font-medium text-ink">Link Access</label>
-                <div className="mt-1.5 grid grid-cols-3 gap-2">
-                  {(
-                    [
-                      ["private", "Private"],
-                      ["view", "Read Only"],
-                      ["edit", "Editable"],
-                    ] as const
-                  ).map(([val, label]) => (
-                    <button
-                      key={val}
-                      type="button"
-                      onClick={() => void updatePermission(val)}
-                      className={`rounded-[var(--radius-sm)] border py-2 text-xs font-medium ${
-                        permission === val
-                          ? "border-accent bg-accent-tint text-accent-ink"
-                          : "border-line bg-paper text-ink-soft"
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {permission !== "private" && shareUrl && (
-                <div className="flex items-center gap-2">
-                  <input
-                    type="text"
-                    readOnly
-                    value={shareUrl}
-                    aria-label="Shareable URL"
-                    className="h-9 flex-1 rounded-[var(--radius-sm)] border border-line bg-paper px-3 text-xs text-ink"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      void navigator.clipboard.writeText(shareUrl);
-                      toast.success("লিংক কপি হয়েছে!");
-                    }}
-                    className="inline-flex h-9 items-center gap-1 rounded-[var(--radius-sm)] bg-accent px-3 text-xs font-medium text-white"
-                  >
-                    <HugeiconsIcon icon={Copy01Icon} size={14} />
-                    <span>Copy</span>
-                  </button>
-                </div>
-              )}
-
-              <form onSubmit={handleInvite} className="flex gap-2 border-t border-line pt-4">
-                <input
-                  type="email"
-                  value={inviteEmail}
-                  onChange={(e) => setInviteEmail(e.target.value)}
-                  placeholder="Invite by email..."
-                  className="h-9 flex-1 rounded-[var(--radius-sm)] border border-line-strong bg-paper px-3 text-xs text-ink"
-                />
-                <button
-                  type="submit"
-                  className="h-9 rounded-[var(--radius-sm)] border border-line bg-surface px-3 text-xs font-medium text-ink hover:bg-paper-deep"
-                >
-                  Invite
-                </button>
-              </form>
-
-              {invites.length > 0 && (
-                <ul className="space-y-1 text-xs text-ink-soft">
-                  {invites.map((inv) => (
-                    <li key={inv.id} className="flex justify-between rounded bg-paper px-2.5 py-1.5">
-                      <span>{inv.invitedEmail}</span>
-                      <span className="capitalize text-muted">{inv.role}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {exportProgress ? (
-                <div className="flex items-center justify-center gap-2 rounded-[var(--radius-md)] border border-line bg-paper py-8 text-sm text-ink">
+            <div
+              role="tabpanel"
+              id="share-export-panel-share"
+              aria-labelledby="share-export-tab-share"
+              className="space-y-5"
+            >
+              {shareStatus === "loading" && (
+                <div className="flex items-center justify-center gap-2 rounded-[var(--radius-md)] border border-line bg-paper py-10 text-sm text-ink-soft">
                   <HugeiconsIcon icon={Loading03Icon} size={18} className="animate-spin text-accent" />
-                  <span>{exportProgress}</span>
+                  <span>Loading sharing settings…</span>
                 </div>
-              ) : (
+              )}
+
+              {shareStatus === "forbidden" && (
+                <div className="rounded-[var(--radius-md)] border border-line bg-paper p-4">
+                  <p className="text-sm font-medium text-ink">Only the owner can change permissions.</p>
+                  <p lang="bn" className="mt-1 text-xs text-ink-soft">
+                    শুধুমাত্র নোটবুকের মালিক শেয়ার সেটিংস পরিবর্তন করতে পারবেন।
+                  </p>
+                </div>
+              )}
+
+              {shareStatus === "error" && (
+                <div className="rounded-[var(--radius-md)] border border-danger/30 bg-danger/10 p-4">
+                  <p className="text-sm font-medium text-danger">{shareError}</p>
+                  <button
+                    type="button"
+                    onClick={() => void loadShare()}
+                    className="mt-3 rounded-[var(--radius-sm)] border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-paper-deep"
+                  >
+                    Retry
+                  </button>
+                </div>
+              )}
+
+              {shareStatus === "ready" && (
                 <>
-                  <button
-                    type="button"
-                    onClick={() => void handleExportPdf(true)}
-                    className="flex w-full items-center justify-between rounded-[var(--radius-md)] border border-line bg-paper px-4 py-3 text-left text-sm font-medium text-ink hover:border-accent"
-                  >
-                    <span>Export Entire Notebook (PDF)</span>
-                    <HugeiconsIcon icon={Download04Icon} size={17} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleExportZip()}
-                    className="flex w-full items-center justify-between rounded-[var(--radius-md)] border border-line bg-paper px-4 py-3 text-left text-sm font-medium text-ink hover:border-accent"
-                  >
-                    <span>Export All Pages as Images (ZIP)</span>
-                    <HugeiconsIcon icon={Download04Icon} size={17} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleExportPdf(false)}
-                    className="flex w-full items-center justify-between rounded-[var(--radius-md)] border border-line bg-paper px-4 py-3 text-left text-sm font-medium text-ink hover:border-accent"
-                  >
-                    <span>Export Current Page (PDF)</span>
-                    <HugeiconsIcon icon={Download04Icon} size={17} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleExportCurrentPng()}
-                    className="flex w-full items-center justify-between rounded-[var(--radius-md)] border border-line bg-paper px-4 py-3 text-left text-sm font-medium text-ink hover:border-accent"
-                  >
-                    <span>Export Current Page (PNG)</span>
-                    <HugeiconsIcon icon={Download04Icon} size={17} />
-                  </button>
+                  <section aria-labelledby="share-link-heading" className="space-y-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <h3 id="share-link-heading" className="text-sm font-semibold text-ink">
+                          Public link
+                        </h3>
+                        <p lang="bn" className="mt-0.5 text-xs text-ink-soft">
+                          লিংক চালু করলে যে কেউ নোটবুকটি পড়তে পারবে।
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={publicLinkOn}
+                        aria-label="Enable public share link"
+                        disabled={permissionPending}
+                        onClick={() => void updatePermission(publicLinkOn ? "private" : lastPublicPermission)}
+                        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors disabled:opacity-60 ${
+                          publicLinkOn ? "bg-accent" : "bg-line-strong"
+                        }`}
+                      >
+                        <span
+                          aria-hidden="true"
+                          className={`inline-block transform rounded-full bg-surface shadow-sm transition-transform ${
+                            publicLinkOn ? "translate-x-6" : "translate-x-1"
+                          }`}
+                          style={{ width: 18, height: 18 }}
+                        />
+                      </button>
+                    </div>
+
+                    <div>
+                      <p className="text-xs font-medium text-ink">Link permission</p>
+                      <div className="mt-1.5 grid grid-cols-2 gap-2" role="group" aria-label="Link permission">
+                        {(
+                          [
+                            ["view", "Read only", "শুধু পড়া যাবে"],
+                            ["edit", "Can edit", "সম্পাদনা করা যাবে"],
+                          ] as const
+                        ).map(([value, label, helper]) => (
+                          <button
+                            key={value}
+                            type="button"
+                            aria-pressed={permission === value}
+                            disabled={!publicLinkOn || permissionPending}
+                            onClick={() => void updatePermission(value)}
+                            className={`rounded-[var(--radius-sm)] border px-3 py-2 text-left transition-colors disabled:opacity-50 ${
+                              permission === value
+                                ? "border-accent bg-accent-tint text-accent-ink"
+                                : "border-line bg-paper text-ink-soft hover:bg-paper-deep"
+                            }`}
+                          >
+                            <span className="block text-xs font-semibold">{label}</span>
+                            <span lang="bn" className="mt-0.5 block text-[11px] opacity-80">
+                              {helper}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                      {!publicLinkOn && (
+                        <p className="mt-2 text-[11px] text-muted">
+                          Turn the public link on to choose a permission.
+                        </p>
+                      )}
+                    </div>
+
+                    {publicLinkOn && shareUrl && (
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="url"
+                          readOnly
+                          value={shareUrl}
+                          aria-label="Public share link"
+                          onFocus={(event) => event.currentTarget.select()}
+                          className="h-9 min-w-0 flex-1 rounded-[var(--radius-sm)] border border-line bg-paper px-3 text-xs text-ink"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => void copy("link", shareUrl)}
+                          className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[var(--radius-sm)] bg-accent px-3 text-xs font-semibold text-white hover:opacity-95"
+                        >
+                          <HugeiconsIcon icon={copied === "link" ? Tick02Icon : Copy01Icon} size={15} strokeWidth={1.8} />
+                          {copied === "link" ? "Copied" : "Copy"}
+                        </button>
+                      </div>
+                    )}
+                    <span role="status" aria-live="polite" className="sr-only">
+                      {copied === "link" ? "Share link copied" : ""}
+                    </span>
+                  </section>
+
+                  <section aria-labelledby="invite-heading" className="space-y-3 border-t border-line pt-4">
+                    <div>
+                      <h3 id="invite-heading" className="text-sm font-semibold text-ink">
+                        Invite by email
+                      </h3>
+                      <p lang="bn" className="mt-0.5 text-xs text-ink-soft">
+                        ইমেইল দিয়ে সহযোগী যোগ করুন — তারা লগইন করলে সরাসরি অ্যাক্সেস পাবেন।
+                      </p>
+                    </div>
+
+                    <form onSubmit={(event) => void handleInvite(event)} className="space-y-2" noValidate>
+                      <div className="flex flex-col gap-2 sm:flex-row">
+                        <label htmlFor="invite-email" className="sr-only">
+                          Email address
+                        </label>
+                        <input
+                          id="invite-email"
+                          type="email"
+                          autoComplete="email"
+                          value={inviteEmail}
+                          onChange={(event) => {
+                            setInviteEmail(event.target.value);
+                            if (inviteError) setInviteError(null);
+                          }}
+                          placeholder="name@example.com"
+                          aria-invalid={Boolean(inviteError)}
+                          aria-describedby={inviteError ? "invite-email-error" : undefined}
+                          className="h-9 min-w-0 flex-1 rounded-[var(--radius-sm)] border border-line-strong bg-paper px-3 text-xs text-ink placeholder:text-muted focus:border-accent focus:outline-none"
+                        />
+                        <label htmlFor="invite-role" className="sr-only">
+                          Invite role
+                        </label>
+                        <select
+                          id="invite-role"
+                          value={inviteRole}
+                          onChange={(event) => setInviteRole(event.target.value as CollaboratorRole)}
+                          className="h-9 rounded-[var(--radius-sm)] border border-line-strong bg-paper px-2 text-xs text-ink focus:border-accent focus:outline-none"
+                        >
+                          <option value="view">Can view</option>
+                          <option value="edit">Can edit</option>
+                        </select>
+                        <button
+                          type="submit"
+                          disabled={invitePending || !inviteEmail.trim()}
+                          className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-[var(--radius-sm)] bg-accent px-3 text-xs font-semibold text-white hover:opacity-95 disabled:opacity-60"
+                        >
+                          <HugeiconsIcon
+                            icon={invitePending ? Loading03Icon : UserAdd01Icon}
+                            size={15}
+                            strokeWidth={1.8}
+                            className={invitePending ? "animate-spin" : undefined}
+                          />
+                          {invitePending ? "Inviting…" : "Invite"}
+                        </button>
+                      </div>
+                      {inviteError && (
+                        <p id="invite-email-error" role="alert" className="text-xs text-danger">
+                          {inviteError}
+                        </p>
+                      )}
+                    </form>
+
+                    {inviteNotice && (
+                      <div className="rounded-[var(--radius-sm)] border border-line bg-paper p-3">
+                        <p className="text-xs font-medium text-ink">
+                          {inviteNotice.emailSent
+                            ? "Invite email sent."
+                            : "Invite saved — email is not configured, so share this link manually."}
+                        </p>
+                        {!inviteNotice.emailSent && (
+                          <div className="mt-2 flex items-center gap-2">
+                            <input
+                              type="url"
+                              readOnly
+                              value={inviteNotice.url}
+                              aria-label="Invite link"
+                              onFocus={(event) => event.currentTarget.select()}
+                              className="h-8 min-w-0 flex-1 rounded-[var(--radius-sm)] border border-line bg-surface px-2 text-[11px] text-ink"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => void copy("invite", inviteNotice.url)}
+                              className="inline-flex h-8 items-center gap-1 rounded-[var(--radius-sm)] border border-line bg-surface px-2.5 text-[11px] font-medium text-ink hover:bg-paper-deep"
+                            >
+                              <HugeiconsIcon
+                                icon={copied === "invite" ? Tick02Icon : Link01Icon}
+                                size={14}
+                                strokeWidth={1.8}
+                              />
+                              {copied === "invite" ? "Copied" : "Copy invite link"}
+                            </button>
+                          </div>
+                        )}
+                        {!emailConfigured && (
+                          <p lang="bn" className="mt-2 text-[11px] text-muted">
+                            ইমেইল সার্ভিস কনফিগার করা নেই — লিংকটি কপি করে নিজে পাঠান।
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </section>
+
+                  <section aria-labelledby="collaborators-heading" className="space-y-2 border-t border-line pt-4">
+                    <h3 id="collaborators-heading" className="text-sm font-semibold text-ink">
+                      People with access
+                    </h3>
+                    {collaborators.length === 0 ? (
+                      <p lang="bn" className="rounded-[var(--radius-sm)] border border-dashed border-line bg-paper/60 px-3 py-4 text-center text-xs text-muted">
+                        এখনো কাউকে আমন্ত্রণ জানানো হয়নি।
+                      </p>
+                    ) : (
+                      <ul className="divide-y divide-line rounded-[var(--radius-sm)] border border-line">
+                        {collaborators.map((collaborator) => (
+                          <li
+                            key={collaborator.id}
+                            className="flex items-center justify-between gap-2 px-3 py-2"
+                          >
+                            <div className="min-w-0">
+                              <p className="truncate text-xs font-medium text-ink">{collaborator.email}</p>
+                              <p className="text-[11px] text-muted">
+                                {collaborator.role === "edit" ? "Can edit" : "Can view"} ·{" "}
+                                {collaborator.acceptedAt ? "Accepted" : "Invited"}
+                              </p>
+                            </div>
+                            <div className="flex shrink-0 items-center gap-1">
+                              {shareUrl && (
+                                <button
+                                  type="button"
+                                  aria-label={`Copy invite link for ${collaborator.email}`}
+                                  onClick={() => void copy("invite", shareUrl)}
+                                  className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--radius-sm)] text-ink-soft hover:bg-paper-deep"
+                                >
+                                  <HugeiconsIcon icon={Copy01Icon} size={15} strokeWidth={1.8} />
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                aria-label={`Remove ${collaborator.email}`}
+                                disabled={removingEmail === collaborator.email}
+                                onClick={() => void removeCollaborator(collaborator.email)}
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--radius-sm)] text-danger hover:bg-danger/10 disabled:opacity-60"
+                              >
+                                <HugeiconsIcon icon={Cancel01Icon} size={15} strokeWidth={1.8} />
+                              </button>
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </section>
+
+                  <p className="flex items-start gap-2 rounded-[var(--radius-sm)] bg-paper-deep/60 px-3 py-2 text-[11px] text-muted">
+                    <HugeiconsIcon icon={Alert02Icon} size={14} strokeWidth={1.8} className="mt-0.5 shrink-0" />
+                    <span>
+                      Only the owner can change permissions.
+                      <span lang="bn" className="block">
+                        শুধুমাত্র মালিক অনুমতি পরিবর্তন করতে পারবেন। লিংক নিষ্ক্রিয় করলে পুরনো লিংক আর কাজ করবে না।
+                      </span>
+                    </span>
+                  </p>
                 </>
               )}
             </div>
+          ) : (
+            <div
+              role="tabpanel"
+              id="share-export-panel-export"
+              aria-labelledby="share-export-tab-export"
+              className="space-y-3"
+            >
+              <p className="text-xs text-ink-soft">
+                Exports render at 2× resolution and include template backgrounds.
+                <span lang="bn" className="mt-0.5 block">
+                  এক্সপোর্টে টেমপ্লেট ব্যাকগ্রাউন্ড ও সব লেখা অন্তর্ভুক্ত থাকে।
+                </span>
+              </p>
+
+              {exporting ? (
+                <div className="space-y-3 rounded-[var(--radius-md)] border border-line bg-paper p-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="inline-flex items-center gap-2 text-xs font-medium text-ink">
+                      <HugeiconsIcon icon={Loading03Icon} size={16} className="animate-spin text-accent" />
+                      {exporting.label}
+                    </p>
+                    <span className="text-xs font-semibold text-accent">{exporting.percent}%</span>
+                  </div>
+                  <div
+                    role="progressbar"
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={exporting.percent}
+                    aria-label={`${EXPORT_KIND_LABEL[exporting.kind]} progress`}
+                    className="h-2 w-full overflow-hidden rounded-full bg-line"
+                  >
+                    <div
+                      className="h-full rounded-full bg-accent transition-[width] duration-200"
+                      style={{ width: `${exporting.percent}%` }}
+                    />
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-[11px] text-muted">
+                      Page {exporting.page} of {exporting.total}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => abortRef.current?.abort()}
+                      className="rounded-[var(--radius-sm)] border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-paper-deep"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {(
+                    [
+                      ["current-png", "PNG"],
+                      ["current-pdf", "PDF"],
+                      ["zip-png", "ZIP"],
+                      ["notebook-pdf", "PDF"],
+                    ] as const
+                  ).map(([kind, badge]) => (
+                    <button
+                      key={kind}
+                      type="button"
+                      disabled={exportDisabled}
+                      onClick={() => void runExport(kind)}
+                      className="flex w-full items-center justify-between gap-3 rounded-[var(--radius-md)] border border-line bg-paper px-4 py-3 text-left text-sm font-medium text-ink transition-colors hover:border-accent disabled:opacity-50"
+                    >
+                      <span className="flex min-w-0 items-center gap-2">
+                        <HugeiconsIcon icon={Download04Icon} size={17} strokeWidth={1.8} className="shrink-0 text-accent" />
+                        <span className="truncate">{EXPORT_KIND_LABEL[kind]}</span>
+                      </span>
+                      <span className="shrink-0 rounded bg-surface px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted">
+                        {badge}
+                      </span>
+                    </button>
+                  ))}
+                  <p className="pt-1 text-[11px] text-muted">
+                    {pages.length} {pages.length === 1 ? "page" : "pages"} in this notebook. Whole-notebook
+                    exports use A4 portrait, one page per notebook page.
+                  </p>
+                </div>
+              )}
+            </div>
           )}
+        </div>
+
+        <div className="border-t border-line bg-paper/60 px-4 py-2.5 sm:px-5">
+          <p className="flex items-center gap-1.5 text-[11px] text-muted">
+            <HugeiconsIcon icon={Mail01Icon} size={13} strokeWidth={1.8} />
+            {emailConfigured
+              ? "Invite emails are delivered from your configured sender."
+              : "Email is not configured — invites share a copyable link instead."}
+          </p>
         </div>
       </div>
     </div>

@@ -1,0 +1,109 @@
+"use client";
+
+import { HugeiconsIcon } from "@hugeicons/react";
+import { Tick02Icon } from "@hugeicons/core-free-icons";
+import {
+  formatBdt,
+  formatUsd,
+  toBanglaDigits,
+  type PlanCard,
+  type PlanId,
+} from "@/lib/billing/plans";
+
+interface PlanCardsProps {
+  plans: PlanCard[];
+  currentPlan: PlanId;
+  /** Rendered per card; return null to hide the action for that plan. */
+  renderAction: (plan: PlanCard) => React.ReactNode;
+  compact?: boolean;
+}
+
+function intervalLabel(plan: PlanCard): string {
+  if (plan.interval === "forever") return "forever";
+  return `/${plan.interval}`;
+}
+
+/** Shared Free / Monthly / Yearly pricing grid (public page, billing page, dialog). */
+export function PlanCards({ plans, currentPlan, renderAction, compact = false }: PlanCardsProps) {
+  return (
+    <div className={`grid grid-cols-1 gap-4 ${compact ? "sm:grid-cols-3" : "md:grid-cols-3"}`}>
+      {plans.map((plan) => {
+        const isCurrent = plan.id === currentPlan;
+        return (
+          <article
+            key={plan.id}
+            className={`relative flex flex-col rounded-[var(--radius-lg)] border bg-surface p-5 shadow-paper ${
+              plan.highlighted
+                ? "border-2 border-ai"
+                : isCurrent
+                  ? "border-2 border-accent"
+                  : "border-line"
+            }`}
+            aria-label={`${plan.name} plan`}
+          >
+            {plan.badge ? (
+              <span className="absolute -top-3 right-4 rounded-full bg-ai px-2.5 py-0.5 text-[11px] font-semibold text-white">
+                {plan.badge}
+                {plan.savingsPct > 0 ? ` · Save ${plan.savingsPct}%` : ""}
+              </span>
+            ) : null}
+            {isCurrent ? (
+              <span className="absolute -top-3 left-4 rounded-full border border-line bg-surface px-2.5 py-0.5 text-[11px] font-semibold text-accent-ink">
+                Current plan
+              </span>
+            ) : null}
+
+            <h3 className="text-base font-semibold text-ink">{plan.name}</h3>
+            <p className="text-xs text-muted">{plan.tagline}</p>
+
+            <div className="mt-3 flex items-baseline gap-1">
+              <span className="text-3xl font-bold tracking-tight text-ink">
+                {formatUsd(plan.priceUsd)}
+              </span>
+              <span className="text-sm text-muted">{intervalLabel(plan)}</span>
+            </div>
+            {plan.priceBdt > 0 ? (
+              <p className="mt-0.5 text-[11px] text-muted">
+                bKash: {formatBdt(plan.priceBdt)} {plan.interval === "year" ? "/ year" : "/ month"}
+              </p>
+            ) : null}
+
+            <ul className="mt-4 flex-1 space-y-2 text-sm text-ink-soft">
+              {plan.features.map((feature, index) => (
+                <li key={feature} className="flex items-start gap-2">
+                  <HugeiconsIcon
+                    icon={Tick02Icon}
+                    size={16}
+                    className="mt-0.5 shrink-0 text-success"
+                  />
+                  <span>{feature}</span>
+                  {plan.featuresBn[index] ? (
+                    <span className="sr-only" lang="bn">
+                      {plan.featuresBn[index]}
+                    </span>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+
+            <div className="mt-5">{renderAction(plan)}</div>
+          </article>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Bangla helper text block listing the three plan limits compactly. */
+export function PlanLimitsHint({ plans }: { plans: PlanCard[] }) {
+  const monthly = plans.find((plan) => plan.id === "monthly");
+  const yearly = plans.find((plan) => plan.id === "yearly");
+  if (!monthly || !yearly) return null;
+  return (
+    <p lang="bn" className="text-xs leading-relaxed text-muted">
+      ফ্রি: ২টি নোটবুক, মাসে ৫টি AI ব্যবহার · মাসিক: আনলিমিটেড নোটবুক, মাসে{" "}
+      {toBanglaDigits(5000)} AI ও ২০টি AI পেজ · বাৎসরিক: মাসে {toBanglaDigits(8000)} AI ও ৩০টি AI
+      পেজ। AI ব্যবহারের সীমা ফেয়ার-ইউজ।
+    </p>
+  );
+}

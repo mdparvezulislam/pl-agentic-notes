@@ -1,12 +1,14 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   Add01Icon,
   Cancel01Icon,
+  File02Icon,
   FileAttachmentIcon,
   Loading03Icon,
+  RefreshIcon,
   SentIcon,
   SparklesIcon,
 } from "@hugeicons/core-free-icons";
@@ -14,19 +16,130 @@ import { toast } from "sonner";
 import { buildPageSummary, getContextualSuggestions } from "@/lib/ai/context";
 import { markdownToElements } from "@/lib/notebooks/element-factory";
 import { placeElementsNonOverlapping } from "@/lib/notebooks/placement";
-import { CloudBrowserViewer, type BrowserSessionView } from "@/components/ai/cloud-browser-viewer";
+import {
+  CloudBrowserViewer,
+  type BrowserSessionView,
+  type BrowserViewerStatus,
+} from "@/components/ai/cloud-browser-viewer";
 import { useNotebookDoc, type CanvasElement } from "@/store/use-notebook-doc";
+
+type AgentMode = "chat" | "write" | "browser";
+type AssistantCallStatus = "idle" | "streaming" | "done";
+
+interface Citation {
+  documentId?: string;
+  title: string;
+  page: number;
+  snippet?: string;
+}
 
 interface ChatMessage {
   id: string;
   role: "user" | "assistant";
   content: string;
+  citations?: Citation[];
+  status?: AssistantCallStatus;
 }
 
-interface AttachedFile {
-  name: string;
-  mimeType: string;
-  base64: string;
+interface AttachedDocument {
+  id: string;
+  assetId: string;
+  title: string;
+  status: string;
+  pageCount: number;
+  totalPages: number;
+  error?: string;
+}
+
+interface PreviewInfo {
+  runId: string;
+  count: number;
+  pageIds: string[];
+}
+
+interface SelectionPopoverState {
+  text: string;
+  x: number;
+  y: number;
+}
+
+/** CanvasElement plus the run id the server stamped on the DB row. */
+type PreviewCanvasElement = CanvasElement & { agentRunId?: string };
+
+interface AgentStreamEvent {
+  type: string;
+  delta?: string;
+  runId?: string;
+  status?: string;
+  toolName?: string;
+  message?: string;
+  messageBn?: string;
+  citations?: Citation[];
+  documents?: { id: string; title: string; pageCount: number }[];
+  sessionId?: string;
+  liveViewUrl?: string;
+  needsTakeControl?: boolean;
+  goal?: string;
+  url?: string;
+  page?: {
+    id: string;
+    notebookId: string;
+    pageNumber: number;
+    template: string;
+    version: number;
+  };
+  elements?: (CanvasElement & { agentRunId?: string | null })[];
+  pageIds?: string[];
+  output?: {
+    kind?: string;
+    sessionId?: string;
+    liveViewUrl?: string;
+    status?: string;
+    needsTakeControl?: boolean;
+    runId?: string;
+    url?: string;
+    excerpt?: string;
+  };
+}
+
+const MAX_DOCUMENT_BYTES = 5 * 1024 * 1024;
+
+/**
+ * The workspace unmounts the drawer when it closes, so the conversation and the
+ * attached document ids live in a module-level cache keyed by notebook. That is
+ * what keeps follow-up questions (and the PDF chips) working after close/open.
+ */
+interface ConversationSnapshot {
+  messages: ChatMessage[];
+  documents: AttachedDocument[];
+}
+const conversationCache = new Map<string, ConversationSnapshot>();
+
+const ALLOWED_DOCUMENT_EXTENSIONS = /\.(pdf|txt|md|markdown|doc|docx)$/i;
+const ALLOWED_DOCUMENT_MIMES =
+  /^(application\/pdf|text\/plain|text\/markdown|text\/x-markdown|application\/msword|application\/vnd\.openxmlformats-officedocument\.wordprocessingml\.document)$/;
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function isExtracting(status: string): boolean {
+  return status === "extracting" || status === "uploaded";
+}
+
+function statusLabel(document: AttachedDocument): string {
+  if (isExtracting(document.status)) {
+    const page = Math.max(1, document.pageCount || 1);
+    const total = document.totalPages > 0 ? document.totalPages : "…";
+    return `Reading PDF… p.${page}/${total}`;
+  }
+  if (document.status === "ready") {
+    return `${document.pageCount} page${document.pageCount === 1 ? "" : "s"}`;
+  }
+  if (document.status === "needs_ocr") return "Scanned PDF — no text layer";
+  if (document.status === "unsupported") return "Unsupported file";
+  if (document.status === "failed") return "Extraction failed";
+  return document.status;
 }
 
 export function AiAgentDrawer() {
@@ -39,250 +152,737 @@ export function AiAgentDrawer() {
     setAiDrawerOpen,
     aiAttachedContext,
     setAiAttachedContext,
-    previewElements,
-    setPreviewElements,
+    commitPreview,
+    discardPreview,
   } = useNotebookDoc();
 
-  const activePage = pages.find((p) => p.id === activePageId) ?? pages[0];
+  const activePage = pages.find((page) => page.id === activePageId) ?? pages[0];
   const pageElements = useMemo(
     () => (activePage ? elementsByPage[activePage.id] ?? [] : []),
     [activePage, elementsByPage],
   );
-  const suggestions = useMemo(() => getContextualSuggestions(pageElements), [pageElements]);
 
-  const [mode, setMode] = useState<"chat" | "write">("write");
-  const [provider, setProvider] = useState<"google" | "anthropic" | "openai">("google");
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const initialSnapshot = notebookId ? conversationCache.get(notebookId) : undefined;
+
+  const [mode, setMode] = useState<AgentMode>("write");
+  const [messages, setMessages] = useState<ChatMessage[]>(() => initialSnapshot?.messages ?? []);
   const [input, setInput] = useState("");
   const [streaming, setStreaming] = useState(false);
-  const [attachment, setAttachment] = useState<AttachedFile | null>(null);
+  const [documents, setDocuments] = useState<AttachedDocument[]>(
+    () => initialSnapshot?.documents ?? [],
+  );
+  const [uploading, setUploading] = useState(false);
   const [browserView, setBrowserView] = useState<BrowserSessionView | null>(null);
-  const [selectionPopover, setSelectionPopover] = useState<{
-    text: string;
-    x: number;
-    y: number;
-  } | null>(null);
+  const [previewInfo, setPreviewInfo] = useState<PreviewInfo | null>(null);
+  const [selectionPopover, setSelectionPopover] = useState<SelectionPopoverState | null>(null);
 
   const listRef = useRef<HTMLDivElement | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const popoverRef = useRef<HTMLDivElement | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const uncommittedRunRef = useRef<{ runId: string; ids: string[] } | null>(null);
+
+  const readyDocuments = documents.filter((doc) => doc.status === "ready");
+
+  const suggestions = useMemo(() => {
+    const base = getContextualSuggestions(pageElements);
+    if (documents.length === 0) return base;
+    const documentChips = [
+      {
+        label: "Summarize PDF",
+        prompt: "সংযুক্ত PDF-এর মূল বিষয়গুলো পেজ নম্বরসহ সংক্ষেপে সাজিয়ে দাও",
+      },
+      {
+        label: "Make questions",
+        prompt: "সংযুক্ত PDF থেকে ৩টি MCQ এবং ১টি সৃজনশীল প্রশ্ন তৈরি করো (পেজ নম্বর উল্লেখ করো)",
+      },
+    ];
+    return [...documentChips, ...base].slice(0, 4);
+  }, [documents.length, pageElements]);
+
+  /* ────────────────────────── lifecycle ────────────────────────── */
+
+  const abortStreaming = useCallback(() => {
+    if (abortRef.current) {
+      abortRef.current.abort();
+      abortRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!aiDrawerOpen) {
+      abortStreaming();
+      setSelectionPopover(null);
+    }
+  }, [aiDrawerOpen, abortStreaming]);
+
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort();
+    };
+  }, []);
+
+  useEffect(() => {
+    const node = listRef.current;
+    if (!node) return;
+    node.scrollTop = node.scrollHeight;
+  }, [messages, streaming, browserView]);
+
+  // Restore when the active notebook changes (drawer remounts on close).
+  const restoredNotebookRef = useRef<string>("");
+  useEffect(() => {
+    if (!notebookId || restoredNotebookRef.current === notebookId) return;
+    restoredNotebookRef.current = notebookId;
+    const snapshot = conversationCache.get(notebookId);
+    if (!snapshot) return;
+    setMessages((previous) => (previous.length === 0 ? snapshot.messages : previous));
+    setDocuments((previous) => (previous.length === 0 ? snapshot.documents : previous));
+  }, [notebookId]);
+
+  useEffect(() => {
+    if (!notebookId) return;
+    conversationCache.set(notebookId, { messages, documents });
+  }, [notebookId, messages, documents]);
+
+  // Outside click + Escape dismiss for the selection popover.
+  useEffect(() => {
+    if (!selectionPopover) return;
+    const handlePointerDown = (event: MouseEvent) => {
+      if (popoverRef.current && event.target instanceof Node) {
+        if (popoverRef.current.contains(event.target)) return;
+      }
+      setSelectionPopover(null);
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setSelectionPopover(null);
+    };
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [selectionPopover]);
+
+  /* ────────────────────────── document pipeline ────────────────────────── */
+
+  const updateDocumentState = useCallback((id: string, patch: Partial<AttachedDocument>) => {
+    setDocuments((previous) =>
+      previous.map((doc) => (doc.id === id ? { ...doc, ...patch } : doc)),
+    );
+  }, []);
+
+  const pollDocument = useCallback(
+    async (documentId: string): Promise<void> => {
+      for (let attempt = 0; attempt < 150; attempt++) {
+        await sleep(700);
+        try {
+          const response = await fetch(`/api/documents/${encodeURIComponent(documentId)}`, {
+            cache: "no-store",
+          });
+          if (response.status === 404) {
+            updateDocumentState(documentId, {
+              status: "failed",
+              error: "ডকুমেন্টটি পাওয়া যায়নি। (Document not found.)",
+            });
+            return;
+          }
+          if (!response.ok) continue;
+          const data = (await response.json()) as { document: AttachedDocument };
+          const document = data.document;
+          updateDocumentState(documentId, {
+            status: document.status,
+            pageCount: document.pageCount,
+            totalPages: document.totalPages,
+            error: document.error,
+            title: document.title,
+          });
+          if (!isExtracting(document.status)) return;
+        } catch {
+          // transient — keep polling
+        }
+      }
+      updateDocumentState(documentId, {
+        status: "failed",
+        error: "সময় শেষ — আবার চেষ্টা করুন। (Timed out — retry.)",
+      });
+    },
+    [updateDocumentState],
+  );
+
+  const runExtraction = useCallback(
+    async (documentId: string): Promise<void> => {
+      const poll = pollDocument(documentId);
+      try {
+        const response = await fetch(`/api/documents/${encodeURIComponent(documentId)}`, {
+          method: "POST",
+        });
+        const data = (await response.json().catch(() => ({}))) as {
+          document?: AttachedDocument;
+          error?: { message?: string; messageBn?: string };
+        };
+        if (!response.ok) {
+          toast.error(
+            data.error?.messageBn ?? data.error?.message ?? "Extraction failed. Try again.",
+          );
+        } else if (data.document) {
+          updateDocumentState(documentId, {
+            status: data.document.status,
+            pageCount: data.document.pageCount,
+            totalPages: data.document.totalPages,
+            error: data.document.error,
+            title: data.document.title,
+          });
+          if (data.document.status === "ready") {
+            toast.success(
+              `ডকুমেন্ট প্রস্তুত — ${data.document.pageCount} পেজ (${data.document.title})`,
+            );
+          } else if (data.document.error) {
+            toast.error(data.document.error);
+          }
+        }
+      } catch {
+        toast.error("ডকুমেন্ট প্রসেস করা যায়নি। (Could not process the document.)");
+      }
+      await poll;
+    },
+    [pollDocument, updateDocumentState],
+  );
+
+  // Resume polling for documents that were still extracting when the drawer closed.
+  const resumedExtractionsRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (!notebookId) return;
+    for (const document of documents) {
+      if (!isExtracting(document.status)) continue;
+      const key = `${notebookId}:${document.id}`;
+      if (resumedExtractionsRef.current.has(key)) continue;
+      resumedExtractionsRef.current.add(key);
+      void pollDocument(document.id);
+    }
+  }, [notebookId, documents, pollDocument]);
+
+  const handleRetryDocument = useCallback(
+    (document: AttachedDocument) => {
+      updateDocumentState(document.id, { status: "extracting", error: undefined });
+      void runExtraction(document.id);
+    },
+    [runExtraction, updateDocumentState],
+  );
+
+  const handleAttachFile = useCallback(
+    async (event: React.ChangeEvent<HTMLInputElement>) => {
+      const file = event.target.files?.[0];
+      event.target.value = "";
+      if (!file) return;
+
+      const isAllowed =
+        ALLOWED_DOCUMENT_EXTENSIONS.test(file.name) ||
+        ALLOWED_DOCUMENT_MIMES.test(file.type);
+      if (!isAllowed) {
+        toast.error(
+          "শুধু PDF, TXT, MD বা DOC ফাইল যোগ করা যাবে। (Only PDF/TXT/MD/DOC files are supported.)",
+        );
+        return;
+      }
+      if (file.size > MAX_DOCUMENT_BYTES) {
+        toast.error("ফাইলের সাইজ সর্বোচ্চ ৫ মেগাবাইট হবে। (Max 5 MB.)");
+        return;
+      }
+      if (!notebookId) return;
+
+      setUploading(true);
+      try {
+        const form = new FormData();
+        form.append("file", file);
+        form.append("kind", file.type === "application/pdf" || /\.pdf$/i.test(file.name) ? "pdf" : "doc");
+        form.append("notebookId", notebookId);
+
+        const uploadResponse = await fetch("/api/upload", { method: "POST", body: form });
+        const uploadData = (await uploadResponse.json().catch(() => ({}))) as {
+          assetId?: string;
+          error?: { message?: string; messageBn?: string };
+        };
+        if (!uploadResponse.ok || !uploadData.assetId) {
+          throw new Error(
+            uploadData.error?.messageBn ?? uploadData.error?.message ?? "Upload failed",
+          );
+        }
+
+        const createResponse = await fetch("/api/documents", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            assetId: uploadData.assetId,
+            notebookId,
+            title: file.name,
+            defer: true,
+          }),
+        });
+        const createData = (await createResponse.json().catch(() => ({}))) as {
+          document?: AttachedDocument;
+          error?: { message?: string; messageBn?: string };
+        };
+        if (!createResponse.ok || !createData.document) {
+          throw new Error(
+            createData.error?.messageBn ?? createData.error?.message ?? "Could not read document",
+          );
+        }
+
+        const created = createData.document;
+        setDocuments((previous) => {
+          if (previous.some((doc) => doc.id === created.id)) return previous;
+          return [...previous, { ...created, assetId: uploadData.assetId ?? created.assetId }];
+        });
+        toast.success(`${file.name} যোগ হয়েছে — পড়া শুরু হচ্ছে…`);
+        void runExtraction(created.id);
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "ফাইল যোগ করা যায়নি। (Attach failed.)");
+      } finally {
+        setUploading(false);
+      }
+    },
+    [notebookId, runExtraction],
+  );
+
+  const handleRemoveDocument = useCallback((document: AttachedDocument) => {
+    setDocuments((previous) => previous.filter((doc) => doc.id !== document.id));
+    void fetch(`/api/documents/${encodeURIComponent(document.id)}`, { method: "DELETE" }).catch(
+      () => null,
+    );
+  }, []);
+
+  /* ────────────────────────── previews / pages ────────────────────────── */
+
+  const handlePageCreated = useCallback(
+    (page: {
+      id: string;
+      notebookId: string;
+      pageNumber: number;
+      template: string;
+      version: number;
+    }) => {
+      const state = useNotebookDoc.getState();
+      if (!state.pages.some((existing) => existing.id === page.id)) {
+        state.addPageLocal({
+          id: page.id,
+          notebookId: page.notebookId || state.notebookId,
+          pageNumber: page.pageNumber,
+          template: page.template,
+          version: page.version ?? 1,
+        });
+      }
+      state.setActivePage(page.id);
+      toast.success("একটি নতুন পেজ তৈরি হয়েছে। (New page created.)");
+    },
+    [],
+  );
+
+  const handlePreviewEvent = useCallback((event: AgentStreamEvent) => {
+    if (!event.runId || !event.elements || event.elements.length === 0) return;
+    const runId = event.runId;
+    const state = useNotebookDoc.getState();
+    const previousBatch =
+      uncommittedRunRef.current?.runId === runId ? state.previewElements : [];
+    const known = new Set(previousBatch.map((element) => element.id));
+    const incoming: PreviewCanvasElement[] = event.elements
+      .filter((element) => !known.has(element.id))
+      .map((element) => ({ ...element, agentRunId: runId }) as PreviewCanvasElement);
+
+    if (incoming.length === 0) return;
+    const merged = [...previousBatch, ...incoming];
+    state.setPreviewElements(merged);
+    uncommittedRunRef.current = { runId, ids: merged.map((element) => element.id) };
+    setPreviewInfo({
+      runId,
+      count: merged.length,
+      pageIds: [...new Set(merged.map((element) => element.pageId))],
+    });
+  }, []);
+
+  const handleKeepPreview = useCallback(() => {
+    const batch = uncommittedRunRef.current;
+    commitPreview();
+    uncommittedRunRef.current = null;
+    setPreviewInfo(null);
+    if (batch) toast.success(`${batch.ids.length}টি এলিমেন্ট পেজে যোগ হয়েছে। (Kept.)`);
+  }, [commitPreview]);
+
+  const handleDiscardPreview = useCallback(() => {
+    const batch = uncommittedRunRef.current;
+    discardPreview();
+    uncommittedRunRef.current = null;
+    setPreviewInfo(null);
+    if (batch) {
+      void fetch(`/api/agent?runId=${encodeURIComponent(batch.runId)}`, {
+        method: "DELETE",
+      }).catch(() => null);
+    }
+  }, [discardPreview]);
+
+  /* ────────────────────────── agent stream ────────────────────────── */
+
+  const handleAgentEvent = useCallback(
+    (event: AgentStreamEvent, assistantId: string) => {
+      switch (event.type) {
+        case "text": {
+          if (!event.delta) return;
+          setMessages((previous) =>
+            previous.map((message) =>
+              message.id === assistantId
+                ? { ...message, content: message.content + (event.delta ?? "") }
+                : message,
+            ),
+          );
+          return;
+        }
+        case "citations": {
+          if (!event.citations) return;
+          setMessages((previous) =>
+            previous.map((message) =>
+              message.id === assistantId ? { ...message, citations: event.citations } : message,
+            ),
+          );
+          return;
+        }
+        case "preview": {
+          handlePreviewEvent(event);
+          return;
+        }
+        case "page_created": {
+          if (event.page) handlePageCreated(event.page);
+          return;
+        }
+        case "browser_session":
+        case "tool_result": {
+          const source = event.type === "tool_result" ? event.output : event;
+          if (!source?.sessionId) return;
+          setBrowserView((previous) => ({
+            sessionId: source.sessionId ?? previous?.sessionId ?? "",
+            liveViewUrl: source.liveViewUrl ?? previous?.liveViewUrl ?? "",
+            targetUrl: source.url ?? previous?.targetUrl,
+            runId: source.runId ?? previous?.runId,
+            needsTakeControl: Boolean(source.needsTakeControl) || previous?.needsTakeControl,
+            status:
+              (source.status as BrowserViewerStatus | undefined) ??
+              previous?.status ??
+              "running",
+            goal: event.goal ?? previous?.goal,
+          }));
+          if (source.needsTakeControl) {
+            toast.info("ওয়েবসাইটে লগইন/CAPTCHA দরকার — Take Control করুন।");
+          }
+          return;
+        }
+        case "notice": {
+          toast.info(event.messageBn ?? event.message ?? "Agent notice");
+          return;
+        }
+        case "error": {
+          toast.error(event.messageBn ?? event.message ?? "AI Agent error");
+          setMessages((previous) =>
+            previous.map((message) =>
+              message.id === assistantId && !message.content
+                ? { ...message, content: `⚠️ ${event.message ?? "AI Agent error"}` }
+                : message,
+            ),
+          );
+          return;
+        }
+        default:
+          return;
+      }
+    },
+    [handlePageCreated, handlePreviewEvent],
+  );
+
+  const sendPrompt = useCallback(
+    async (rawPrompt: string) => {
+      const prompt = rawPrompt.trim();
+      if (!prompt || streaming) return;
+      const state = useNotebookDoc.getState();
+      const currentPage = state.pages.find((page) => page.id === state.activePageId);
+      if (!currentPage) return;
+
+      // A previous unkept run must not leak into this one.
+      const previousRun = uncommittedRunRef.current;
+      if (previousRun) {
+        void fetch(`/api/agent?runId=${encodeURIComponent(previousRun.runId)}`, {
+          method: "DELETE",
+        }).catch(() => null);
+        uncommittedRunRef.current = null;
+      }
+      state.discardPreview();
+      setPreviewInfo(null);
+
+      const fullPrompt =
+        aiAttachedContext && aiAttachedContext.trim()
+          ? `[Selected notebook context]\n${aiAttachedContext}\n\n[Question]\n${prompt}`
+          : prompt;
+
+      const userMessage: ChatMessage = {
+        id: crypto.randomUUID(),
+        role: "user",
+        content: prompt,
+      };
+      const assistantId = crypto.randomUUID();
+      const nextHistory = [...messages, userMessage];
+      const requestMessages = nextHistory.map((message, index) => ({
+        role: message.role,
+        content: index === nextHistory.length - 1 ? fullPrompt : message.content,
+      }));
+
+      setMessages([
+        ...nextHistory,
+        { id: assistantId, role: "assistant", content: "", status: "streaming" },
+      ]);
+      setInput("");
+      setAiAttachedContext(null);
+      setStreaming(true);
+
+      const controller = new AbortController();
+      abortRef.current = controller;
+
+      try {
+        const freshElements = useNotebookDoc.getState().elementsByPage[currentPage.id] ?? [];
+        const response = await fetch("/api/agent", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
+          body: JSON.stringify({
+            notebookId: state.notebookId || notebookId,
+            pageId: currentPage.id,
+            mode,
+            pageSummary: buildPageSummary(freshElements),
+            documentIds: readyDocuments.map((doc) => doc.id),
+            messages: requestMessages,
+          }),
+        });
+
+        if (!response.ok || !response.body) {
+          const errorData = (await response.json().catch(() => ({}))) as {
+            error?: { messageBn?: string; message?: string };
+          };
+          throw new Error(
+            errorData.error?.messageBn ?? errorData.error?.message ?? "Agent request failed",
+          );
+        }
+
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split("\n");
+          buffer = lines.pop() ?? "";
+          for (const line of lines) {
+            if (!line.trim()) continue;
+            let event: AgentStreamEvent;
+            try {
+              event = JSON.parse(line) as AgentStreamEvent;
+            } catch {
+              continue;
+            }
+            handleAgentEvent(event, assistantId);
+            if (event.type === "done") {
+              setMessages((previous) =>
+                previous.map((message) =>
+                  message.id === assistantId
+                    ? { ...message, status: "done", citations: message.citations ?? event.citations }
+                    : message,
+                ),
+              );
+            }
+          }
+        }
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") {
+          setMessages((previous) =>
+            previous.map((message) =>
+              message.id === assistantId
+                ? {
+                    ...message,
+                    content: message.content
+                      ? `${message.content}\n\n_— stopped —_`
+                      : "⏹ Stopped.",
+                    status: "done",
+                  }
+                : message,
+            ),
+          );
+        } else {
+          const message = err instanceof Error ? err.message : "AI Agent failed";
+          toast.error(message);
+          setMessages((previous) =>
+            previous.map((entry) =>
+              entry.id === assistantId && !entry.content
+                ? { ...entry, content: `⚠️ ${message}`, status: "done" }
+                : entry,
+            ),
+          );
+        }
+      } finally {
+        abortRef.current = null;
+        setStreaming(false);
+        setMessages((previous) =>
+          previous.map((message) =>
+            message.id === assistantId && message.status === "streaming"
+              ? { ...message, status: "done" }
+              : message,
+          ),
+        );
+      }
+    },
+    [
+      aiAttachedContext,
+      handleAgentEvent,
+      messages,
+      mode,
+      notebookId,
+      readyDocuments,
+      setAiAttachedContext,
+      streaming,
+    ],
+  );
+
+  /* ────────────────────────── markdown → canvas ────────────────────────── */
+
+  const placeOnNewPage = useCallback(
+    async (overflowed: CanvasElement[], currentPageId: string) => {
+      const state = useNotebookDoc.getState();
+      const template =
+        state.pages.find((page) => page.id === currentPageId)?.template ?? "lined";
+      try {
+        const response = await fetch(`/api/notebooks/${encodeURIComponent(state.notebookId)}/pages`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ template }),
+        });
+        const data = (await response.json().catch(() => ({}))) as {
+          page?: { id: string; pageNumber: number; template: string; version?: number };
+        };
+        if (!response.ok || !data.page) return;
+        const nextState = useNotebookDoc.getState();
+        nextState.addPageLocal({
+          id: data.page.id,
+          notebookId: nextState.notebookId,
+          pageNumber: data.page.pageNumber,
+          template: data.page.template,
+          version: data.page.version ?? 1,
+        });
+        const moved = overflowed.map((element) => ({ ...element, pageId: data.page!.id }));
+        const { placed } = placeElementsNonOverlapping({
+          existing: [],
+          incoming: moved,
+          template: data.page.template,
+        });
+        nextState.setPreviewElements([...nextState.previewElements, ...placed]);
+        toast.info("কনটেন্ট বড় হওয়ায় নতুন পেজে বসানো হয়েছে। (Placed on a new page.)");
+      } catch {
+        toast.error("নতুন পেজ তৈরি করা যায়নি। (Could not create a new page.)");
+      }
+    },
+    [],
+  );
+
+  const addMarkdownAsPreview = useCallback(
+    (markdown: string) => {
+      const state = useNotebookDoc.getState();
+      const target = state.pages.find((page) => page.id === state.activePageId) ?? state.pages[0];
+      if (!target) return;
+      const { placed, overflowed } = markdownToElements({
+        markdown,
+        pageId: target.id,
+        existing: [...(state.elementsByPage[target.id] ?? []), ...state.previewElements],
+        template: target.template,
+      });
+      const elements = placed.map((element) => ({ ...element, agentRunId: "chat" }));
+      if (elements.length > 0) {
+        // Fresh state read avoids the stale-previewElements closure bug.
+        const latest = useNotebookDoc.getState();
+        latest.setPreviewElements([...latest.previewElements, ...elements]);
+      }
+      if (overflowed.length > 0) {
+        void placeOnNewPage(overflowed, target.id);
+      }
+    },
+    [placeOnNewPage],
+  );
+
+  /* ────────────────────────── selection popover ────────────────────────── */
+
+  const handleMessagesMouseUp = useCallback((event: React.MouseEvent) => {
+    const text = window.getSelection()?.toString().trim();
+    if (!text || text.length < 3) return;
+    const popoverWidth = 330;
+    const popoverHeight = 44;
+    const left = Math.min(
+      Math.max(8, event.clientX - popoverWidth / 2),
+      Math.max(8, window.innerWidth - popoverWidth - 8),
+    );
+    const top = Math.min(
+      Math.max(8, event.clientY + 10),
+      Math.max(8, window.innerHeight - popoverHeight - 8),
+    );
+    setSelectionPopover({ text, x: left, y: top });
+  }, []);
+
+  const focusInput = useCallback(() => {
+    requestAnimationFrame(() => textareaRef.current?.focus());
+  }, []);
+
+  const addSelectionAsText = useCallback(() => {
+    if (!selectionPopover) return;
+    addMarkdownAsPreview(selectionPopover.text);
+    setSelectionPopover(null);
+  }, [addMarkdownAsPreview, selectionPopover]);
+
+  const addSelectionAsSticky = useCallback(() => {
+    if (!selectionPopover) return;
+    const state = useNotebookDoc.getState();
+    const target = state.pages.find((page) => page.id === state.activePageId) ?? state.pages[0];
+    if (!target) return;
+    const sticky: CanvasElement = {
+      id: crypto.randomUUID(),
+      pageId: target.id,
+      type: "sticky",
+      x: 56,
+      y: 56,
+      width: 240,
+      height: Math.max(150, Math.min(320, selectionPopover.text.length * 0.7 + 60)),
+      rotation: 0,
+      zIndex: (state.elementsByPage[target.id]?.at(-1)?.zIndex ?? 0) + state.previewElements.length + 1,
+      content: { kind: "sticky", text: selectionPopover.text, lang: "bn" },
+      style: { stickyColor: "yellow", fontFamily: "bn" },
+      createdBy: "agent",
+    };
+    const { placed } = placeElementsNonOverlapping({
+      existing: [...(state.elementsByPage[target.id] ?? []), ...state.previewElements],
+      incoming: [sticky],
+      template: target.template,
+    });
+    if (placed.length > 0) {
+      const latest = useNotebookDoc.getState();
+      latest.setPreviewElements([...latest.previewElements, ...placed]);
+    }
+    setSelectionPopover(null);
+  }, [selectionPopover]);
+
+  const askFollowUp = useCallback(() => {
+    if (!selectionPopover) return;
+    setInput(`Explain more about: "${selectionPopover.text.slice(0, 180)}"`);
+    setSelectionPopover(null);
+    focusInput();
+  }, [focusInput, selectionPopover]);
+
+  /* ────────────────────────── render ────────────────────────── */
 
   if (!aiDrawerOpen || !activePage) return null;
 
-  async function handleAttachFile(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
-    if (file.size > 5 * 1024 * 1024) {
-      toast.error("ফাইলের সাইজ সর্বোচ্চ ৫ মেগাবাইট হতে পারবে।");
-      return;
-    }
-
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = reader.result as string;
-      const base64 = result.split(",")[1] ?? "";
-      setAttachment({
-        name: file.name,
-        mimeType: file.type || "application/pdf",
-        base64,
-      });
-      toast.success(`${file.name} attached`);
-    };
-    reader.readAsDataURL(file);
-  }
-
-  function addMarkdownAsPreview(markdown: string) {
-    if (!activePage) return;
-    const { placed, overflowed } = markdownToElements({
-      markdown,
-      pageId: activePage.id,
-      existing: [...pageElements, ...previewElements],
-      template: activePage.template,
-    });
-    if (placed.length > 0) {
-      setPreviewElements([...previewElements, ...placed]);
-    }
-    if (overflowed.length > 0) {
-      toast.info("কিছু কনটেন্ট পেজের নিচে চলে গেছে — নতুন পেজ যোগ করে Keep করুন।");
-    }
-  }
-
-  function addDiagramAsPreview(spec: {
-    title: string;
-    nodes: { id: string; label: string; color?: string }[];
-    edges: { from: string; to: string; label?: string }[];
-  }) {
-    if (!activePage) return;
-    const positionedNodes = spec.nodes.map((n, idx) => ({
-      id: n.id,
-      label: n.label,
-      color: n.color,
-      x: 24 + (idx % 3) * 190,
-      y: 44 + Math.floor(idx / 3) * 100,
-      width: 150,
-      height: 54,
-    }));
-    const rows = Math.max(1, Math.ceil(spec.nodes.length / 3));
-    const diagramEl: CanvasElement = {
-      id: crypto.randomUUID(),
-      pageId: activePage.id,
-      type: "diagram",
-      x: 56,
-      y: 56,
-      width: 580,
-      height: rows * 105 + 64,
-      rotation: 0,
-      zIndex: pageElements.length + previewElements.length + 1,
-      content: {
-        kind: "diagram",
-        title: spec.title,
-        nodes: positionedNodes,
-        edges: spec.edges,
-      },
-      style: {},
-      createdBy: "agent",
-    };
-
-    const { placed } = placeElementsNonOverlapping({
-      existing: [...pageElements, ...previewElements],
-      incoming: [diagramEl],
-      template: activePage.template,
-    });
-    if (placed.length > 0) {
-      setPreviewElements([...previewElements, ...placed]);
-    }
-  }
-
-  async function sendPrompt(promptText: string) {
-    if (!promptText.trim() || streaming || !activePage) return;
-
-    const fullUserText = aiAttachedContext
-      ? `[Selected Notebook Context]\n${aiAttachedContext}\n\n[Question]\n${promptText.trim()}`
-      : promptText.trim();
-
-    const userMsg: ChatMessage = {
-      id: crypto.randomUUID(),
-      role: "user",
-      content: promptText.trim(),
-    };
-    const assistantMsgId = crypto.randomUUID();
-    const nextHistory = [...messages, userMsg];
-
-    setMessages([...nextHistory, { id: assistantMsgId, role: "assistant", content: "" }]);
-    setInput("");
-    setAiAttachedContext(null);
-    setStreaming(true);
-
-    try {
-      const freshSummary = buildPageSummary(pageElements);
-      const res = await fetch("/api/agent", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          notebookId,
-          pageId: activePage.id,
-          mode,
-          provider,
-          pageSummary: freshSummary,
-          messages: nextHistory.map((m, idx) => ({
-            role: m.role,
-            content: idx === nextHistory.length - 1 ? fullUserText : m.content,
-          })),
-          attachment: attachment ?? undefined,
-        }),
-      });
-
-      if (!res.ok || !res.body) {
-        const errData = (await res.json().catch(() => ({}))) as {
-          error?: { messageBn?: string; message?: string };
-        };
-        throw new Error(errData.error?.messageBn ?? errData.error?.message ?? "Agent failed");
-      }
-
-      setAttachment(null);
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
-
-      while (true) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split("\n");
-        buffer = lines.pop() ?? "";
-
-        for (const line of lines) {
-          if (!line.trim()) continue;
-          const event = JSON.parse(line) as {
-            type: string;
-            delta?: string;
-            toolName?: string;
-            output?: {
-              kind?: string;
-              markdown?: string;
-              sessionId?: string;
-              liveViewUrl?: string;
-              url?: string;
-              needsTakeControl?: boolean;
-              spec?: {
-                title: string;
-                nodes: { id: string; label: string; color?: string }[];
-                edges: { from: string; to: string; label?: string }[];
-              };
-            };
-            message?: string;
-          };
-
-          if (event.type === "text" && event.delta) {
-            setMessages((prev) =>
-              prev.map((m) =>
-                m.id === assistantMsgId ? { ...m, content: m.content + event.delta } : m,
-              ),
-            );
-          } else if (event.type === "tool_result" && event.output) {
-            if (event.output.kind === "notes" && event.output.markdown) {
-              addMarkdownAsPreview(event.output.markdown);
-            } else if (event.output.kind === "diagram" && event.output.spec) {
-              addDiagramAsPreview(event.output.spec);
-            } else if (
-              event.output.kind === "browser" &&
-              event.output.sessionId &&
-              event.output.liveViewUrl
-            ) {
-              setBrowserView({
-                sessionId: event.output.sessionId,
-                liveViewUrl: event.output.liveViewUrl,
-                targetUrl: event.output.url,
-                needsTakeControl: event.output.needsTakeControl,
-              });
-            }
-          } else if (event.type === "error") {
-            toast.error(event.message ?? "AI Agent error");
-          }
-        }
-      }
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : "AI Agent failed";
-      toast.error(msg);
-      setMessages((prev) =>
-        prev.map((m) =>
-          m.id === assistantMsgId && !m.content ? { ...m, content: `⚠️ ${msg}` } : m,
-        ),
-      );
-    } finally {
-      setStreaming(false);
-    }
-  }
-
-  function handleReplyMouseUp(e: React.MouseEvent) {
-    const sel = window.getSelection()?.toString().trim();
-    if (!sel || sel.length < 3) {
-      setSelectionPopover(null);
-      return;
-    }
-    setSelectionPopover({ text: sel, x: e.clientX, y: e.clientY });
-  }
-
-  return (
+  const panel = (
     <aside className="flex h-full w-full flex-col border-l border-line bg-surface">
       {/* Header */}
       <div className="flex items-center justify-between border-b border-line px-3.5 py-2.5">
@@ -293,66 +893,72 @@ export function AiAgentDrawer() {
           <div>
             <h2 className="text-sm font-semibold text-ink">AI Agent</h2>
             <p lang="bn" className="text-[11px] text-muted">
-              নোট, ডায়াগ্রাম ও PDF অ্যাসিস্ট্যান্ট
+              নোট, ডায়াগ্রাম, PDF ও ক্লাউড ব্রাউজার
             </p>
           </div>
         </div>
-
         <button
           type="button"
-          onClick={() => setAiDrawerOpen(false)}
+          onClick={() => {
+            abortStreaming();
+            setAiDrawerOpen(false);
+          }}
           aria-label="Close AI Agent"
-          className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--radius-sm)] text-ink-soft hover:bg-paper-deep"
+          className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--radius-sm)] text-ink-soft hover:bg-paper-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ai/50"
         >
           <HugeiconsIcon icon={Cancel01Icon} size={18} />
         </button>
       </div>
 
-      {/* Mode & Model Bar */}
+      {/* Mode bar */}
       <div className="flex items-center justify-between gap-2 border-b border-line bg-paper/60 px-3 py-2">
-        <div className="flex rounded-[var(--radius-sm)] border border-line bg-surface p-0.5 text-xs">
-          <button
-            type="button"
-            onClick={() => setMode("chat")}
-            className={`rounded-[4px] px-2 py-1 font-medium ${
-              mode === "chat" ? "bg-ai text-white" : "text-ink-soft"
-            }`}
-          >
-            Reply in chat
-          </button>
-          <button
-            type="button"
-            onClick={() => setMode("write")}
-            className={`rounded-[4px] px-2 py-1 font-medium ${
-              mode === "write" ? "bg-ai text-white" : "text-ink-soft"
-            }`}
-          >
-            Write to notebook
-          </button>
-        </div>
-
-        <select
-          value={provider}
-          onChange={(e) => setProvider(e.target.value as "google" | "anthropic" | "openai")}
-          aria-label="AI Model Provider"
-          className="h-7 rounded-[var(--radius-sm)] border border-line bg-surface px-1.5 text-xs text-ink"
+        <div
+          role="group"
+          aria-label="Agent mode"
+          className="flex rounded-[var(--radius-sm)] border border-line bg-surface p-0.5 text-[11px]"
         >
-          <option value="google">Gemini Flash</option>
-          <option value="anthropic">Claude Haiku</option>
-          <option value="openai">GPT-4o Mini</option>
-        </select>
+          {(
+            [
+              { value: "chat", label: "Reply in chat" },
+              { value: "write", label: "Write to notebook" },
+              { value: "browser", label: "Research web" },
+            ] as const
+          ).map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              aria-pressed={mode === option.value}
+              onClick={() => setMode(option.value)}
+              className={`rounded-[4px] px-2 py-1 font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ai/50 ${
+                mode === option.value ? "bg-ai text-white" : "text-ink-soft hover:bg-paper-deep"
+              }`}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+        {mode === "write" && (
+          <span lang="bn" className="hidden text-[10px] text-muted sm:block">
+            পেজে লিখবে
+          </span>
+        )}
+        {mode === "browser" && (
+          <span lang="bn" className="hidden text-[10px] text-muted sm:block">
+            লাইভ ব্রাউজ
+          </span>
+        )}
       </div>
 
       {/* Messages */}
       <div
         ref={listRef}
-        onMouseUp={handleReplyMouseUp}
+        onMouseUp={handleMessagesMouseUp}
         className="flex-1 space-y-3 overflow-y-auto p-3.5"
       >
         {messages.length === 0 && (
           <div className="space-y-3 pt-2">
-            <p lang="bn" className="text-xs text-ink-soft">
-              যেকোনো টপিক লিখুন অথবা নিচের সাজেশন থেকে শুরু করুন:
+            <p lang="bn" className="text-xs leading-relaxed text-ink-soft">
+              যেকোনো টপিক লিখুন, PDF যুক্ত করুন অথবা সাজেশন থেকে শুরু করুন:
             </p>
             <div className="flex flex-wrap gap-1.5">
               {suggestions.map((chip) => (
@@ -360,7 +966,7 @@ export function AiAgentDrawer() {
                   key={chip.label}
                   type="button"
                   onClick={() => void sendPrompt(chip.prompt)}
-                  className="rounded-full border border-ai/30 bg-ai-tint/60 px-3 py-1.5 text-xs font-medium text-ai hover:bg-ai-tint"
+                  className="rounded-full border border-ai/30 bg-ai-tint/60 px-3 py-1.5 text-xs font-medium text-ai hover:bg-ai-tint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ai/50"
                 >
                   {chip.label}
                 </button>
@@ -369,89 +975,137 @@ export function AiAgentDrawer() {
           </div>
         )}
 
-        {messages.map((m) => (
+        {messages.map((message) => (
           <div
-            key={m.id}
+            key={message.id}
             className={`rounded-[var(--radius-md)] p-3 text-sm ${
-              m.role === "user"
+              message.role === "user"
                 ? "ml-6 bg-accent-tint/60 text-ink"
                 : "mr-2 border border-line bg-paper text-ink"
             }`}
           >
             <div className="whitespace-pre-wrap leading-relaxed">
-              {m.content || (streaming ? "Thinking..." : "")}
+              {message.content ||
+                (message.role === "assistant" && message.status === "streaming" ? (
+                  <span className="inline-flex items-center gap-1.5 text-xs text-muted">
+                    <HugeiconsIcon icon={Loading03Icon} size={13} className="animate-spin" />
+                    <span lang="bn">ভাবছি…</span>
+                  </span>
+                ) : (
+                  ""
+                ))}
             </div>
-            {m.role === "assistant" && m.content && !streaming && (
-              <div className="mt-2 flex items-center gap-2 border-t border-line pt-2">
+
+            {message.role === "assistant" && message.citations && message.citations.length > 0 && (
+              <div className="mt-2 flex flex-wrap gap-1.5 border-t border-line pt-2">
+                {message.citations.slice(0, 6).map((citation, index) => (
+                  <span
+                    key={`${citation.documentId ?? "doc"}-${citation.page}-${index}`}
+                    className="inline-flex items-center gap-1 rounded-full bg-ai-tint px-2 py-0.5 text-[10px] font-medium text-ai"
+                    title={citation.snippet ?? citation.title}
+                  >
+                    <HugeiconsIcon icon={File02Icon} size={10} />
+                    <span className="max-w-[140px] truncate">{citation.title}</span>
+                    <span>· p.{citation.page}</span>
+                  </span>
+                ))}
+              </div>
+            )}
+
+            {message.role === "assistant" && message.content && !streaming && (
+              <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-line pt-2">
                 <button
                   type="button"
-                  onClick={() => addMarkdownAsPreview(m.content)}
+                  onClick={() => addMarkdownAsPreview(message.content)}
                   className="inline-flex items-center gap-1 rounded-[var(--radius-sm)] bg-ai-tint px-2 py-1 text-[11px] font-medium text-ai hover:opacity-90"
                 >
                   <HugeiconsIcon icon={Add01Icon} size={12} />
                   <span>Add to notebook</span>
                 </button>
+                {message.citations && message.citations.length > 0 && (
+                  <span className="text-[10px] text-muted">
+                    {message.citations.length} citation{message.citations.length === 1 ? "" : "s"}
+                  </span>
+                )}
               </div>
             )}
           </div>
         ))}
 
         {browserView && (
-          <CloudBrowserViewer session={browserView} onClose={() => setBrowserView(null)} />
+          <CloudBrowserViewer
+            session={browserView}
+            onClose={() => setBrowserView(null)}
+            onResumeResult={(result) => {
+              if (!result.trim()) return;
+              setMessages((previous) => [
+                ...previous,
+                {
+                  id: crypto.randomUUID(),
+                  role: "assistant",
+                  content: result,
+                  status: "done",
+                },
+              ]);
+            }}
+            onStatusChange={(status) =>
+              setBrowserView((previous) => (previous ? { ...previous, status } : previous))
+            }
+          />
         )}
       </div>
 
-      {/* Text Selection Popover */}
+      {/* AI preview summary (canvas also renders the outlines + Keep bar) */}
+      {previewInfo && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-ai/30 bg-ai-tint/40 px-3 py-2">
+          <span className="text-[11px] font-medium text-ai" lang="bn">
+            {previewInfo.count}টি এলিমেন্ট এই রানে — পেজ {previewInfo.pageIds.length}টি
+            <span className="ml-1 text-ink-soft">(1 undo step)</span>
+          </span>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={handleKeepPreview}
+              className="rounded-full bg-ai px-2.5 py-1 text-[11px] font-medium text-white hover:opacity-95"
+            >
+              Keep
+            </button>
+            <button
+              type="button"
+              onClick={handleDiscardPreview}
+              className="rounded-full border border-line bg-surface px-2.5 py-1 text-[11px] font-medium text-ink-soft hover:bg-paper-deep"
+            >
+              Discard
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Selection popover */}
       {selectionPopover && (
         <div
-          style={{ left: Math.max(16, selectionPopover.x - 120), top: Math.max(16, selectionPopover.y - 44) }}
-          className="fixed z-50 flex items-center gap-1 rounded-[var(--radius-md)] border border-line bg-surface p-1 shadow-lift"
+          ref={popoverRef}
+          style={{ left: selectionPopover.x, top: selectionPopover.y }}
+          onMouseDown={(event) => event.preventDefault()}
+          className="fixed z-50 flex max-w-[92vw] items-center gap-1 rounded-[var(--radius-md)] border border-line bg-surface p-1 shadow-lift"
         >
           <button
             type="button"
-            onClick={() => {
-              addMarkdownAsPreview(selectionPopover.text);
-              setSelectionPopover(null);
-            }}
+            onClick={addSelectionAsText}
             className="rounded-[var(--radius-sm)] px-2 py-1 text-xs font-medium text-ink hover:bg-paper-deep"
           >
             Add selection
           </button>
           <button
             type="button"
-            onClick={() => {
-              const stickyEl: CanvasElement = {
-                id: crypto.randomUUID(),
-                pageId: activePage.id,
-                type: "sticky",
-                x: 56,
-                y: 56,
-                width: 240,
-                height: 160,
-                rotation: 0,
-                zIndex: pageElements.length + previewElements.length + 1,
-                content: { kind: "sticky", text: selectionPopover.text, lang: "bn" },
-                style: { stickyColor: "yellow" },
-                createdBy: "agent",
-              };
-              const { placed } = placeElementsNonOverlapping({
-                existing: [...pageElements, ...previewElements],
-                incoming: [stickyEl],
-                template: activePage.template,
-              });
-              if (placed.length > 0) setPreviewElements([...previewElements, ...placed]);
-              setSelectionPopover(null);
-            }}
+            onClick={addSelectionAsSticky}
             className="rounded-[var(--radius-sm)] px-2 py-1 text-xs font-medium text-ink hover:bg-paper-deep"
           >
             Add as sticky
           </button>
           <button
             type="button"
-            onClick={() => {
-              setInput(`Explain more about: "${selectionPopover.text.slice(0, 120)}"`);
-              setSelectionPopover(null);
-            }}
+            onClick={askFollowUp}
             className="rounded-[var(--radius-sm)] px-2 py-1 text-xs font-medium text-ai hover:bg-ai-tint"
           >
             Ask follow-up
@@ -459,84 +1113,135 @@ export function AiAgentDrawer() {
         </div>
       )}
 
-      {/* Attachments & Context Chips */}
-      {(attachment || aiAttachedContext) && (
+      {/* Document + context chips (persist across sends) */}
+      {(documents.length > 0 || aiAttachedContext) && (
         <div className="flex flex-wrap gap-1.5 border-t border-line bg-paper/50 px-3 py-1.5">
-          {attachment && (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-ai-tint px-2.5 py-0.5 text-xs font-medium text-ai">
-              <span>{attachment.name}</span>
+          {documents.map((document) => (
+            <span
+              key={document.id}
+              className={`inline-flex max-w-full items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                document.status === "ready"
+                  ? "bg-ai-tint text-ai"
+                  : document.status === "failed" || document.status === "needs_ocr" || document.status === "unsupported"
+                    ? "bg-warning/15 text-warning"
+                    : "bg-paper-deep text-ink-soft"
+              }`}
+              title={document.error ?? document.title}
+            >
+              {isExtracting(document.status) ? (
+                <HugeiconsIcon icon={Loading03Icon} size={11} className="animate-spin" />
+              ) : (
+                <HugeiconsIcon icon={File02Icon} size={11} />
+              )}
+              <span className="max-w-[150px] truncate">{document.title}</span>
+              <span className="shrink-0 text-[10px] opacity-80">{statusLabel(document)}</span>
+              {(document.status === "failed" || document.status === "extracting") && (
+                <button
+                  type="button"
+                  aria-label={`Retry ${document.title}`}
+                  onClick={() => handleRetryDocument(document)}
+                  className="shrink-0 hover:opacity-80"
+                >
+                  <HugeiconsIcon icon={RefreshIcon} size={10} />
+                </button>
+              )}
               <button
                 type="button"
-                aria-label="Remove attachment"
-                onClick={() => setAttachment(null)}
+                aria-label={`Remove ${document.title}`}
+                onClick={() => handleRemoveDocument(document)}
+                className="shrink-0 hover:opacity-80"
               >
-                ×
+                <HugeiconsIcon icon={Cancel01Icon} size={10} />
               </button>
             </span>
-          )}
+          ))}
           {aiAttachedContext && (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-accent-tint px-2.5 py-0.5 text-xs font-medium text-accent-ink">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-accent-tint px-2.5 py-0.5 text-[11px] font-medium text-accent-ink">
               <span>Selected element attached</span>
               <button
                 type="button"
                 aria-label="Remove attached context"
                 onClick={() => setAiAttachedContext(null)}
               >
-                ×
+                <HugeiconsIcon icon={Cancel01Icon} size={10} />
               </button>
             </span>
           )}
         </div>
       )}
 
-      {/* Input Bar */}
+      {/* Input bar */}
       <form
-        onSubmit={(e) => {
-          e.preventDefault();
+        onSubmit={(event) => {
+          event.preventDefault();
           void sendPrompt(input);
         }}
         className="flex items-end gap-2 border-t border-line p-3"
       >
         <label
-          title="Upload PDF or Doc (max 5 MB)"
-          className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-[var(--radius-md)] border border-line bg-paper text-ink-soft hover:bg-paper-deep"
+          title="Attach PDF / TXT / MD (max 5 MB)"
+          className={`inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-[var(--radius-md)] border border-line bg-paper text-ink-soft hover:bg-paper-deep ${
+            uploading ? "opacity-60" : ""
+          }`}
         >
-          <HugeiconsIcon icon={FileAttachmentIcon} size={18} />
+          {uploading ? (
+            <HugeiconsIcon icon={Loading03Icon} size={18} className="animate-spin" />
+          ) : (
+            <HugeiconsIcon icon={FileAttachmentIcon} size={18} />
+          )}
           <input
             type="file"
-            accept=".pdf,.txt,.md,.doc,.docx,application/pdf,text/plain,text/markdown"
+            accept=".pdf,.txt,.md,.markdown,.doc,.docx,application/pdf,text/plain,text/markdown"
             className="sr-only"
-            onChange={handleAttachFile}
+            disabled={uploading}
+            onChange={(event) => void handleAttachFile(event)}
           />
         </label>
 
         <textarea
+          ref={textareaRef}
           rows={2}
           value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
-              e.preventDefault();
+          onChange={(event) => setInput(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.shiftKey) {
+              event.preventDefault();
               void sendPrompt(input);
             }
           }}
-          placeholder="Ask AI or describe notes to write..."
+          placeholder={
+            mode === "write"
+              ? "লিখতে বলুন — AI পেজে সাজাবে…"
+              : mode === "browser"
+                ? "কোন সাইট/তথ্য খুঁজতে হবে?"
+                : "Ask about your notes or PDF…"
+          }
+          aria-label="Message the AI agent"
           className="flex-1 resize-none rounded-[var(--radius-md)] border border-line-strong bg-paper px-3 py-2 text-sm text-ink placeholder:text-muted focus:border-ai focus:outline-none"
         />
 
-        <button
-          type="submit"
-          disabled={streaming || !input.trim()}
-          aria-label="Send message"
-          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[var(--radius-md)] bg-ai text-white hover:opacity-95 disabled:opacity-50"
-        >
-          {streaming ? (
-            <HugeiconsIcon icon={Loading03Icon} size={18} className="animate-spin" />
-          ) : (
+        {streaming ? (
+          <button
+            type="button"
+            onClick={abortStreaming}
+            aria-label="Stop generating"
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[var(--radius-md)] border border-danger/40 bg-danger/10 text-danger hover:bg-danger/15"
+          >
+            <HugeiconsIcon icon={Cancel01Icon} size={18} />
+          </button>
+        ) : (
+          <button
+            type="submit"
+            disabled={!input.trim()}
+            aria-label="Send message"
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[var(--radius-md)] bg-ai text-white hover:opacity-95 disabled:opacity-50"
+          >
             <HugeiconsIcon icon={SentIcon} size={18} />
-          )}
-        </button>
+          </button>
+        )}
       </form>
     </aside>
   );
+
+  return panel;
 }

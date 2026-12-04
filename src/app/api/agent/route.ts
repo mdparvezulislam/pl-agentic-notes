@@ -1,26 +1,38 @@
-import { stepCountIs, streamText, tool } from "ai";
-import { sql } from "drizzle-orm";
+import { stepCountIs, streamText, type ToolSet } from "ai";
+import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db";
-import { usageCounters } from "@/db/schema";
+import { agentRuns, documents } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
-import { getNotebookOrThrow } from "@/lib/notebooks/access";
-import { assertPlanAllows, getUsagePeriod } from "@/lib/quotas";
+import { getNotebookOrThrow, getPageOrThrow } from "@/lib/notebooks/access";
+import { assertAndConsume, assertPlanAllows } from "@/lib/quotas";
 import { handleApiError } from "@/lib/api-response";
+import { AppError } from "@/lib/errors";
+import { log } from "@/lib/log";
 import { getLanguageModel } from "@/lib/ai/provider";
 import { buildNotebookSystemPrompt } from "@/lib/ai/prompts/notebook-agent";
 import {
-  closeBrowserbaseSession,
-  isBrowserbaseConfigured,
-  startBrowserbaseSession,
-} from "@/lib/browser/browserbase";
+  AGENT_MAX_OUTPUT_TOKENS,
+  AGENT_MODES,
+  BROWSER_RUN_SECONDS,
+  maxTurnsForMode,
+  tierForMode,
+  type AgentMode,
+} from "@/lib/ai/budget";
+import { deleteElementsForRun, type AgentPageInfo, type AppliedElement } from "@/lib/ai/apply";
+import { buildNotebookTools } from "@/lib/ai/tools/notebook-tools";
+import { buildDocumentTools } from "@/lib/ai/tools/document-tools";
+import { buildBrowserTools } from "@/lib/browser/tools";
+import { closeSessionQuietly } from "@/lib/browser/session-manager";
+import { retrieveDocumentContext } from "@/lib/documents/retrieve";
+import type { DocumentCitation } from "@/lib/documents/retrieve-core";
 
 const AgentRequestSchema = z.object({
   notebookId: z.string().min(1),
   pageId: z.string().min(1),
-  mode: z.enum(["chat", "write"]).default("chat"),
-  provider: z.enum(["google", "anthropic", "openai"]).default("google"),
+  mode: z.enum(AGENT_MODES).default("chat"),
   pageSummary: z.string().max(8000).default(""),
+  documentIds: z.array(z.string().min(1)).max(8).default([]),
   messages: z
     .array(
       z.object({
@@ -30,37 +42,252 @@ const AgentRequestSchema = z.object({
     )
     .min(1)
     .max(30),
+  /** Image fallback only — PDFs are ingested and retrieved instead. */
   attachment: z
     .object({
-      name: z.string(),
-      mimeType: z.string(),
-      base64: z.string().max(7_200_000), // ~5MB binary
+      name: z.string().max(300),
+      mimeType: z.string().max(120),
+      base64: z.string().max(7_200_000),
     })
     .optional(),
 });
 
+type AgentInput = z.infer<typeof AgentRequestSchema>;
+
+interface StreamController {
+  enqueue: (chunk: string) => void;
+}
+
+function buildTools(params: {
+  userId: string;
+  notebookId: string;
+  pageId: string;
+  agentRunId: string;
+  mode: AgentMode;
+  documentIds: string[];
+  emit: (event: unknown) => void;
+  onCreatePage: (page: AgentPageInfo) => void;
+}): { tools: ToolSet | undefined; startedSessions: Set<string> } {
+  const startedSessions = new Set<string>();
+
+  if (params.mode === "chat") {
+    // Read-only mode: no notebook writes, no browser side effects.
+    return { tools: undefined, startedSessions };
+  }
+
+  const tools: ToolSet = {};
+
+  if (params.mode === "write") {
+    Object.assign(
+      tools,
+      buildNotebookTools({
+        userId: params.userId,
+        notebookId: params.notebookId,
+        pageId: params.pageId,
+        agentRunId: params.agentRunId,
+        createdPages: [],
+      }),
+    );
+  }
+
+  if (params.documentIds.length > 0) {
+    Object.assign(tools, buildDocumentTools({ userId: params.userId, documentIds: params.documentIds }));
+  }
+
+  if (params.mode === "browser") {
+    Object.assign(
+      tools,
+      buildBrowserTools({
+        userId: params.userId,
+        onSession: (session) => {
+          startedSessions.add(session.sessionId);
+          params.emit({
+            type: "browser_session",
+            sessionId: session.sessionId,
+            liveViewUrl: session.liveViewUrl,
+            status: "running",
+            runId: session.runId,
+            goal: session.goal,
+          });
+        },
+      }),
+      // Browser mode can also write findings to the page when asked.
+      buildNotebookTools({
+        userId: params.userId,
+        notebookId: params.notebookId,
+        pageId: params.pageId,
+        agentRunId: params.agentRunId,
+        createdPages: [],
+      }),
+    );
+  }
+
+  return { tools: Object.keys(tools).length > 0 ? tools : undefined, startedSessions };
+}
+
+function mapToolResult(params: {
+  toolName: string;
+  output: unknown;
+  agentRunId: string;
+  emit: (event: unknown) => void;
+  onCreatePage: (page: AgentPageInfo) => void;
+}): void {
+  const output = params.output;
+  if (!output || typeof output !== "object") return;
+  const record = output as Record<string, unknown>;
+
+  if (record.kind === "elements" && Array.isArray(record.elements)) {
+    const elements = record.elements as AppliedElement[];
+    const pages = Array.isArray(record.pages) ? (record.pages as AgentPageInfo[]) : [];
+    for (const page of pages) {
+      params.onCreatePage(page);
+      params.emit({ type: "page_created", page });
+    }
+    if (elements.length > 0) {
+      params.emit({
+        type: "preview",
+        runId: params.agentRunId,
+        elements,
+        pageIds: [...new Set(elements.map((element) => element.pageId))],
+      });
+    }
+    if (record.droppedCount && Number(record.droppedCount) > 0) {
+      params.emit({
+        type: "notice",
+        message: `${record.droppedCount} element(s) did not fit after creating the maximum pages.`,
+        messageBn: "সর্বোচ্চ সংখ্যক পেজ তৈরির পরও কিছু কনটেন্ট বসানো যায়নি।",
+      });
+    }
+    return;
+  }
+
+  if (record.kind === "page" && record.page && typeof record.page === "object") {
+    const page = record.page as AgentPageInfo;
+    params.onCreatePage(page);
+    params.emit({ type: "page_created", page });
+    return;
+  }
+
+  if (record.kind === "browser") {
+    const sessionId = typeof record.sessionId === "string" ? record.sessionId : undefined;
+    if (sessionId) {
+      const liveViewUrl = typeof record.liveViewUrl === "string" ? record.liveViewUrl : "";
+      params.emit({
+        type: "browser_session",
+        sessionId,
+        liveViewUrl,
+        status: typeof record.status === "string" ? record.status : "running",
+        needsTakeControl: Boolean(record.needsTakeControl),
+        runId: typeof record.runId === "string" ? record.runId : undefined,
+      });
+    }
+    return;
+  }
+
+  // document_search and other tool outputs are streamed as generic results.
+}
+
 export async function POST(req: Request) {
   try {
     const { user } = await requireUser();
-    await assertPlanAllows(user.id, "ai_chat");
+    const rawBody: unknown = await req.json();
+    const input: AgentInput = AgentRequestSchema.parse(rawBody);
 
-    const body = await req.json();
-    const input = AgentRequestSchema.parse(body);
     await getNotebookOrThrow(user.id, input.notebookId);
+    const { page } = await getPageOrThrow(user.id, input.pageId);
+    if (page.notebookId !== input.notebookId) {
+      throw new AppError({
+        code: "PAGE_NOT_FOUND",
+        status: 404,
+        messageBn: "পেজটি এই নোটবুকের নয়।",
+        messageEn: "Page does not belong to this notebook.",
+      });
+    }
 
-    const { model } = getLanguageModel(input.provider);
+    // Ownership check for every attached document id.
+    if (input.documentIds.length > 0) {
+      const ownedRows = await getDb()
+        .select({ id: documents.id })
+        .from(documents)
+        .where(and(eq(documents.userId, user.id), inArray(documents.id, input.documentIds)));
+      if (ownedRows.length !== new Set(input.documentIds).size) {
+        throw new AppError({
+          code: "DOCUMENT_NOT_FOUND",
+          status: 403,
+          messageBn: "সংযুক্ত ডকুমেন্টগুলোর একটি বা একাধিক আপনার নয়।",
+          messageEn: "One or more attached documents do not belong to you.",
+        });
+      }
+    }
+
+    // Quota is consumed before any tokens are spent.
+    if (input.mode === "browser") {
+      await assertPlanAllows(user.id, "browser");
+    }
+    await assertAndConsume(user.id, "ai_chat", { amount: 1, notebookId: input.notebookId });
+    if (input.mode === "browser") {
+      await assertAndConsume(user.id, "browser", { amount: BROWSER_RUN_SECONDS });
+    }
+
+    const lastUserMessage = [...input.messages].reverse().find((message) => message.role === "user");
+    const question = lastUserMessage?.content ?? "";
+    const history = input.messages.slice(0, -1);
+
+    const retrieval = await retrieveDocumentContext({
+      userId: user.id,
+      documentIds: input.documentIds,
+      question,
+      history,
+    }).catch((err: unknown) => {
+      log.warn("Document retrieval failed", {
+        error: err instanceof Error ? err.message : String(err),
+      });
+      return {
+        contextText: "",
+        citations: [] as DocumentCitation[],
+        chunksUsed: 0,
+        documents: [],
+      };
+    });
+
+    const tier = tierForMode(input.mode);
+    const { model, provider, modelId } = getLanguageModel(tier);
+    const runId = crypto.randomUUID();
+    const maxTurns = maxTurnsForMode(input.mode);
+
+    const db = getDb();
+    await db.insert(agentRuns).values({
+      id: runId,
+      userId: user.id,
+      notebookId: input.notebookId,
+      pageId: input.pageId,
+      mode: input.mode,
+      model: modelId,
+      status: "running",
+      toolCallCount: 0,
+    });
+
     const system = buildNotebookSystemPrompt({
       mode: input.mode,
       pageSummary: input.pageSummary,
+      notebookTitle: input.notebookId,
+      pageNumber: page.pageNumber,
+      documentContext: retrieval.contextText,
+      citations: retrieval.citations,
     });
 
-    const formattedMessages = input.messages.map((m, idx) => {
-      const isLastUser = idx === input.messages.length - 1 && m.role === "user";
-      if (isLastUser && input.attachment) {
+    const modelMessages = input.messages.map((message, index) => {
+      const isLast = index === input.messages.length - 1;
+      const isImage =
+        isLast &&
+        message.role === "user" &&
+        input.attachment &&
+        input.attachment.mimeType.startsWith("image/");
+      if (isImage && input.attachment) {
         return {
           role: "user" as const,
           content: [
-            { type: "text" as const, text: m.content },
+            { type: "text" as const, text: message.content },
             {
               type: "file" as const,
               data: input.attachment.base64,
@@ -69,178 +296,221 @@ export async function POST(req: Request) {
           ],
         };
       }
-      return { role: m.role, content: m.content };
+      return { role: message.role, content: message.content };
     });
 
-    const browseTool = {
-      browse_web: tool({
-        description:
-          "Browse a live website URL to gather up-to-date information, news, or research. Use when the user asks for latest or live web info.",
-        inputSchema: z.object({
-          url: z.string().url(),
-          goal: z.string().max(300),
-        }),
-        execute: async ({ url, goal }) => {
-          let sessionInfo: { sessionId: string; liveViewUrl: string } | null = null;
-          if (isBrowserbaseConfigured()) {
-            sessionInfo = await startBrowserbaseSession(user.id).catch(() => null);
-          }
-
-          try {
-            const res = await fetch(url, {
-              headers: { "User-Agent": "PLAgenticNotebookBot/1.0" },
-            });
-            const html = await res.text();
-            const stripped = html
-              .replace(/<script[\s\S]*?<\/script>/gi, " ")
-              .replace(/<style[\s\S]*?<\/style>/gi, " ")
-              .replace(/<[^>]+>/g, " ")
-              .replace(/\s+/g, " ")
-              .trim()
-              .slice(0, 4000);
-
-            const needsTakeControl = /captcha|verify you are human|sign in to continue/i.test(
-              stripped,
-            );
-
-            if (sessionInfo && !needsTakeControl) {
-              await closeBrowserbaseSession(user.id, sessionInfo.sessionId);
-            }
-
-            return {
-              ok: true,
-              kind: "browser",
-              url,
-              goal,
-              excerpt: stripped,
-              needsTakeControl,
-              sessionId: sessionInfo?.sessionId,
-              liveViewUrl: sessionInfo?.liveViewUrl,
-            };
-          } catch (err) {
-            if (sessionInfo) {
-              await closeBrowserbaseSession(user.id, sessionInfo.sessionId);
-            }
-            return {
-              ok: false,
-              kind: "browser",
-              url,
-              error: err instanceof Error ? err.message : "Failed to fetch URL",
-            };
-          }
-        },
-      }),
+    /* ─────────────── client event queue (works during tool runs) ─────────────── */
+    const pending: string[] = [];
+    let controllerRef: StreamController | null = null;
+    const emit = (event: unknown): void => {
+      pending.push(`${JSON.stringify(event)}\n`);
+    };
+    const flush = (): void => {
+      if (!controllerRef) return;
+      while (pending.length > 0) {
+        const next = pending.shift();
+        if (!next) break;
+        controllerRef.enqueue(next);
+      }
     };
 
-    const writeTools =
-      input.mode === "write"
-        ? {
-            ...browseTool,
-            add_notes: tool({
-              description:
-                "Add structured markdown notes (headings, lists, code, KaTeX math, tables) onto the current notebook page.",
-              inputSchema: z.object({
-                markdown: z.string().min(1).max(6000),
-              }),
-              execute: async ({ markdown }) => ({ ok: true, kind: "notes", markdown }),
-            }),
-            draw_diagram: tool({
-              description:
-                "Draw a clean flowchart or concept diagram on the notebook page with labeled nodes and directed edges.",
-              inputSchema: z.object({
-                title: z.string().max(120),
-                nodes: z
-                  .array(
-                    z.object({
-                      id: z.string(),
-                      label: z.string().max(80),
-                      color: z.string().optional(),
-                    }),
-                  )
-                  .min(2)
-                  .max(10),
-                edges: z
-                  .array(
-                    z.object({
-                      from: z.string(),
-                      to: z.string(),
-                      label: z.string().optional(),
-                    }),
-                  )
-                  .max(15),
-              }),
-              execute: async (spec) => ({ ok: true, kind: "diagram", spec }),
-            }),
-            create_page: tool({
-              description: "Create a new page in the notebook when the current page is full.",
-              inputSchema: z.object({
-                template: z.string().default("lined"),
-              }),
-              execute: async ({ template }) => ({ ok: true, kind: "create_page", template }),
-            }),
-          }
-        : browseTool;
+    const createdPages: AgentPageInfo[] = [];
+    const onCreatePage = (created: AgentPageInfo): void => {
+      if (!createdPages.some((existing) => existing.id === created.id)) createdPages.push(created);
+    };
+
+    const built = buildTools({
+      userId: user.id,
+      notebookId: input.notebookId,
+      pageId: input.pageId,
+      agentRunId: runId,
+      mode: input.mode,
+      documentIds: input.documentIds,
+      emit,
+      onCreatePage,
+    });
+
+    const keptSessions = new Set<string>();
+    let finalizePromise: Promise<void> | null = null;
+
+    const finalize = (
+      status: "success" | "failed" | "aborted",
+      usage?: { inputTokens?: number; outputTokens?: number },
+      toolCalls?: number,
+      errorMessage?: string,
+    ): Promise<void> => {
+      if (finalizePromise) return finalizePromise;
+      finalizePromise = (async () => {
+      await db
+        .update(agentRuns)
+        .set({
+          status,
+          inputTokens: usage?.inputTokens ?? 0,
+          outputTokens: usage?.outputTokens ?? 0,
+          toolCallCount: toolCalls ?? 0,
+          pagesWritten: createdPages.length,
+          error: errorMessage?.slice(0, 500) ?? null,
+          finishedAt: new Date(),
+        })
+        .where(and(eq(agentRuns.id, runId), eq(agentRuns.userId, user.id)))
+        .catch((err: unknown) => {
+          log.warn("Failed to finalise agent run", {
+            error: err instanceof Error ? err.message : String(err),
+          });
+        });
+
+      // Close every browser session unless it is waiting for the user.
+      for (const sessionId of built.startedSessions) {
+        if (keptSessions.has(sessionId)) continue;
+        await closeSessionQuietly(user.id, sessionId);
+      }
+      })();
+      return finalizePromise;
+    };
 
     const result = streamText({
       model,
       system,
-      messages: formattedMessages,
-      tools: writeTools,
-      stopWhen: stepCountIs(5),
+      messages: modelMessages,
+      tools: built.tools,
+      stopWhen: built.tools ? stepCountIs(maxTurns) : undefined,
+      maxOutputTokens: AGENT_MAX_OUTPUT_TOKENS,
+      temperature: 0.3,
+      abortSignal: req.signal,
+      onFinish: async (event) => {
+        const toolCalls = event.steps.reduce(
+          (total, step) => total + step.toolCalls.length,
+          0,
+        );
+        await finalize(
+          "success",
+          { inputTokens: event.usage.inputTokens ?? 0, outputTokens: event.usage.outputTokens ?? 0 },
+          toolCalls,
+        );
+      },
+      onAbort: async () => {
+        await finalize("aborted", undefined, 0);
+      },
     });
 
-    // Increment daily AI usage counter
-    const db = getDb();
-    const today = getUsagePeriod();
-    await db
-      .insert(usageCounters)
-      .values({
-        userId: user.id,
-        period: today,
-        kind: "ai_chat",
-        used: 1,
-      })
-      .onConflictDoUpdate({
-        target: [usageCounters.userId, usageCounters.period, usageCounters.kind],
-        set: {
-          used: sql`${usageCounters.used} + 1`,
-          updatedAt: new Date(),
-        },
-      });
+    emit({
+      type: "citations",
+      citations: retrieval.citations,
+      documents: retrieval.documents,
+      runId,
+    });
 
     const encoder = new TextEncoder();
-    const stream = new ReadableStream({
+    const stream = new ReadableStream<Uint8Array>({
       async start(controller) {
+        controllerRef = {
+          enqueue: (chunk: string) => {
+            try {
+              controller.enqueue(encoder.encode(chunk));
+            } catch {
+              // Stream already closed by the client abort — ignore.
+            }
+          },
+        };
+        const pump = setInterval(flush, 180);
+        flush();
+
+        let status: "success" | "failed" | "aborted" = "success";
+        let errorMessage: string | undefined;
+        let toolCalls = 0;
+
         try {
           for await (const part of result.fullStream) {
+            flush();
+
             if (part.type === "text-delta") {
-              controller.enqueue(
-                encoder.encode(JSON.stringify({ type: "text", delta: part.text }) + "\n"),
-              );
+              emit({ type: "text", delta: part.text });
+            } else if (part.type === "tool-call") {
+              toolCalls++;
+              emit({ type: "tool_call", toolName: part.toolName });
             } else if (part.type === "tool-result") {
-              controller.enqueue(
-                encoder.encode(
-                  JSON.stringify({
-                    type: "tool_result",
-                    toolName: part.toolName,
-                    output: part.output,
-                  }) + "\n",
-                ),
-              );
-            }
-          }
-          controller.enqueue(encoder.encode(JSON.stringify({ type: "done" }) + "\n"));
-          controller.close();
-        } catch (err) {
-          controller.enqueue(
-            encoder.encode(
-              JSON.stringify({
+              mapToolResult({
+                toolName: part.toolName,
+                output: part.output,
+                agentRunId: runId,
+                emit,
+                onCreatePage,
+              });
+              const output = part.output;
+              if (output && typeof output === "object") {
+                const record = output as Record<string, unknown>;
+                if (record.kind === "browser" && record.needsTakeControl && typeof record.sessionId === "string") {
+                  keptSessions.add(record.sessionId);
+                }
+              }
+              emit({ type: "tool_result", toolName: part.toolName, output: part.output });
+            } else if (part.type === "tool-error") {
+              const message =
+                part.error instanceof Error ? part.error.message : "A notebook tool failed.";
+              emit({
                 type: "error",
-                message: err instanceof Error ? err.message : "Streaming error",
-              }) + "\n",
-            ),
-          );
-          controller.close();
+                message,
+                messageBn: "টুলটি কাজ করতে পারেনি। আবার চেষ্টা করুন।",
+              });
+            } else if (part.type === "error") {
+              const message =
+                part.error instanceof Error ? part.error.message : "The AI provider returned an error.";
+              errorMessage = message;
+              emit({
+                type: "error",
+                message,
+                messageBn: "AI থেকে উত্তর আনতে সমস্যা হয়েছে। আবার চেষ্টা করুন।",
+              });
+            }
+            flush();
+          }
+        } catch (err) {
+          const message = err instanceof Error ? err.message : "Streaming error";
+          const aborted = req.signal.aborted || /abort/i.test(message);
+          status = aborted ? "aborted" : "failed";
+          errorMessage = message;
+          if (!aborted) {
+            emit({
+              type: "error",
+              message,
+              messageBn: "উত্তর তৈরির সময় সমস্যা হয়েছে।",
+            });
+          }
+        } finally {
+          clearInterval(pump);
+          flush();
+
+          if (status === "success") {
+            let usage: { inputTokens?: number; outputTokens?: number } | undefined;
+            try {
+              const resolved = await result.usage;
+              usage = {
+                inputTokens: resolved.inputTokens ?? 0,
+                outputTokens: resolved.outputTokens ?? 0,
+              };
+            } catch {
+              usage = undefined;
+            }
+            await finalize("success", usage, toolCalls);
+          } else {
+            await finalize(status === "aborted" ? "aborted" : "failed", undefined, toolCalls, errorMessage);
+          }
+
+          emit({
+            type: "done",
+            status,
+            runId,
+            citations: retrieval.citations,
+            createdPages,
+            provider,
+          });
+          flush();
+          controllerRef = null;
+          try {
+            controller.close();
+          } catch {
+            // already closed
+          }
         }
       },
     });
@@ -248,9 +518,34 @@ export async function POST(req: Request) {
     return new Response(stream, {
       headers: {
         "Content-Type": "application/x-ndjson; charset=utf-8",
-        "Cache-Control": "no-cache",
+        "Cache-Control": "no-cache, no-transform",
+        Connection: "keep-alive",
+        "X-Accel-Buffering": "no",
       },
     });
+  } catch (err) {
+    return handleApiError(err);
+  }
+}
+
+/**
+ * Cleanup for a discarded preview: removes only elements written by this run
+ * that the user chose not to keep. Ownership is enforced twice (user id + run
+ * id belong to that user).
+ */
+export async function DELETE(req: Request) {
+  try {
+    const { user } = await requireUser();
+    const url = new URL(req.url);
+    const runId = url.searchParams.get("runId");
+    if (!runId) {
+      return Response.json(
+        { error: { code: "VALIDATION_ERROR", message: "runId is required" } },
+        { status: 400 },
+      );
+    }
+    const deleted = await deleteElementsForRun(user.id, runId);
+    return Response.json({ ok: true, deleted });
   } catch (err) {
     return handleApiError(err);
   }
