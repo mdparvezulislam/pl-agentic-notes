@@ -1,0 +1,36 @@
+# deps
+node_modules/
+.pnpm-store/
+
+# builds
+.next/
+dist/
+build/
+.vercel/
+.vinext/
+.cloudflare/
+out/
+
+# env
+.env
+.env.local
+.env.*.local
+.dev.vars
+!.env.example
+
+# tests
+coverage/
+playwright-report/
+test-results/
+
+# tooling
+.DS_Store
+*.log
+.turbo/
+*.tsbuildinfo
+next-env.d.ts
+
+# editor
+.idea/
+.vscode/*
+!.vscode/extensions.json
