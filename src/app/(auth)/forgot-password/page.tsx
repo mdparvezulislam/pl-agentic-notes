@@ -3,8 +3,10 @@ import { redirect } from "next/navigation";
 import { getSession, isPasswordResetEnabled } from "@/lib/auth";
 import { ForgotPasswordScreen } from "@/components/auth/auth-form";
 
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
-  title: "Reset your password — PL Agentic Notebook",
+  title: "Reset your password",
   description: "Request a password reset link for your PL Agentic Notebook account.",
   robots: { index: false, follow: false },
 };

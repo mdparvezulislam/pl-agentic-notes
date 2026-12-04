@@ -68,7 +68,7 @@ export function buildNotebookTools(ctx: NotebookToolContext): ToolSet {
           patch,
           agentRunId: ctx.agentRunId,
         });
-        return { ok: true, kind: "elements", runId: ctx.agentRunId, elements: [element], pages: [] };
+        return { ok: true, kind: "update", runId: ctx.agentRunId, element };
       },
     }),
 

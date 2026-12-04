@@ -9,7 +9,7 @@ import {
   Cancel01Icon,
   Loading03Icon,
   Notebook01Icon,
-  Send01Icon,
+  SendIcon,
   SparklesIcon,
   StopIcon,
 } from "@hugeicons/core-free-icons";
@@ -362,7 +362,7 @@ export function DashboardAgentDrawer({
         role="dialog"
         aria-modal="true"
         aria-label="Dashboard AI agent"
-        className="relative flex h-full w-[380px] max-w-[90vw] flex-col border-l border-line bg-surface text-ink shadow-lift motion-safe:animate-[slideIn_180ms_ease-out]"
+        className="relative flex h-full w-[380px] max-w-[90vw] flex-col border-l border-line bg-surface text-ink shadow-lift"
       >
         <header className="flex items-center justify-between gap-2 border-b border-line px-4 py-3">
           <div className="flex items-center gap-2">
@@ -583,7 +583,7 @@ export function DashboardAgentDrawer({
                 className="inline-flex h-10 w-10 items-center justify-center rounded-[var(--radius-md)] bg-ai text-white disabled:opacity-40"
                 aria-label="Send message"
               >
-                <HugeiconsIcon icon={Send01Icon} size={17} />
+                <HugeiconsIcon icon={SendIcon} size={17} />
               </button>
             )}
           </div>

@@ -3,7 +3,7 @@
 **Projukti Labs · AI agentic notebook, planner and research workspace**
 A paper-like notebook where an AI agent can write, draw, research the live web and run scheduled work — built for Bangladeshi students, teachers and creators first.
 
-> Status: **v0.3 — hybrid build running** (Better Auth + CloudHike Postgres/S3/AI, canvas workspace, agent sidebar, share links with view/edit ACL, PNG/PDF/ZIP export, bKash manual payments). See [`docs/STATUS.md`](docs/STATUS.md) for verified commands and known gaps.
+> Status: **v0.3 — feature-complete build** (Better Auth + CloudHike Postgres/S3/AI, canvas workspace with 3D tool tray, AI agent with PDF/citations/browser tools, scheduled agent, share ACL + PNG/PDF/ZIP export, Stripe + bKash billing, CloudHike Connect). `typecheck`/`lint`/`134 tests`/`build`/Vercel build all pass. See [`docs/STATUS.md`](docs/STATUS.md) and [`docs/10-COMPLETE-A-TO-Z-PLAN.md`](docs/10-COMPLETE-A-TO-Z-PLAN.md) for verified behaviour and remaining external-key checks.
 > Legacy codename in earlier drafts: *Inkfolio BD*.
 
 ---
@@ -38,14 +38,14 @@ A multi-page notebook (canvas + DOM elements) with an agent that can:
 | DB | **CloudHike Postgres** (Postgres 16) + Drizzle ORM + `postgres.js` | Own schema, edge-friendly, portable to Neon/RDS |
 | Auth | **Better Auth** (email/password + Google) on CloudHike Postgres, HTTP-only session cookie | Self-hosted sessions, no auth vendor; CloudHike Auth kept as an alternative |
 | Storage | **CloudHike Storage** (private S3-compatible), server-side upload + auth-proxied reads; R2 fallback | Private bucket, no public object URLs |
-| AI | **CloudHike AI gateway** preferred (`@ai-sdk/openai-compatible`), direct provider keys as dev fallback | One key + one bill in prod; works offline without the gateway |
-| Browser | **Browserbase + Stagehand v4** | Real cloud browsers, live view, contexts for logins |
+| AI | **CloudHike AI gateway** preferred (`@ai-sdk/openai-compatible`), direct provider keys as dev fallback; Haiku default, Sonnet for write mode | One key + one bill in prod; fast/cheap default, escalation only when needed |
+| Browser | **Browserbase REST** (sessions + Agents API) | Real cloud browsers, live view, contexts for logins, CAPTCHA/login handoff, 2-min idle reaper |
 | Voice | **Fish Audio** ASR (`transcribe-2-pro`, realtime WS later) | Strong Bangla/English mixed speech |
 | Jobs | **CloudHike Jobs** (cron schedules + runs + HMAC webhooks) | No cron server |
-| Billing | **Stripe** subscriptions + server-side entitlements | Checkout, renewals, portal (eligibility caveat in `docs/07`) |
-| Hosting | Web on **Vercel**; long-running **agent worker** on **CloudHike Hosted App** (always-on) | Serverless can't hold browser sessions; one codebase, `APP_ROLE` switch |
+| Billing | **Stripe** subscriptions + server-side entitlements (bKash manual fallback) | Checkout, renewals, portal, idempotent webhooks; bKash for BD users |
+| Hosting | Web on **Vercel** (`nitro` preset, `.vercel/output`) or Cloudflare Workers (native vinext); long-running **agent worker** on **CloudHike Hosted App** | One codebase, `APP_ROLE` switch; `vercel.json` + `pnpm build:vercel` included |
 
-Full reasoning, alternatives and ADRs: [`docs/02-ARCHITECTURE.md`](docs/02-ARCHITECTURE.md). The v0.2 build is a **hybrid**: Better Auth + CloudHike Postgres/S3/AI, with bKash manual payments implemented and Stripe next (see ADR-12).
+Full reasoning, alternatives and ADRs: [`docs/02-ARCHITECTURE.md`](docs/02-ARCHITECTURE.md). The v0.3 build is a **hybrid**: Better Auth + CloudHike Postgres/S3/AI/Jobs, Stripe primary billing with bKash fallback, CloudHike Connect for BYO backends (see ADR-12).
 
 ---
 
@@ -185,7 +185,7 @@ sign-up with email + password.
 | Brief said | Plan says | Reason |
 | --- | --- | --- |
 | Vinext on **Cloudflare Workers**, Neon + Drizzle, R2, Better-Auth | Vinext web on **Vercel** + an **always-on Node worker** on CloudHike; CloudHike Postgres/Storage/AI/Jobs, Better Auth for identity; R2/Neon adapters kept optional | Stagehand/Playwright need a persistent CDP socket; Fish realtime needs a WS relay; the later brief is built on CloudHike |
-| **bKash Send Money** manual verification | **bKash manual** implemented as the local fallback; **Stripe** subscriptions next | Stripe eligibility in Bangladesh is a risk, so local payments ship first behind one provider interface |
+| **bKash Send Money** manual verification | **Stripe** subscriptions implemented; **bKash manual** kept as the local fallback | Stripe eligibility in Bangladesh is a risk, so both sit behind one billing/entitlements interface |
 | 5 page templates | **17 templates** in 5 groups | The Create Notebook brief lists Basic/Planners/Creators/Learning/Developers |
 | AI agent on Claude Sonnet only | CloudHike AI gateway with **model routing** (Haiku-class default, Sonnet-class for tools) | Latency + unit economics; latest brief explicitly asks for Haiku default |
 | One Next.js app, edge runtime | **Two roles**, same codebase (`APP_ROLE`) | Browser takeover and long agent runs exceed serverless limits |

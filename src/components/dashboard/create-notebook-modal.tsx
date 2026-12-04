@@ -122,7 +122,7 @@ export function CreateNotebookModal({
       const result = await new Promise<{ ok: boolean; url?: string; message?: string }>(
         (resolve) => {
           const request = new XMLHttpRequest();
-          request.open("POST", "/api/upload");
+          request.open("POST", "/api/upload?kind=cover");
           request.upload.addEventListener("progress", (progressEvent) => {
             if (progressEvent.lengthComputable) {
               setUploadProgress(Math.round((progressEvent.loaded / progressEvent.total) * 100));

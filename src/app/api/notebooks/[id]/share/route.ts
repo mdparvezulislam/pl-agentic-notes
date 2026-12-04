@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { notebookShares, notebooks, users } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
@@ -25,6 +25,8 @@ export const dynamic = "force-dynamic";
 interface CollaboratorDto {
   id: string;
   email: string;
+  /** Kept alongside `email` so older clients and docs keep working. */
+  invitedEmail: string;
   role: "view" | "edit";
   acceptedAt: string | null;
   invitedAt: string;
@@ -45,6 +47,7 @@ async function loadCollaborators(notebookId: string): Promise<CollaboratorDto[]>
   return rows.map((row) => ({
     id: row.id,
     email: row.invitedEmail,
+    invitedEmail: row.invitedEmail,
     role: row.role === "edit" ? "edit" : "view",
     acceptedAt: row.acceptedAt ? row.acceptedAt.toISOString() : null,
     invitedAt: row.createdAt.toISOString(),
@@ -116,10 +119,12 @@ export async function POST(
     }
 
     const db = getDb();
+    // Emails are unique but stored with whatever case the account used, so
+    // match case-insensitively against the normalised invite list.
     const matchedUsers = await db
       .select({ id: users.id, email: users.email })
       .from(users)
-      .where(inArray(users.email, emails));
+      .where(inArray(sql`lower(${users.email})`, emails));
     const userIdByEmail = new Map(matchedUsers.map((row) => [normalizeEmail(row.email), row.id]));
 
     for (const email of emails) {

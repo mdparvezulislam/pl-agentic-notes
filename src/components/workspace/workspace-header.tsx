@@ -33,6 +33,7 @@ import {
 import { ThemeToggle } from "@/components/common/theme-toggle";
 import { InsertMenu, type InsertKind } from "@/components/workspace/insert-menu";
 import { KeyboardShortcutsDialog } from "@/components/workspace/keyboard-shortcuts-dialog";
+import { useIsDesktop } from "@/components/workspace/use-workspace-preferences";
 import {
   MenuItem,
   MenuLabel,
@@ -120,6 +121,7 @@ export function WorkspaceHeader({
   } = useNotebookDoc();
 
   const { resolvedTheme, setTheme } = useTheme();
+  const isDesktop = useIsDesktop();
 
   const [editingTitle, setEditingTitle] = useState(false);
   const [draftTitle, setDraftTitle] = useState(notebookTitle);
@@ -241,7 +243,8 @@ export function WorkspaceHeader({
       </div>
 
       {/* Center: desktop tool row */}
-      <div className="hidden max-w-[46vw] items-center gap-1 overflow-x-auto rounded-[var(--radius-md)] border border-line bg-paper px-1.5 py-1 md:flex">
+      {isDesktop && (
+      <div className="flex max-w-[46vw] items-center gap-1 overflow-x-auto rounded-[var(--radius-md)] border border-line bg-paper px-1.5 py-1">
         {TOOL_BUTTONS.map((item) => (
           <div key={item.tool} className="relative">
             <button
@@ -350,7 +353,10 @@ export function WorkspaceHeader({
         <div className="relative">
           <button
             type="button"
-            onClick={() => setInsertMenuOpen((prev) => !prev)}
+            onClick={() => {
+            setInsertMenuOpen((prev) => !prev);
+            setShapeMenuOpen(false);
+          }}
             title="Insert block"
             aria-label="Insert block menu"
             aria-haspopup="menu"
@@ -368,13 +374,19 @@ export function WorkspaceHeader({
           />
         </div>
       </div>
+      )}
 
       {/* Center: mobile tools + insert */}
-      <div className="flex items-center gap-1 md:hidden">
+      {!isDesktop && (
+      <div className="flex items-center gap-1">
         <div className="relative">
           <button
             type="button"
-            onClick={() => setToolsMenuOpen((prev) => !prev)}
+            onClick={() => {
+              setToolsMenuOpen((prev) => !prev);
+              setShapeMenuOpen(false);
+              setInsertMenuOpen(false);
+            }}
             aria-label="Drawing tools"
             aria-haspopup="menu"
             aria-expanded={toolsMenuOpen}
@@ -419,7 +431,10 @@ export function WorkspaceHeader({
         <div className="relative">
           <button
             type="button"
-            onClick={() => setInsertMenuOpen((prev) => !prev)}
+            onClick={() => {
+            setInsertMenuOpen((prev) => !prev);
+            setShapeMenuOpen(false);
+          }}
             aria-label="Insert block"
             aria-haspopup="menu"
             aria-expanded={insertMenuOpen}
@@ -435,6 +450,7 @@ export function WorkspaceHeader({
           />
         </div>
       </div>
+      )}
 
       {/* Right: zoom, page, share, AI, more */}
       <div className="flex shrink-0 items-center gap-1">
@@ -473,7 +489,7 @@ export function WorkspaceHeader({
           onClick={() => void onAddPage()}
           title="Add page"
           aria-label="Add page"
-          className="inline-flex h-9 w-9 shrink-0 items-center justify-center gap-1 rounded-[var(--radius-md)] border border-line bg-surface text-xs font-medium text-ink hover:bg-paper-deep sm:w-auto sm:px-2.5"
+          className="hidden h-9 items-center gap-1 rounded-[var(--radius-md)] border border-line bg-surface px-2.5 text-xs font-medium text-ink hover:bg-paper-deep sm:inline-flex"
         >
           <HugeiconsIcon icon={Add01Icon} size={14} />
           <span className="hidden lg:inline">Page</span>
@@ -484,7 +500,7 @@ export function WorkspaceHeader({
           onClick={onOpenShareExport}
           title="Share or export"
           aria-label="Share or export notebook"
-          className="inline-flex h-9 w-9 shrink-0 items-center justify-center gap-1 rounded-[var(--radius-md)] border border-line bg-surface text-xs font-medium text-ink hover:bg-paper-deep sm:w-auto sm:px-2.5"
+          className="hidden h-9 items-center gap-1 rounded-[var(--radius-md)] border border-line bg-surface px-2.5 text-xs font-medium text-ink hover:bg-paper-deep sm:inline-flex"
         >
           <HugeiconsIcon icon={Share08Icon} size={14} />
           <span className="hidden lg:inline">Share</span>
@@ -512,6 +528,9 @@ export function WorkspaceHeader({
             onClick={() => {
               setMoreMenuOpen((prev) => !prev);
               setConfirmDelete(false);
+              setShapeMenuOpen(false);
+              setInsertMenuOpen(false);
+              setToolsMenuOpen(false);
             }}
             aria-label="More notebook actions"
             aria-haspopup="menu"
@@ -535,6 +554,15 @@ export function WorkspaceHeader({
             <MenuLabel>Notebook</MenuLabel>
             <MenuItem icon={PencilEdit02Icon} onSelect={beginRename} shortcut="✎">
               Rename
+            </MenuItem>
+            <MenuItem
+              icon={Add01Icon}
+              onSelect={() => {
+                setMoreMenuOpen(false);
+                void onAddPage();
+              }}
+            >
+              Add page
             </MenuItem>
             <MenuItem
               icon={Copy01Icon}

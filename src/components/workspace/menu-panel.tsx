@@ -43,7 +43,16 @@ export function MenuPanel({
       }
     };
     const onPointerDown = (event: PointerEvent) => {
-      if (node && event.target instanceof Node && !node.contains(event.target)) onClose();
+      if (!node || !(event.target instanceof Node) || node.contains(event.target)) return;
+      // Let the trigger's own toggle handler manage open/close — otherwise the
+      // menu closes on pointerdown and the click re-opens it ("stuck open" bug).
+      if (
+        event.target instanceof Element &&
+        event.target.closest("[aria-haspopup='menu']")
+      ) {
+        return;
+      }
+      onClose();
     };
     document.addEventListener("keydown", onKeyDown, true);
     document.addEventListener("pointerdown", onPointerDown, true);

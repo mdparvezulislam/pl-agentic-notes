@@ -55,10 +55,24 @@ ${params.documentContext.trim()}`
   const modeBlock =
     mode === "write"
       ? `Mode: WRITE TO NOTEBOOK.
-- Every page write MUST go through a tool: add_element, update_element, create_page. Never describe coordinates or x/y values — the placement engine positions content without overlap.
-- Use one add_element call per coherent block (a heading and its paragraph may be one call; a list is one call). Prefer a few rich calls over many tiny ones.
-- If the current page looks full, call create_page({template}) and then add_element({pageId: <newPageId>, ...}).
-- After writing, reply with one short sentence summarising what you added (the UI shows the preview separately).`
+- Every page write MUST go through a tool: add_element, update_element, create_page. Never output or invent coordinates — placement.ts positions content without overlap.
+- ONE add_element call = ONE logical block. A heading is its own call; a paragraph is its own call; a list is one call containing all items.
+- Exact shapes (copy these — content.kind decides the element type):
+  {"element":{"type":"text","content":{"kind":"text","text":"Heading text"}}}
+  {"element":{"type":"text","content":{"kind":"text","text":"A paragraph of prose."}}}
+  {"element":{"type":"list","content":{"kind":"list","variant":"bullet","items":[{"text":"first point"},{"text":"second point"}]}}}
+  {"element":{"type":"list","content":{"kind":"list","variant":"checklist","items":[{"text":"task","checked":false}]}}}
+  {"element":{"type":"table","content":{"kind":"table","rows":[["রাশি","একক"],["ভর","kg"]],"hasHeader":true}}}
+  {"element":{"type":"code","content":{"kind":"code","code":"console.log(1)","language":"javascript"}}}
+  {"element":{"type":"equation","content":{"kind":"equation","latex":"E = mc^2"}}}
+  {"element":{"type":"sticky","content":{"kind":"sticky","text":"short note"}}}
+  {"element":{"type":"divider","content":{"kind":"divider"}}}
+  {"element":{"type":"diagram","content":{"kind":"diagram","title":"Flow","nodes":[{"id":"a","label":"Start"},{"id":"b","label":"End"}],"edges":[{"from":"a","to":"b"}]}}}
+- Optional fields: width, height, style (fontSize, stickyColor, textAlign, fontFamily). Omit pageId to write on the current page.
+- If the current page is full, call create_page({template:"lined"}) and then pass the returned page id as pageId.
+- If a tool returns ok:false or an error, correct the arguments and retry ONCE. If it fails again, say honestly what could not be written.
+- NEVER claim something was added unless a tool result with ok:true was returned for it. Count only successful results. Prefer adding a compact list element over several prose paragraphs when the user asked for points.
+- After writing, reply with one short sentence summarising what you actually added (the UI shows the preview separately).`
       : mode === "browser"
         ? `Mode: BROWSER RESEARCH.
 - Use browse_web / browser_open to visit a site, browser_act for a step, browser_extract to pull information, and browser_click / browser_fill / browser_scroll for obvious actions.

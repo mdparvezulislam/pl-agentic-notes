@@ -14,9 +14,6 @@ import {
   Tick02Icon,
   UserAdd01Icon,
 } from "@hugeicons/core-free-icons";
-import { toPng } from "html-to-image";
-import { jsPDF } from "jspdf";
-import JSZip from "jszip";
 import { toast } from "sonner";
 import { useNotebookDoc } from "@/store/use-notebook-doc";
 import {
@@ -97,6 +94,10 @@ function findPageSurface(): HTMLElement | null {
 }
 
 function findZoomLayer(node: HTMLElement): HTMLElement | null {
+  // The canvas team renders the scale on a dedicated wrapper so the page
+  // surface itself stays at its natural 794×1123 size.
+  const marked = node.closest<HTMLElement>("[data-zoom-layer]");
+  if (marked) return marked;
   let current = node.parentElement;
   while (current && current !== document.body) {
     if (current.style.transform && current.style.transform !== "none") return current;
@@ -371,7 +372,8 @@ export function ExportShareModal({ open, onClose }: ExportShareModalProps) {
   // ── Export ──────────────────────────────────────────────────────────────
   function captureScrollSnapshot() {
     const surface = findPageSurface();
-    const scroller = surface?.parentElement ?? null;
+    const scroller =
+      surface?.closest<HTMLElement>("[data-canvas-scroller]") ?? surface?.parentElement ?? null;
     return {
       scrollX: window.scrollX,
       scrollY: window.scrollY,
@@ -420,11 +422,14 @@ export function ExportShareModal({ open, onClose }: ExportShareModalProps) {
           ? computed.backgroundColor
           : cssVar("--surface") || cssVar("--canvas-paper") || "transparent";
 
+      // Dynamic import: keeps the heavy capture stack out of the initial
+      // workspace bundle and out of server rendering.
+      const { toPng } = await import("html-to-image");
       return await toPng(node, {
         pixelRatio: 2,
         cacheBust: true,
         backgroundColor,
-        style: { transform: "none", transformOrigin: "top left" },
+        style: { transform: "none", transformOrigin: "top left", boxShadow: "none" },
         filter: (domNode: HTMLElement) => {
           if (!domNode?.hasAttribute) return true;
           if (domNode.hasAttribute("data-editor-chrome")) return false;
@@ -440,7 +445,8 @@ export function ExportShareModal({ open, onClose }: ExportShareModalProps) {
     }
   }
 
-  function buildPdf(images: string[], fileName: string) {
+  async function buildPdf(images: string[], fileName: string) {
+    const { jsPDF } = await import("jspdf");
     const pdf = new jsPDF({ orientation: "portrait", unit: "pt", format: "a4" });
     const width = pdf.internal.pageSize.getWidth();
     const height = pdf.internal.pageSize.getHeight();
@@ -475,7 +481,7 @@ export function ExportShareModal({ open, onClose }: ExportShareModalProps) {
       label: "Preparing export… / এক্সপোর্ট প্রস্তুত হচ্ছে…",
     });
 
-    const images: string[] = [];
+    const images: Array<{ pageNumber: number; dataUrl: string }> = [];
     const failedPages: number[] = [];
 
     try {
@@ -497,7 +503,8 @@ export function ExportShareModal({ open, onClose }: ExportShareModalProps) {
         }
 
         try {
-          images.push(await captureCurrentPage(controller.signal));
+          const dataUrl = await captureCurrentPage(controller.signal);
+          images.push({ pageNumber: index + 1, dataUrl });
         } catch (err) {
           if (isAbortError(err)) throw err;
           // A single bad page (e.g. a cross-origin image that cannot be
@@ -520,23 +527,27 @@ export function ExportShareModal({ open, onClose }: ExportShareModalProps) {
       let fileName: string;
       if (kind === "current-png") {
         fileName = singlePagePngFileName(notebookTitle);
-        triggerDownload(images[0], fileName);
+        triggerDownload(images[0].dataUrl, fileName);
       } else if (kind === "current-pdf") {
         fileName = pdfFileName(notebookTitle, "page");
-        buildPdf([images[0]], fileName);
+        await buildPdf([images[0].dataUrl], fileName);
       } else if (kind === "zip-png") {
         fileName = pagesZipFileName(notebookTitle);
+        const JSZip = (await import("jszip")).default;
         const zip = new JSZip();
-        images.forEach((dataUrl, index) => {
-          const base64 = dataUrl.split(",")[1] ?? "";
-          zip.file(pageImageFileName(index), base64, { base64: true });
+        images.forEach((image) => {
+          const base64 = image.dataUrl.split(",")[1] ?? "";
+          zip.file(pageImageFileName(image.pageNumber - 1), base64, { base64: true });
         });
         const blob = await zip.generateAsync({ type: "blob" });
         const objectUrl = URL.createObjectURL(blob);
         triggerDownload(objectUrl, fileName, true);
       } else {
         fileName = pdfFileName(notebookTitle, "notebook");
-        buildPdf(images, fileName);
+        await buildPdf(
+          images.map((image) => image.dataUrl),
+          fileName,
+        );
       }
 
       if (failedPages.length > 0) {
@@ -556,6 +567,7 @@ export function ExportShareModal({ open, onClose }: ExportShareModalProps) {
       setExporting(null);
       if (isWholeNotebook && originalPageId) setActivePage(originalPageId);
       restoreScrollSnapshot(scrollSnapshot);
+      window.requestAnimationFrame(() => restoreScrollSnapshot(scrollSnapshot));
     }
   }
 
@@ -616,8 +628,9 @@ export function ExportShareModal({ open, onClose }: ExportShareModalProps) {
               id={`share-export-tab-${value}`}
               aria-selected={tab === value}
               aria-controls={`share-export-panel-${value}`}
+              disabled={exporting !== null && value !== "export"}
               onClick={() => setTab(value)}
-              className={`inline-flex items-center gap-1.5 rounded-[var(--radius-sm)] px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-accent ${
+              className={`inline-flex items-center gap-1.5 rounded-[var(--radius-sm)] px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50 ${
                 tab === value ? "bg-accent text-white" : "text-ink-soft hover:bg-paper-deep"
               }`}
             >

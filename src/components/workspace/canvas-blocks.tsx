@@ -338,10 +338,16 @@ export function EquationBlock({ el, selected, onPatchContent }: BlockProps) {
             }
           }}
           aria-label="LaTeX equation source"
-          className="h-full w-full resize-none rounded bg-paper p-1.5 font-mono text-[11px] text-ink focus:outline-none"
+          className="min-h-8 w-full flex-1 resize-none rounded bg-paper p-1.5 font-mono text-[11px] text-ink focus:outline-none"
+        />
+        {/* Live KaTeX preview while typing. */}
+        <div
+          className="max-h-[55%] shrink-0 overflow-auto rounded border border-line bg-paper/60 px-1.5 py-1 text-[11px] text-ink"
+          aria-live="polite"
+          dangerouslySetInnerHTML={{ __html: html }}
         />
         <span className="shrink-0 text-[10px] text-muted" lang="bn">
-          Esc চাপলে রেন্ডার হবে
+          Esc চাপলে সেভ হবে
         </span>
       </div>
     );

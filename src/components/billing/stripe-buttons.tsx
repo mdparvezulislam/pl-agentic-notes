@@ -5,7 +5,7 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { CreditCardIcon, Loading03Icon, Settings02Icon } from "@hugeicons/core-free-icons";
 import { toast } from "sonner";
 
-async function readError(response: Response): Promise<{ code: string | null; messageBn: string }> {
+async function readError(response: Response): Promise<{ code: string | null; message: string }> {
   try {
     const data: unknown = await response.json();
     if (typeof data === "object" && data !== null && "error" in data) {

@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { ArrowLeft01Icon, Download04Icon, Share08Icon } from "@hugeicons/core-free-icons";
 import { getDb } from "@/db";
-import { notebooks, pageElements, pages, users } from "@/db/schema";
+import { assets, notebooks, pageElements, pages, users } from "@/db/schema";
 import { getSession } from "@/lib/auth";
 import { acceptShareForViewer, getNotebookAccessOrNull } from "@/lib/notebooks/access";
 import { buildShareUrl, parseShareToken, type ShareRole } from "@/lib/notebooks/share-access";
@@ -21,22 +21,42 @@ import {
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Shared notebook — PL Agentic Notebook",
+  title: "Shared notebook",
   description: "A notebook shared from PL Agentic Notebook, the Bangla-first AI paper notebook.",
+  referrer: "no-referrer",
   robots: { index: false, follow: false, nocache: true },
   openGraph: {
-    title: "Shared notebook — PL Agentic Notebook",
+    title: "Shared notebook",
     description: "Read a notebook shared from PL Agentic Notebook.",
     type: "article",
   },
 };
 
-function coverBackground(coverUrl: string | null): string | undefined {
+/**
+ * Cover artwork must never hit an auth-only URL on a public page: preset
+ * gradients render directly, while uploaded assets are only shown when the
+ * asset is actually attached to this notebook (the asset route is share-aware).
+ */
+async function resolveCoverBackground(
+  coverUrl: string | null,
+  notebookId: string,
+): Promise<string | undefined> {
   if (!coverUrl) return undefined;
   if (coverUrl.startsWith("linear-gradient") || coverUrl.startsWith("radial-gradient")) {
     return coverUrl;
   }
-  if (coverUrl.startsWith("/") || coverUrl.startsWith("http")) return `url(${coverUrl})`;
+  if (coverUrl.startsWith("data:")) return `url(${coverUrl})`;
+  if (coverUrl.startsWith("/api/assets/")) {
+    const assetId = coverUrl.slice("/api/assets/".length).split(/[/?#]/)[0];
+    if (!assetId) return undefined;
+    const [asset] = await getDb()
+      .select({ id: assets.id })
+      .from(assets)
+      .where(and(eq(assets.id, assetId), eq(assets.notebookId, notebookId)))
+      .limit(1);
+    return asset ? `url(${coverUrl})` : undefined;
+  }
+  if (coverUrl.startsWith("https://") || coverUrl.startsWith("http://")) return `url(${coverUrl})`;
   return undefined;
 }
 
@@ -70,7 +90,7 @@ export default async function SharedNotebookPage({
   if (!notebook || notebook.sharePermission === "private") notFound();
 
   const [owner] = await db
-    .select({ id: users.id, name: users.name, image: users.image })
+    .select({ id: users.id, name: users.name })
     .from(users)
     .where(eq(users.id, notebook.userId))
     .limit(1);
@@ -126,6 +146,7 @@ export default async function SharedNotebookPage({
 
   const canEdit =
     viewerRole === "owner" || viewerRole === "edit" || notebook.userId === ctx?.user.id;
+  const coverBackgroundValue = await resolveCoverBackground(notebook.coverUrl, notebook.id);
   const shareUrl = buildShareUrl(getEnv().APP_URL, token);
   const workspaceHref = `/notebook/${notebook.id}`;
   const signInHref = `/login?next=${encodeURIComponent(workspaceHref)}`;
@@ -188,10 +209,10 @@ export default async function SharedNotebookPage({
               </>
             ) : (
               <Link
-                href={signInHref}
+                href={ctx ? "/dashboard" : signInHref}
                 className="inline-flex h-9 items-center rounded-[var(--radius-md)] bg-accent px-3 text-xs font-semibold text-white hover:opacity-95"
               >
-                {ctx ? "Workspace" : "Sign in"}
+                {ctx ? "Dashboard" : "Sign in"}
               </Link>
             )}
           </div>
@@ -204,11 +225,11 @@ export default async function SharedNotebookPage({
         </div>
       </header>
 
-      {notebook.coverUrl && (
+      {coverBackgroundValue && (
         <div
           aria-hidden="true"
           className="h-24 w-full bg-cover bg-center sm:h-32"
-          style={{ backgroundImage: coverBackground(notebook.coverUrl) }}
+          style={{ backgroundImage: coverBackgroundValue }}
         />
       )}
 

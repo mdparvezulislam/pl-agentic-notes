@@ -202,6 +202,18 @@ export async function POST(req: Request) {
       return NextResponse.json(fallback);
     }
   } catch (err) {
+    if (err instanceof UnsafeUrlError) {
+      return NextResponse.json(
+        {
+          error: {
+            code: "UNSAFE_URL",
+            message: err.message,
+            messageBn: "এই লিংকটি নিরাপদ নয় বা প্রিভিউ করা যাবে না।",
+          },
+        },
+        { status: 400 },
+      );
+    }
     return handleApiError(err);
   }
 }

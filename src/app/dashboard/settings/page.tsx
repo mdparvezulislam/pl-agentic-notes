@@ -83,6 +83,7 @@ export default async function SettingsPage() {
                   status: subscription.status,
                   plan: subscription.plan,
                   currentPeriodEnd: subscription.currentPeriodEnd,
+                  cancelAtPeriodEnd: subscription.cancelAtPeriodEnd,
                   hasCustomer: Boolean(subscription.customerId),
                 }
               : null

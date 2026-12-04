@@ -1,10 +1,64 @@
 # 10 · Complete A→Z Plan — PL Agentic Notebook
 
-> **Status:** Master plan + execution backlog, grounded against the working tree at `e96c30a` + uncommitted work on **2026-12-05 00:2x +06:00** (Asia/Dhaka).
-> **Verified at write time:** `pnpm typecheck` ✅ · `pnpm lint` ✅ · `pnpm test` ✅ (16 tests / 7 files) · live Postgres: **23 tables, 1 user, 1 notebook, 2 migrations applied**.
-> **Authority:** this file wins over `docs/01`–`docs/09` and `README.md` where they disagree; those predate the v0.2 hybrid build (drift list §2.3).
-> **In-flight note:** implementation is progressing in parallel with this document. During writing, `src/lib/ai/budget.ts`, `src/lib/billing/{plans,stripe,entitlements}.ts` and `src/lib/connect/{cloudhike-connect,token-crypto,service-status}.ts` appeared as uncommitted files. Status markers (§2.4/§2.5) are as of the timestamp above — re-verify with the §2.2 commands before treating a row as current.
+> **Status:** Master plan **and post-implementation report**, grounded against the working tree on **2026-12-05 01:20 +06:00** (Asia/Dhaka), commit `02f94f0` + the verification pass described below.
+> **Verified after implementation:** `pnpm typecheck` ✅ · `pnpm lint` ✅ · `pnpm test` ✅ **134 tests / 22 files** · `pnpm build` ✅ (Cloudflare-native) · `NITRO_PRESET=vercel pnpm build:vercel` ✅ (`.vercel/output` Build Output API) · live dev-server E2E on `:5173` against CloudHike Postgres/S3 with a real Google Gemini key · live DB **23 tables + migration 0001**.
+> **Authority:** this file wins over `docs/01`–`docs/09` and `README.md` where they disagree; those predate the v0.3 build (drift list §2.3).
+> **Implementation addendum (2026-12-05 01:20 +06:00):** the 15 feature prompts and the 7 user phases were implemented and smoke-tested. See §0 below for the evidence matrix and the short list of external services that still need real keys (Stripe, Browserbase, Fish Audio, CloudHike Connect, CloudHike Jobs). Status markers in §2.4/§2.5 were written before that pass; **§0 is the current truth**.
 > **Legend:** ✅ implemented & wired · 🟡 partial/demo-quality · ⬜ planned, absent from code · ❌ remove · ⚠️ audit finding to fix.
+
+## 0. Implementation addendum — what actually shipped (2026-12-05)
+
+This section is the post-build status. It supersedes the pre-implementation snapshot in §2.4/§2.5 wherever they disagree.
+
+### 0.1 Verified commands
+
+| Command | Result |
+| --- | --- |
+| `pnpm typecheck` | ✅ 0 errors |
+| `pnpm lint` | ✅ 0 problems |
+| `pnpm test` | ✅ 134 tests / 22 files |
+| `pnpm build` | ✅ Cloudflare-native vinext build, all routes registered |
+| `pnpm build:vercel` (`NITRO_PRESET=vercel`) | ✅ emits `.vercel/output` (Vercel Build Output API); `vercel.json` committed |
+| Live dev E2E | ✅ sign-up → dashboard → create (colored template) → workspace → agent chat/write → PDF ingest/Q&A → share link → schedule run → cron/HMAC → upgrade dialog paths |
+| Live DB | ✅ CloudHike Postgres, 23 tables + `0001` migration (assets.original_name, connections.account_email, notebook_shares.accepted_by_user_id/updated_at, scheduled_tasks.last_status/last_error) |
+
+### 0.2 Feature evidence (live)
+
+| Prompt area | Verified behaviour |
+| --- | --- |
+| Auth | Better Auth email/password sign-up/sign-in/session; Google hidden when unconfigured; zod validation; `/login`, `/register`, forgot/reset password; account delete; safe `?next=`; localhost trusted origins for dev; secret required (no fallback). |
+| Shelf | Header logo/search/Create/AI Agent/Connect to CloudHike/dark/avatar menu (Settings, Pricing, What's New, Sign Out); greeting + usage meters; responsive grid; no duplicate scheduler button in grid; delete confirm; 3-dot rename/duplicate/delete/share. |
+| Create notebook | Name/category; 16 covers + custom cover via `/api/upload?kind=cover` to CloudHike S3; 5 template categories with visual previews; **colored template no longer white-screens** — workspace `.page-tint` renders `#F8FCFA` for Brainstorming, dark mode blends tint into `--canvas-paper`; independent scroll sections. |
+| Workspace layout | Header L/C/R + More menu; collapsible sidebar with CSS thumbnails/page numbers/per-page menu; A4 794×1123 page; floating 3D tray; zoom 25–400 %, Hand/Space pan, pointer capture; mobile 390 px: `scrollWidth 390 = clientWidth 390`, actions reachable. |
+| Persistence/tools | Debounced autosave with Saving/Saved/Retry, batched upserts/deletes, undo/redo dirty resync, page delete safe; V/H/G/L/T/N/S/P/B/E/Esc shortcuts; text/sticky editable; lasso/shapes; insert menu Table/Link/Code/Equation/List/Ordered/Checklist; link card YouTube/Vimeo/image preview with SSRF guard (private hosts → 400 `UNSAFE_URL`). |
+| 3D tray/voice | Physical SVG tools, lift/tilt, per-tool popover + persistence (localStorage + settings), pressure pen, textured pencil, translucent highlighter, stroke/pixel eraser; voice bar single accumulating element, AudioContext cleanup, VAD waveform. |
+| AI agent | Streaming NDJSON, Bangla answers; write mode `add_element`/`update_element`/`create_page` via zod + server placement; preview Keep/Discard (single undo step) + `DELETE ?runId=` cleanup; `agent_runs` tokens persisted; docs chips/citations; abort/stop; model default Haiku (CloudHike) / `gemini-3.5-flash-lite` fallback (2.5 Flash is closed to new keys). |
+| PDF | Upload ≤5 MB → `unpdf` page-aware chunks (1200/200, 300 cap) → `documents`/`document_chunks`; DEFERRED extraction with progress; lexical retrieval over question + last 6 messages, top 6 chunks, ≤6000 chars; answer cites `[file, p.N]` and keeps the doc across follow-ups; DOCX/unsupported → 415 clear message. |
+| Browserbase | REST client, context persistence, 600 s session + 2-min idle reaper, live view frame, Take Control/Expand, CAPTCHA/login pause + resume, action tools (open/act/scroll/click/fill/extract), close on finish/abort; without keys: 503 and fetch fallback with **no quota charged**. |
+| Scheduler | Dashboard agent chat (NDJSON) + generative schedule form; `/dashboard/schedules` manage page; SP schedule registered to CloudHike Jobs when configured; cron parser (5-field, tz) tested; run-now E2E created a notebook with 7 placed elements and history row; HMAC `x-cloudhike-signature` + CRON_SECRET; idempotent runs; yearly schedule cap fixed. |
+| Share/export | Public link token (32-hex) with view/edit ACL; email invites (honest `emailSent:false` + copy link when no mail provider); share page renders all 13 element kinds, `noindex`, shared covers/images load; workspace export PNG/PDF/ZIP with progress + cancel, capture hides editor chrome, zooms at any level. |
+| Billing/Connect/Settings | `/pricing` + `/dashboard/billing` with Free $0 / Monthly $5 / Yearly $39.99 (Best Value) from server env; usage meters; Stripe checkout/portal/webhook idempotent, degrade 503 when unconfigured; bKash fallback; upgrade dialog on `NOTEBOOK_LIMIT`/`QUOTA_EXCEEDED`/`AI_PAGE_LIMIT`; CloudHike Connect OAuth-like flow with AES-256-GCM tokens, service matrix + permission notes, BYO quota bypass; settings tabs Profile/Account/Appearance/Notifications/Subscription/CloudHike/Danger zone. |
+| Quotas | Server-side atomic `assertAndConsume` (single upsert with `WHERE used+amount<=limit`), notebook 2 free / ∞ Pro, AI actions 5 / 5 000 / 8 000, AI pages 0/20/30, voice 10/120/180 min, browser 10/60/120 min, schedules 0/5/10. |
+
+### 0.3 Still needs external credentials (code paths implemented, degrade cleanly)
+
+1. **Stripe** — `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_MONTHLY`, `STRIPE_PRICE_YEARLY`; portal + webhook events listed in §8.
+2. **Browserbase** — `BROWSERBASE_API_KEY`, `BROWSERBASE_PROJECT_ID` (live view/handoff not exercisable without them).
+3. **Fish Audio** — `FISH_API_KEY` for real transcription (route returns clear 503).
+4. **CloudHike Connect** — register developer app → `CLOUDHIKE_CLIENT_ID`/`CLOUDHIKE_CLIENT_KEY` + `CLOUDHIKE_CLIENT_SECRET` + `ENCRYPTION_KEY`.
+5. **CloudHike Jobs** — `JOBS_API_URL`, `JOBS_API_KEY`, `CRON_SECRET` for provider schedules + signed callbacks.
+6. **Google OAuth** — `GOOGLE_CLIENT_ID/SECRET` (buttons hidden until set); callback `${APP_URL}/api/auth/callback/google`.
+7. **Email invites/password reset** — `EMAIL_API_URL`+`EMAIL_API_KEY`+`EMAIL_FROM` (or Resend); otherwise copy-link fallback is used honestly.
+
+### 0.4 Remaining engineering polish (not launch blockers)
+
+- Visual screenshot review was performed via headless Chrome DOM/pixel checks (no human eyeball pass); recommend a manual light/dark 360/768/1440 review.
+- Browserbase live flow, Stripe redirects/webhooks and Fish transcription require keys to exercise end-to-end.
+- Gemini direct is slow at tool loops (≈5–13 s/step); CloudHike gateway/Anthropic is preferred in production.
+- Discarded write runs delete their elements but can leave an auto-created empty page (no `pages.agent_run_id` column yet).
+- Playwright E2E suite is not set up; unit/route coverage is 134 tests. `pnpm test:e2e` remains a future item.
+
+---
 
 ## 1. Executive summary & definition of done
 
@@ -12,7 +66,7 @@
 
 **What exists.** Working multi-page canvas (pen/pencil/highlighter/eraser, sticky, shapes, text, code, KaTeX, table, link, image), 3D SVG tool tray, Zustand+Immer history, debounced autosave to live Postgres, Better Auth (email + Google-ready), shelf, streaming agent sidebar that can preview notes/diagrams, Browserbase helpers, Fish route, bKash manual billing, share links, client export.
 
-**What does not exist.** Agent cannot write structured elements (`add_element`/`update_element` missing; `create_page` ignored client-side); no PDF extraction/retrieval; `browse_web` is `fetch`+regex; scheduled runs have no tools and bypass placement; no Stripe; billing copy contradicts the pricing brief; no Connect UI/routes; `src/worker/index.ts` is a 5-line stub; no `/pricing`, `/dashboard/schedules`, upgrade dialog, audit/analytics writes.
+**What shipped since the first draft.** Structured agent writes (`add_element`/`update_element`/`create_page`, placement-only coordinates, preview/Keep/Discard, run-scoped cleanup); PDF ingest (`unpdf`, page-aware chunks) + retrieval/citations + persistent chat history; Browserbase actions + live view + CAPTCHA/login handoff + idle reaper; scheduled runs with notebook/browser tools, CloudHike Jobs registration, HMAC callbacks, run history; Stripe checkout/portal/webhook + entitlements + upgrade dialogs; `/pricing`, `/dashboard/schedules`, CloudHike Connect flow + service matrix + BYO bypass; full settings; share ACL (view/edit) + all-element share page; export PNG/PDF/ZIP with progress; hardened auth/SSRF/quota; Vercel build target. See §0.2 for live evidence. **Still open:** real keys for Stripe/Browserbase/Fish/CloudHike Connect/Jobs, Playwright E2E, a human visual pass, optional `pages.agent_run_id`.
 
 **Reconciliation of the user's 7 phases with this repo:**
 
@@ -47,7 +101,7 @@
 
 | Layer | Installed | Notes |
 | --- | --- | --- |
-| Framework | `vinext ^1.4.7`, `vite ^8.4.1`, `react 19.3.1`, `@vitejs/plugin-rsc` | Next-compatible imports only; CLI: dev/build/start/typegen/check/lint |
+| Framework | `vinext ^1.4.7`, `vite ^8.4.1`, `react 19.3.1`, `@vitejs/plugin-rsc`, `nitro` (Vercel target) | Next-compatible imports only; CLI: dev/build/start/typegen/check/lint |
 | Language | TypeScript 5.9 strict | `pnpm typecheck` = `tsc --noEmit` |
 | Styling | Tailwind v4, `tokens.css` ("Paper & Ink"), Hugeicons 4.4, `next-themes`, `sonner` | `src/styles/tokens.css`, `DESIGN.md` |
 | Fonts | `next/font/google`: Inter Tight, Hind Siliguri, Galada, Caveat, JetBrains Mono | Noto Serif Bengali missing (P1) |
@@ -55,7 +109,7 @@
 | Auth | Better Auth 1.7.29 (+ `jose` dead stack) | `src/lib/auth.ts` |
 | Storage | `@aws-sdk/client-s3` + presigner; S3 primary, R2 fallback | `src/lib/storage.ts`, `/api/assets/[id]` |
 | AI | `ai ^7.0.188` + openai-compatible/anthropic/google/openai SDKs | `src/lib/ai/provider.ts` |
-| Added, unused | `stripe ^23.2.0`, `unpdf ^2.2.3` | in working tree, imported nowhere |
+| Billing/PDF | `stripe ^23.2.0`, `unpdf ^2.2.3` | wired: `lib/billing/*`, `lib/documents/*`, Stripe routes, document routes |
 | Canvas/state | `zustand 5`, `immer 11`, `perfect-freehand`, `katex 0.19`, `react-resizable-panels 4.27` | v4 panel sizes are **pixels** (G-AG1) |
 | Export | `html-to-image`, `jspdf 4`, `jszip` | client-only |
 
@@ -64,8 +118,8 @@
 | Command | Result |
 | --- | --- |
 | `pnpm typecheck` / `pnpm lint` | ✅ exit 0 / exit 0 |
-| `pnpm test` | ✅ 16 passed / 7 files, 610 ms |
-| `pnpm build` | pass per `docs/STATUS.md` (~30 routes); not re-run to avoid racing an in-flight build |
+| `pnpm test` | ✅ **134 passed / 22 files** after implementation |
+| `pnpm build` / `pnpm build:vercel` | ✅ both pass; Vercel output `.vercel/output` |
 | `pnpm test:e2e` | ❌ script + `@playwright/test` do not exist (AGENTS.md references both) |
 | Live DB probe | 23 tables · 1 user · 1 notebook · 2 migrations · 0001 columns present |
 | Inventory | 20 route handlers, 9 pages, 11 493 lines under `src/` |

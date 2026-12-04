@@ -2,8 +2,10 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth";
 import { handleApiError } from "@/lib/api-response";
-import { assertAndConsume, assertPlanAllows } from "@/lib/quotas";
+import { assertPlanAllows } from "@/lib/quotas";
 import { BROWSER_RUN_SECONDS } from "@/lib/ai/budget";
+import { consumeBrowserSeconds } from "@/lib/browser/quota";
+import { isBrowserbaseConfigured } from "@/lib/browser/browserbase";
 import { AppError } from "@/lib/errors";
 import { resumeBrowserTask } from "@/lib/browser/agent-task";
 import {
@@ -45,8 +47,17 @@ export async function POST(req: Request) {
     const input = SessionActionSchema.parse(rawBody);
 
     if (input.action === "start") {
+      // Fail before charging quota when the provider key is missing.
+      if (!isBrowserbaseConfigured()) {
+        throw new AppError({
+          code: "BROWSERBASE_NOT_CONFIGURED",
+          status: 503,
+          messageBn: "ক্লাউড ব্রাউজার এখনো কনফিগার করা হয়নি।",
+          messageEn: "Cloud browser is not configured.",
+        });
+      }
       await assertPlanAllows(user.id, "browser");
-      await assertAndConsume(user.id, "browser", { amount: BROWSER_RUN_SECONDS });
+      await consumeBrowserSeconds(user.id, BROWSER_RUN_SECONDS);
       const session = await createSession(user.id, { goal: input.goal });
       return NextResponse.json(
         { sessionId: session.sessionId, liveViewUrl: session.liveViewUrl, status: session.status },

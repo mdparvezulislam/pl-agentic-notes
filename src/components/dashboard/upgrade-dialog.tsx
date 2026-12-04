@@ -85,12 +85,25 @@ export function UpgradeDialog({
       );
     }
 
-    const bdt = plan.id === "monthly" ? plan.priceBdt : plan.priceBdt;
+    const planId: "monthly" | "yearly" = plan.id;
+    const bdt = plan.priceBdt;
+
+    if (plan.id === currentPlan) {
+      return (
+        <a
+          href="/dashboard/billing"
+          className="flex h-10 items-center justify-center rounded-[var(--radius-md)] border border-line bg-paper text-xs font-medium text-ink transition-colors hover:bg-paper-deep"
+        >
+          Manage your current plan
+        </a>
+      );
+    }
+
     return (
       <div className="space-y-2">
         <StripeCheckoutButton
           plan={plan.id}
-          label={`Upgrade · ${plan.priceUsd % 1 === 0 ? `$${plan.priceUsd}` : `$${plan.priceUsd}`}`}
+          label={`Upgrade · $${plan.priceUsd % 1 === 0 ? plan.priceUsd.toFixed(0) : plan.priceUsd.toFixed(2)}`}
           disabled={!stripeConfigured}
           disabledReason="Stripe not configured — use bKash or connect your own backend."
           className="w-full bg-accent text-white"
@@ -100,7 +113,7 @@ export function UpgradeDialog({
         ) : null}
         <button
           type="button"
-          onClick={() => setBkashPlan(plan.id)}
+          onClick={() => setBkashPlan(planId)}
           className="flex h-9 w-full items-center justify-center gap-1.5 rounded-[var(--radius-md)] border border-line px-3 text-xs font-medium text-ink-soft transition-colors hover:bg-paper-deep"
         >
           <HugeiconsIcon icon={BankIcon} size={15} />

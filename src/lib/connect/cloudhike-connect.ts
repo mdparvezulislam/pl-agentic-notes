@@ -368,13 +368,15 @@ export async function completeConnection(userId: string, code: string): Promise<
   const aiApiKey =
     AI_KEY_KEYS.map((key) => projectEnv[key]).find((value) => Boolean(value)) ?? null;
 
+  // Derive readiness from the user's own project .env rather than assuming a
+  // created project already has every service deployed.
   const tempFact: ServiceFacts = {
     ...factsFromEnv({
-      database: Boolean(project),
-      auth: Boolean(project),
-      storage: Boolean(project),
+      database: Boolean(projectEnv.DATABASE_URL),
+      auth: Boolean(projectEnv.AUTH_SECRET),
+      storage: Boolean(projectEnv.S3_ENDPOINT && projectEnv.S3_BUCKET),
       ai: Boolean(aiBaseUrl && aiApiKey),
-      jobs: Boolean(project),
+      jobs: Boolean(projectEnv.JOBS_API_URL && projectEnv.JOBS_API_KEY),
     }),
     connected: true,
     snapshot: null,
@@ -451,11 +453,11 @@ export async function refreshConnection(
 
     const facts: ServiceFacts = {
       ...factsFromEnv({
-        database: Boolean(project),
-        auth: Boolean(project),
-        storage: Boolean(project),
+        database: Boolean(projectEnv.DATABASE_URL),
+        auth: Boolean(projectEnv.AUTH_SECRET),
+        storage: Boolean(projectEnv.S3_ENDPOINT && projectEnv.S3_BUCKET),
         ai: Boolean(aiBaseUrl && (aiApiKey || connection.aiKeyEnc)),
-        jobs: Boolean(project),
+        jobs: Boolean(projectEnv.JOBS_API_URL && projectEnv.JOBS_API_KEY),
       }),
       connected: true,
       snapshot: connection.services,

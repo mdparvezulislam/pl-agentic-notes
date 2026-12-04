@@ -6,6 +6,7 @@ import {
   SparklesIcon,
 } from "@hugeicons/core-free-icons";
 import { getSession } from "@/lib/auth";
+import { isProActive } from "@/lib/billing/plans";
 import { PLAN_LIMITS } from "@/lib/quotas";
 import { getEnv, getPlanPricing } from "@/lib/env";
 import { PRICING_FAQ, buildPlanCards } from "@/lib/billing/plans";
@@ -29,6 +30,40 @@ export default async function PricingPage() {
 
   const primaryHref = ctx ? "/dashboard/billing" : "/register";
   const primaryLabel = ctx ? "Manage billing" : "Start free";
+  const currentPlan: "free" | "monthly" | "yearly" =
+    ctx && isProActive({ plan: ctx.user.plan, planExpiresAt: ctx.user.planExpiresAt })
+      ? ctx.user.plan === "yearly"
+        ? "yearly"
+        : "monthly"
+      : "free";
+
+  // Server components must pass rendered elements (not callbacks) to the
+  // client plan grid.
+  const planActions = Object.fromEntries(
+    plans.map((plan) => [
+      plan.id,
+      plan.id === "free" ? (
+        <Link
+          key={`${plan.id}-action`}
+          href={primaryHref}
+          className="flex h-10 items-center justify-center rounded-[var(--radius-md)] border border-line bg-paper text-xs font-medium text-ink transition-colors hover:bg-paper-deep"
+        >
+          {primaryLabel}
+        </Link>
+      ) : (
+        <Link
+          key={`${plan.id}-action`}
+          href={ctx ? "/dashboard/billing" : `/register?plan=${plan.id}`}
+          className={`flex h-10 items-center justify-center gap-1.5 rounded-[var(--radius-md)] text-sm font-medium text-white transition-opacity hover:opacity-95 ${
+            plan.highlighted ? "bg-ai" : "bg-accent"
+          }`}
+        >
+          {ctx ? `Upgrade to ${plan.name}` : `Choose ${plan.name}`}
+          <HugeiconsIcon icon={ArrowRight01Icon} size={14} />
+        </Link>
+      ),
+    ]),
+  );
 
   return (
     <div className="min-h-screen bg-paper text-ink">
@@ -96,30 +131,7 @@ export default async function PricingPage() {
         </div>
 
         <div className="mt-8">
-          <PlanCards
-            plans={plans}
-            currentPlan="free"
-            renderAction={(plan) =>
-              plan.id === "free" ? (
-                <Link
-                  href={primaryHref}
-                  className="flex h-10 items-center justify-center rounded-[var(--radius-md)] border border-line bg-paper text-xs font-medium text-ink transition-colors hover:bg-paper-deep"
-                >
-                  {primaryLabel}
-                </Link>
-              ) : (
-                <Link
-                  href={ctx ? `/dashboard/billing` : `/register?plan=${plan.id}`}
-                  className={`flex h-10 items-center justify-center gap-1.5 rounded-[var(--radius-md)] text-sm font-medium text-white transition-opacity hover:opacity-95 ${
-                    plan.highlighted ? "bg-ai" : "bg-accent"
-                  }`}
-                >
-                  {ctx ? `Upgrade to ${plan.name}` : `Choose ${plan.name}`}
-                  <HugeiconsIcon icon={ArrowRight01Icon} size={14} />
-                </Link>
-              )
-            }
-          />
+          <PlanCards plans={plans} currentPlan={currentPlan} actions={planActions} />
           <div className="mt-3">
             <PlanLimitsHint plans={plans} />
           </div>

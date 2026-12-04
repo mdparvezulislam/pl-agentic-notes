@@ -83,6 +83,7 @@ interface SettingsClientProps {
     status: string;
     plan: string;
     currentPeriodEnd: string | Date | null;
+    cancelAtPeriodEnd: boolean;
     hasCustomer: boolean;
   } | null;
   connect: ConnectInfo;
@@ -416,6 +417,23 @@ export function SettingsClient({
                 Role: <span className="capitalize">{user.role}</span> · User id:{" "}
                 <span className="font-mono">{user.id.slice(0, 8)}…</span>
               </p>
+            </div>
+
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-md)] border border-danger/30 bg-danger/5 p-3">
+              <div>
+                <p className="text-xs font-semibold text-danger">Delete account</p>
+                <p lang="bn" className="text-[11px] leading-relaxed text-ink-soft">
+                  অ্যাকাউন্ট ও সব ডেটা স্থায়ীভাবে মুছে ফেলুন — নিচের ডেঞ্জার জোনে নিশ্চিত করুন।
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveTab("danger")}
+                className="inline-flex h-9 items-center gap-1.5 rounded-[var(--radius-md)] border border-danger/40 px-3 text-xs font-medium text-danger hover:bg-danger/10"
+              >
+                <HugeiconsIcon icon={Alert02Icon} size={14} />
+                Open danger zone
+              </button>
             </div>
           </section>
         ) : null}

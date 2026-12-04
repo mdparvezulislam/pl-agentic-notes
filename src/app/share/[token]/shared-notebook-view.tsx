@@ -410,7 +410,7 @@ function PageFrame({
 
   return (
     <figure className="w-full">
-      <div ref={frameRef} className="w-full">
+      <div ref={frameRef} className="w-full overflow-hidden">
         <div style={{ height: PAGE_HEIGHT * scale }} className="relative w-full">
           <div
             data-share-page-surface

@@ -428,8 +428,12 @@ export const useNotebookDoc = create<NotebookDocState>()(
         // canvas is now dark, swap the old default ink for the current one.
         const activeInk = state.themeInk;
         if (activeInk) {
-          const normalize = (color: string) =>
-            color.toLowerCase() === "#1b1712" ? activeInk : color;
+          // Both token defaults (light paper ink / dark parchment ink) are
+          // swapped for the current theme ink; user-picked colours survive.
+          const normalize = (color: string) => {
+            const lower = color.toLowerCase();
+            return lower === "#1b1712" || lower === "#f4ede1" ? activeInk : color;
+          };
           merged.pen.color = normalize(merged.pen.color);
           merged.pencil.color = normalize(merged.pencil.color);
           merged.shape.color = normalize(merged.shape.color);

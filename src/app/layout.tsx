@@ -66,7 +66,6 @@ export const metadata: Metadata = {
   creator: "Projukti Labs",
   publisher: "Projukti Labs",
   category: "productivity",
-  alternates: { canonical: "/" },
   openGraph: {
     type: "website",
     url: appUrl,

@@ -96,6 +96,13 @@ describe("safeNextPath", () => {
     expect(safeNextPath("  /notebook/123  ")).toBe("/notebook/123");
   });
 
+  it("rejects auth paths to avoid redirect loops", () => {
+    expect(safeNextPath("/login")).toBeNull();
+    expect(safeNextPath("/register?next=/x")).toBeNull();
+    expect(safeNextPath("/reset-password?token=abc")).toBeNull();
+    expect(safeNextPath("/login-help")).toBe("/login-help");
+  });
+
   it("rejects absolute, protocol-relative and scheme URLs", () => {
     expect(safeNextPath("https://evil.example")).toBeNull();
     expect(safeNextPath("//evil.example")).toBeNull();

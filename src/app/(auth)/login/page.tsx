@@ -5,7 +5,7 @@ import { resolveNextPath } from "@/lib/auth/validation";
 import { AuthForm } from "@/components/auth/auth-form";
 
 export const metadata: Metadata = {
-  title: "Sign in — PL Agentic Notebook",
+  title: "Sign in",
   description:
     "Sign in to PL Agentic Notebook to open your Bangla-first AI notebooks, canvas drawings and research notes.",
   robots: { index: false, follow: true },

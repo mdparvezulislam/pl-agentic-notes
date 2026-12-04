@@ -33,10 +33,14 @@ export async function POST(req: Request) {
     }
 
     // AI Cursor is a short helper call → cheapest tier.
-    const { model } = getLanguageModel("fast");
+    const { model, provider } = getLanguageModel("fast");
 
     const { text } = await generateText({
       model,
+      providerOptions:
+        provider === "google"
+          ? { google: { thinkingConfig: { thinkingLevel: "low" } } }
+          : undefined,
       system:
         "You are an AI tutor inside PL Agentic Notebook. Explain the selected notebook content in 2-4 concise sentences using easy Bangla (with English technical terms where natural) so it fits neatly on a sticky note.",
       prompt: `Selected notebook content:\n${input.selectedSummary}\n\nProvide a short, crystal-clear explanation:`,

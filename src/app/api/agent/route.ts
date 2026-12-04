@@ -9,6 +9,7 @@ import { assertAndConsume, assertPlanAllows } from "@/lib/quotas";
 import { handleApiError } from "@/lib/api-response";
 import { AppError } from "@/lib/errors";
 import { log } from "@/lib/log";
+import { getEnv } from "@/lib/env";
 import { getLanguageModel } from "@/lib/ai/provider";
 import { buildNotebookSystemPrompt } from "@/lib/ai/prompts/notebook-agent";
 import {
@@ -24,6 +25,7 @@ import { buildNotebookTools } from "@/lib/ai/tools/notebook-tools";
 import { buildDocumentTools } from "@/lib/ai/tools/document-tools";
 import { buildBrowserTools } from "@/lib/browser/tools";
 import { closeSessionQuietly } from "@/lib/browser/session-manager";
+import { consumeBrowserSeconds } from "@/lib/browser/quota";
 import { retrieveDocumentContext } from "@/lib/documents/retrieve";
 import type { DocumentCitation } from "@/lib/documents/retrieve-core";
 
@@ -56,6 +58,47 @@ type AgentInput = z.infer<typeof AgentRequestSchema>;
 
 interface StreamController {
   enqueue: (chunk: string) => void;
+}
+
+/** Human-readable, bounded detail for a failed tool (zod path, AppError, etc.). */
+function describeToolError(error: unknown): string {
+  if (typeof error === "string") return error.slice(0, 500);
+  if (error instanceof Error) {
+    const extra =
+      error.cause instanceof Error && error.cause.message !== error.message
+        ? ` — ${error.cause.message}`
+        : "";
+    return `${error.message}${extra}`.slice(0, 500);
+  }
+  if (error && typeof error === "object") {
+    const record = error as Record<string, unknown>;
+    for (const key of ["message", "cause", "error", "detail", "issues"]) {
+      const value = record[key];
+      if (typeof value === "string" && value.trim()) return value.slice(0, 500);
+      if (Array.isArray(value) && value.length > 0) {
+        const issues = value
+          .slice(0, 3)
+          .map((issue) => {
+            if (issue && typeof issue === "object") {
+              const item = issue as Record<string, unknown>;
+              const path = Array.isArray(item.path) ? item.path.join(".") : "";
+              const message = typeof item.message === "string" ? item.message : "";
+              return [path, message].filter(Boolean).join(": ");
+            }
+            return String(issue);
+          })
+          .filter(Boolean)
+          .join("; ");
+        if (issues) return issues.slice(0, 500);
+      }
+    }
+    try {
+      return JSON.stringify(record).slice(0, 500);
+    } catch {
+      return "Unserialisable tool error";
+    }
+  }
+  return "Tool failed with an unknown error.";
 }
 
 function buildTools(params: {
@@ -161,6 +204,11 @@ function mapToolResult(params: {
     return;
   }
 
+  if (record.kind === "update" && record.element && typeof record.element === "object") {
+    params.emit({ type: "element_update", element: record.element });
+    return;
+  }
+
   if (record.kind === "page" && record.page && typeof record.page === "object") {
     const page = record.page as AgentPageInfo;
     params.onCreatePage(page);
@@ -226,7 +274,7 @@ export async function POST(req: Request) {
     }
     await assertAndConsume(user.id, "ai_chat", { amount: 1, notebookId: input.notebookId });
     if (input.mode === "browser") {
-      await assertAndConsume(user.id, "browser", { amount: BROWSER_RUN_SECONDS });
+      await consumeBrowserSeconds(user.id, BROWSER_RUN_SECONDS);
     }
 
     const lastUserMessage = [...input.messages].reverse().find((message) => message.role === "user");
@@ -250,7 +298,12 @@ export async function POST(req: Request) {
       };
     });
 
-    const tier = tierForMode(input.mode);
+    // The gateway and Anthropic both have good tool-calling "sonnet" models.
+    // Direct Google/OpenAI fallbacks are slower or weaker at tool loops, so
+    // keep the whole run on the fast tier there instead of a 30 s per step.
+    const env = getEnv();
+    const hasPremiumModel = Boolean(env.AI_BASE_URL && env.AI_API_KEY) || Boolean(env.ANTHROPIC_API_KEY);
+    const tier = hasPremiumModel ? tierForMode(input.mode) : "haiku";
     const { model, provider, modelId } = getLanguageModel(tier);
     const runId = crypto.randomUUID();
     const maxTurns = maxTurnsForMode(input.mode);
@@ -368,6 +421,13 @@ export async function POST(req: Request) {
       return finalizePromise;
     };
 
+    // Direct Gemini spends most of its latency in "thinking"; low is plenty for
+    // note writing and keeps a two-step tool run under ~15 s.
+    const providerOptions =
+      provider === "google"
+        ? { google: { thinkingConfig: { thinkingLevel: "low" } } }
+        : undefined;
+
     const result = streamText({
       model,
       system,
@@ -376,6 +436,7 @@ export async function POST(req: Request) {
       stopWhen: built.tools ? stepCountIs(maxTurns) : undefined,
       maxOutputTokens: AGENT_MAX_OUTPUT_TOKENS,
       temperature: 0.3,
+      providerOptions,
       abortSignal: req.signal,
       onFinish: async (event) => {
         const toolCalls = event.steps.reduce(
@@ -424,7 +485,7 @@ export async function POST(req: Request) {
             flush();
 
             if (part.type === "text-delta") {
-              emit({ type: "text", delta: part.text });
+              if (part.text) emit({ type: "text", delta: part.text });
             } else if (part.type === "tool-call") {
               toolCalls++;
               emit({ type: "tool_call", toolName: part.toolName });
@@ -445,12 +506,17 @@ export async function POST(req: Request) {
               }
               emit({ type: "tool_result", toolName: part.toolName, output: part.output });
             } else if (part.type === "tool-error") {
-              const message =
-                part.error instanceof Error ? part.error.message : "A notebook tool failed.";
+              const detail = describeToolError(part.error);
+              log.warn("Agent tool failed", {
+                runId,
+                toolName: part.toolName,
+                detail,
+              });
               emit({
                 type: "error",
-                message,
-                messageBn: "টুলটি কাজ করতে পারেনি। আবার চেষ্টা করুন।",
+                toolName: part.toolName,
+                message: `Tool ${part.toolName} failed: ${detail}`,
+                messageBn: `${part.toolName} টুলটি কাজ করতে পারেনি — মডেল আবার চেষ্টা করবে।`,
               });
             } else if (part.type === "error") {
               const message =

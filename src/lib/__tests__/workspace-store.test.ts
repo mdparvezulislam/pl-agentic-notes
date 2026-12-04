@@ -149,6 +149,11 @@ describe("notebook doc store regressions", () => {
     expect(useNotebookDoc.getState().toolSettings.shape.color).toBe("#f4ede1");
 
     expect(() => useNotebookDoc.getState().hydrateToolSettings(null)).not.toThrow();
+
+    // A dark-mode ink saved on another device is re-inked for the light canvas.
+    useNotebookDoc.getState().syncThemeInk("#1b1712");
+    useNotebookDoc.getState().hydrateToolSettings({ pen: { color: "#f4ede1" } });
+    expect(useNotebookDoc.getState().toolSettings.pen.color).toBe("#1b1712");
   });
 
   it("deleting a page removes its dirty state and cannot wedge autosave", () => {

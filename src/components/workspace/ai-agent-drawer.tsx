@@ -89,6 +89,7 @@ interface AgentStreamEvent {
     version: number;
   };
   elements?: (CanvasElement & { agentRunId?: string | null })[];
+  element?: CanvasElement & { agentRunId?: string | null };
   pageIds?: string[];
   output?: {
     kind?: string;
@@ -551,6 +552,21 @@ export function AiAgentDrawer() {
         }
         case "page_created": {
           if (event.page) handlePageCreated(event.page);
+          return;
+        }
+        case "element_update": {
+          if (!event.element) return;
+          const state = useNotebookDoc.getState();
+          state.updateElement(
+            event.element.id,
+            {
+              content: event.element.content,
+              style: event.element.style,
+              width: event.element.width,
+              height: event.element.height,
+            },
+            true,
+          );
           return;
         }
         case "browser_session":

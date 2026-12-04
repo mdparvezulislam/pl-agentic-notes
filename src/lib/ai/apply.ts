@@ -568,9 +568,10 @@ export async function applyAgentElementUpdate(params: {
     });
   }
 
+  // Updates keep the element's original run id: the discard cleanup for a run
+  // must never delete pre-existing user/agent content that was edited.
   const update: Partial<typeof pageElements.$inferInsert> = {
     updatedAt: new Date(),
-    agentRunId: params.agentRunId,
   };
 
   if (params.patch.content) {
@@ -648,11 +649,38 @@ export async function createAgentPage(params: {
   };
 }
 
-/** Used by the DELETE ?runId= cleanup path for discarded previews. */
+/**
+ * Used by the DELETE ?runId= cleanup path for discarded previews. Only rows
+ * stamped with that run are removed, so pre-existing content is never touched.
+ */
 export async function deleteElementsForRun(userId: string, agentRunId: string): Promise<number> {
-  const deleted = await getDb()
+  const db = getDb();
+  const rows = await db
+    .select({ id: pageElements.id, notebookId: pages.notebookId })
+    .from(pageElements)
+    .innerJoin(pages, eq(pageElements.pageId, pages.id))
+    .where(and(eq(pageElements.userId, userId), eq(pageElements.agentRunId, agentRunId)));
+
+  if (rows.length === 0) return 0;
+
+  const deleted = await db
     .delete(pageElements)
     .where(and(eq(pageElements.userId, userId), eq(pageElements.agentRunId, agentRunId)))
     .returning({ id: pageElements.id });
+
+  const perNotebook = new Map<string, number>();
+  for (const row of rows) {
+    perNotebook.set(row.notebookId, (perNotebook.get(row.notebookId) ?? 0) + 1);
+  }
+  for (const [notebookId, count] of perNotebook) {
+    await db
+      .update(notebooks)
+      .set({
+        elementCount: sql`greatest(${notebooks.elementCount} - ${count}, 0)`,
+        updatedAt: new Date(),
+      })
+      .where(and(eq(notebooks.id, notebookId), eq(notebooks.userId, userId)));
+  }
+
   return deleted.length;
 }

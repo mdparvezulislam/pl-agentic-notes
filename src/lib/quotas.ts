@@ -137,7 +137,7 @@ function quotaError(params: {
 const KIND_FOR_ACTION: Partial<Record<QuotaAction, UsageKind>> = {
   ai_chat: "ai_chat",
   pdf_analyze: "ai_chat",
-  browser: "ai_chat",
+  browser: "browser_sec",
   ai_page: "ai_page",
   voice_note: "voice_sec",
 };

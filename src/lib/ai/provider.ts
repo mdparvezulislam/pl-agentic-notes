@@ -52,7 +52,8 @@ export function getLanguageModel(tier: ModelTier = "haiku"): ResolvedModel {
 
   if (env.GOOGLE_GENERATIVE_AI_API_KEY) {
     const google = createGoogleGenerativeAI({ apiKey: env.GOOGLE_GENERATIVE_AI_API_KEY });
-    const modelId = "gemini-2.5-flash";
+    // Gemini 2.5 Flash is closed to new API keys; 3.5 Flash(-Lite) is current.
+    const modelId = tier === "haiku" ? "gemini-3.5-flash-lite" : "gemini-3.5-flash";
     return { model: google(modelId), provider: "google", modelId, tier };
   }
 
@@ -74,5 +75,8 @@ export function getLanguageModel(tier: ModelTier = "haiku"): ResolvedModel {
 export function getDefaultModelLabel(): string {
   const env = getEnv();
   if (env.AI_BASE_URL && env.AI_API_KEY) return env.AI_MODEL_FAST;
-  return "claude-haiku-4-5";
+  if (env.ANTHROPIC_API_KEY) return "claude-haiku-4-5";
+  if (env.GOOGLE_GENERATIVE_AI_API_KEY) return "gemini-3.5-flash-lite";
+  if (env.OPENAI_API_KEY) return "gpt-4o-mini";
+  return "not configured";
 }

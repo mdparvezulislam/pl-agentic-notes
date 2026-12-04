@@ -46,8 +46,8 @@ const ServerEnvSchema = z.object({
   AI_API_KEY: z.string().optional(),
   AI_MODEL_FAST: z.string().default("anthropic/claude-haiku-4.5"),
   AI_MODEL_AGENT: z.string().default("anthropic/claude-sonnet-4.5"),
-  AI_MODEL_CHEAP: z.string().default("google/gemini-2.5-flash"),
-  AI_MODEL_VISION: z.string().default("google/gemini-2.5-flash"),
+  AI_MODEL_CHEAP: z.string().default("google/gemini-3.5-flash-lite"),
+  AI_MODEL_VISION: z.string().default("google/gemini-3.5-flash"),
 
   // Direct provider keys (local/dev fallback when the gateway is not configured)
   GOOGLE_GENERATIVE_AI_API_KEY: z.string().optional(),

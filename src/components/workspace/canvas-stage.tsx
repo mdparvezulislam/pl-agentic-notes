@@ -235,6 +235,9 @@ export function CanvasStage() {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.code !== "Space" || event.repeat) return;
       if (isTypingTarget(event.target)) return;
+      const target = event.target as HTMLElement | null;
+      // Let Space activate focused buttons/menu items instead of panning.
+      if (target?.closest?.('button, a, [role="menuitem"], [role="button"]')) return;
       event.preventDefault();
       setSpaceHeld(true);
     };
@@ -382,10 +385,17 @@ export function CanvasStage() {
       return;
     }
 
-    // Element wrappers stop propagation when they handle the gesture; drawing
-    // tools intentionally let it bubble so ink can be drawn over content.
+    // Element wrappers stop propagation when they own the gesture (select,
+    // text, sticky, AI cursor). Drawing/eraser/lasso/shape tools let the event
+    // bubble so the stage can work on top of existing content.
     const target = event.target as HTMLElement;
-    if (target.closest("[data-element-id]") && !isDrawTool) return;
+    const onElement = Boolean(target.closest("[data-element-id]"));
+    const elementOwnedTool =
+      activeTool === "select" ||
+      activeTool === "text" ||
+      activeTool === "sticky" ||
+      activeTool === "ai_cursor";
+    if (onElement && elementOwnedTool) return;
 
     const [x, y, pressure] = toPageCoords(event);
 
@@ -1123,7 +1133,7 @@ export function CanvasStage() {
               >
                 <polygon
                   points={lassoPoints.map((p) => `${p.x},${p.y}`).join(" ")}
-                  fill="color-mix(in oklab, var(--ai) 12%, transparent)"
+                  fill="var(--ai-tint)"
                   stroke="var(--ai)"
                   strokeWidth={1.5}
                   strokeDasharray="5 4"
@@ -1154,6 +1164,14 @@ export function CanvasStage() {
                   key={el.id}
                   data-element-id={el.id}
                   onPointerDown={(event) => handleElementPointerDown(event, el)}
+                  onClick={(event) => {
+                    // Only the select tool follows links/buttons; drawing tools
+                    // must not navigate while the user is inking over a card.
+                    if (activeTool !== "select") {
+                      event.preventDefault();
+                      event.stopPropagation();
+                    }
+                  }}
                   style={{
                     left: el.x,
                     top: el.y,

@@ -81,6 +81,10 @@ export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult>
   }
 }
 
+/**
+ * Email clients do not support CSS custom properties, so the inline colours in
+ * this template mirror `src/styles/tokens.css` (paper / ink / accent / line).
+ */
 export function buildResetPasswordEmail(url: string): { subject: string; html: string; text: string } {
   const escaped = url.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
   return {

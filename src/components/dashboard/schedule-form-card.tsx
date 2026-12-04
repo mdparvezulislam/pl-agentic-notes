@@ -81,8 +81,11 @@ interface ScheduleFormCardProps {
   onCreated: (task: ScheduledTaskSummary) => void;
   onCancel?: () => void;
   onLimit?: (code: string) => void;
-  busyLabel?: string;
   compact?: boolean;
+  /** When set, the form updates this schedule via PATCH instead of creating. */
+  editingTaskId?: string;
+  /** Focus the title field on mount (used inside dialogs). */
+  autoFocusTitle?: boolean;
 }
 
 /** Editable schedule form used inline by the AI drawer and as a modal on /dashboard/schedules. */
@@ -94,6 +97,8 @@ export function ScheduleFormCard({
   onCancel,
   onLimit,
   compact = false,
+  editingTaskId,
+  autoFocusTitle = false,
 }: ScheduleFormCardProps) {
   const [draft, setDraft] = useState<ScheduleDraft>({
     ...EMPTY_SCHEDULE_DRAFT,
@@ -144,19 +149,22 @@ export function ScheduleFormCard({
     setSaving(true);
     setError(null);
     try {
+      const payload = {
+        title: draft.title.trim(),
+        prompt: draft.prompt.trim(),
+        cron: draft.cron.trim(),
+        timezone: draft.timezone,
+        createNewNotebook: draft.createNewNotebook,
+        targetNotebookId: draft.createNewNotebook ? null : draft.targetNotebookId,
+        browserEnabled: draft.browserEnabled,
+        language: draft.language,
+      };
       const response = await fetch("/api/schedules", {
-        method: "POST",
+        method: editingTaskId ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title: draft.title.trim(),
-          prompt: draft.prompt.trim(),
-          cron: draft.cron.trim(),
-          timezone: draft.timezone,
-          createNewNotebook: draft.createNewNotebook,
-          targetNotebookId: draft.createNewNotebook ? null : draft.targetNotebookId,
-          browserEnabled: draft.browserEnabled,
-          language: draft.language,
-        }),
+        body: JSON.stringify(
+          editingTaskId ? { id: editingTaskId, action: "update", data: payload } : payload,
+        ),
       });
 
       const data: unknown = await response.json().catch(() => null);
@@ -193,7 +201,7 @@ export function ScheduleFormCard({
         return;
       }
 
-      toast.success("অটোমেটেড AI টাস্ক শিডিউল হয়েছে!");
+      toast.success(editingTaskId ? "শিডিউল আপডেট হয়েছে!" : "অটোমেটেড AI টাস্ক শিডিউল হয়েছে!");
       onCreated(task);
     } catch {
       setError("নেটওয়ার্ক সমস্যা হয়েছে। আবার চেষ্টা করুন।");
@@ -227,6 +235,7 @@ export function ScheduleFormCard({
         <input
           id="schedule-title"
           type="text"
+          {...(autoFocusTitle ? { "data-autofocus": true } : {})}
           value={draft.title}
           onChange={(event) => update("title", event.target.value)}
           placeholder="Daily AI & study digest"

@@ -133,6 +133,10 @@ export function NotebookWorkspace({
     if (pendingPages.length === 0) {
       if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
       retryTimerRef.current = null;
+      // A failed save whose page was deleted can end here; never leave a stale
+      // "Save failed" banner once there is nothing left to save.
+      const stale = useNotebookDoc.getState();
+      if (stale.saveStatus === "error") stale.setSaveStatus("saved");
       return;
     }
 
@@ -157,15 +161,17 @@ export function NotebookWorkspace({
           useNotebookDoc.getState().clearDirtyForPage(pageId, batch, batchDeletes);
         };
 
-        let sentDeletes = false;
+        // Both arrays are capped at 100 items by the API; batch both so a large
+        // delete (or paste) can never wedge autosave with a 400 response.
+        let deleteOffset = 0;
         for (let index = 0; index < upserts.length; index += MAX_BATCH) {
           const batch = upserts.slice(index, index + MAX_BATCH);
-          const batchDeletes = sentDeletes ? [] : deletes;
+          const batchDeletes = index === 0 ? deletes.slice(0, MAX_BATCH) : [];
           await sendBatch(batch, batchDeletes);
-          sentDeletes = true;
+          if (index === 0) deleteOffset = batchDeletes.length;
         }
-        if (!sentDeletes && deletes.length > 0) {
-          await sendBatch([], deletes);
+        for (let index = deleteOffset; index < deletes.length; index += MAX_BATCH) {
+          await sendBatch([], deletes.slice(index, index + MAX_BATCH));
         }
       }
 

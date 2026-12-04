@@ -158,7 +158,8 @@ export function BillingClient({
       );
     }
 
-    const isCurrent = currentPlan === plan.id;
+    const planId: "monthly" | "yearly" = plan.id;
+    const isCurrent = currentPlan === planId;
     return (
       <div className="space-y-2">
         {isCurrent ? (
@@ -185,12 +186,12 @@ export function BillingClient({
         ) : null}
         <button
           type="button"
-          onClick={() => setBkashPlan(plan.id)}
+          onClick={() => setBkashPlan(planId)}
           className="flex h-9 w-full items-center justify-center gap-1.5 rounded-[var(--radius-md)] border border-line px-3 text-xs font-medium text-ink-soft transition-colors hover:bg-paper-deep"
         >
           <HugeiconsIcon icon={BankIcon} size={14} />
           <span>
-            Pay with bKash · {formatBdt(plan.id === "yearly" ? yearly?.priceBdt ?? 999 : monthly?.priceBdt ?? 149)}
+            Pay with bKash · {formatBdt(planId === "yearly" ? yearly?.priceBdt ?? 999 : monthly?.priceBdt ?? 149)}
           </span>
         </button>
       </div>

@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
@@ -18,6 +19,10 @@ import { ThemeToggle } from "@/components/common/theme-toggle";
 import { getEnv, getPlanPricing } from "@/lib/env";
 import { PAGE_TEMPLATES, type PageTemplateDef } from "@/lib/notebooks/templates";
 import { PLAN_LIMITS } from "@/lib/quotas";
+
+export const metadata: Metadata = {
+  alternates: { canonical: "/" },
+};
 
 const FEATURES = [
   {
@@ -285,12 +290,12 @@ export default function HomePage() {
             >
               Templates
             </a>
-            <a
-              href="#pricing"
+            <Link
+              href="/pricing"
               className="rounded-[var(--radius-sm)] px-3 py-2 text-sm font-medium text-ink-soft hover:bg-paper-deep hover:text-ink"
             >
               Pricing
-            </a>
+            </Link>
             <a
               href="#faq"
               className="rounded-[var(--radius-sm)] px-3 py-2 text-sm font-medium text-ink-soft hover:bg-paper-deep hover:text-ink"
@@ -573,9 +578,14 @@ export default function HomePage() {
               </div>
             </div>
 
-            <p className="mt-4 text-xs text-muted">
-              Prices in BDT for Bangladesh; local bKash and card checkout when billing is enabled. Plans
-              and limits are enforced server-side.
+            <p className="mt-4 flex flex-wrap items-center gap-2 text-xs text-muted">
+              <span>
+                Prices in BDT for Bangladesh; local bKash and card checkout when billing is enabled.
+                Plans and limits are enforced server-side.
+              </span>
+              <Link href="/pricing" className="font-medium text-accent hover:underline">
+                Compare all plans
+              </Link>
             </p>
           </div>
         </section>
@@ -696,9 +706,9 @@ export default function HomePage() {
                   </a>
                 </li>
                 <li>
-                  <a href="#pricing" className="text-ink-soft hover:text-ink hover:underline">
+                  <Link href="/pricing" className="text-ink-soft hover:text-ink hover:underline">
                     Pricing
-                  </a>
+                  </Link>
                 </li>
               </ul>
             </div>

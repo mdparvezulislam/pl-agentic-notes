@@ -15,7 +15,9 @@
     "test:watch": "vitest",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "db:push": "drizzle-kit push"
+    "db:push": "drizzle-kit push",
+    "build:vercel": "NITRO_PRESET=vercel vite build",
+    "build:cloudflare": "vite build"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.113",
@@ -65,6 +67,7 @@
     "dotenv": "^18.0.10",
     "drizzle-kit": "^0.31.11",
     "eslint": "^9.39.5",
+    "nitro": "3.0.261103-rc",
     "tailwindcss": "^4.3.5",
     "tsx": "^4.23.15",
     "typescript": "^5.9.3",

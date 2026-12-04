@@ -13,6 +13,7 @@ import {
 import { PAGE_TEMPLATES } from "@/lib/notebooks/templates";
 import { useNotebookDoc } from "@/store/use-notebook-doc";
 import { PageThumbnail } from "@/components/workspace/page-thumbnail";
+import { useIsDesktop } from "@/components/workspace/use-workspace-preferences";
 
 interface PageSidebarProps {
   open: boolean;
@@ -34,6 +35,7 @@ export function PageSidebar({
   onChangeTemplate,
 }: PageSidebarProps) {
   const { pages, activePageId, setActivePage, elementsByPage } = useNotebookDoc();
+  const isDesktop = useIsDesktop();
   const [menuPageId, setMenuPageId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -110,7 +112,11 @@ export function PageSidebar({
               >
                 <button
                   type="button"
-                  onClick={() => setActivePage(page.id)}
+                  onClick={() => {
+                    setMenuPageId(null);
+                    setActivePage(page.id);
+                    if (!isDesktop) onClose();
+                  }}
                   aria-current={active ? "page" : undefined}
                   aria-label={`Open page ${page.pageNumber}`}
                   className="block w-full rounded-[var(--radius-sm)] focus-visible:outline-offset-2"

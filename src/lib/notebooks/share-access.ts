@@ -175,6 +175,10 @@ export interface InviteEmailInput {
  * Plain, dependency-free invite email. Text is always escaped; the URL is
  * validated by the caller (APP_URL + token) before it reaches this helper.
  */
+/**
+ * Email clients do not support CSS custom properties, so the inline colours in
+ * this template mirror `src/styles/tokens.css`.
+ */
 export function buildInviteEmail(input: InviteEmailInput): {
   subject: string;
   html: string;
@@ -187,7 +191,9 @@ export function buildInviteEmail(input: InviteEmailInput): {
   const roleLabel = input.role === "edit" ? "Can edit" : "Read only";
   const roleBn = input.role === "edit" ? "সম্পাদনা করতে পারবেন" : "শুধু পড়তে পারবেন";
 
-  const subject = `${input.ownerName} shared "${input.notebookTitle}" with you`;
+  const subject = `${input.ownerName} shared "${input.notebookTitle}" with you`
+    .replace(/[\r\n]+/g, " ")
+    .trim();
   const text = [
     `${input.ownerName} invited you to "${input.notebookTitle}" on ${brand}.`,
     `Access: ${roleLabel} (${roleBn})`,

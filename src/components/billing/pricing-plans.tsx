@@ -13,8 +13,13 @@ import {
 interface PlanCardsProps {
   plans: PlanCard[];
   currentPlan: PlanId;
-  /** Rendered per card; return null to hide the action for that plan. */
-  renderAction: (plan: PlanCard) => React.ReactNode;
+  /**
+   * Functions cannot cross the server→client boundary, so server components
+   * pass pre-rendered `actions` elements. Client components may use
+   * `renderAction` instead.
+   */
+  actions?: Partial<Record<PlanId, React.ReactNode>>;
+  renderAction?: (plan: PlanCard) => React.ReactNode;
   compact?: boolean;
 }
 
@@ -24,7 +29,13 @@ function intervalLabel(plan: PlanCard): string {
 }
 
 /** Shared Free / Monthly / Yearly pricing grid (public page, billing page, dialog). */
-export function PlanCards({ plans, currentPlan, renderAction, compact = false }: PlanCardsProps) {
+export function PlanCards({
+  plans,
+  currentPlan,
+  actions,
+  renderAction,
+  compact = false,
+}: PlanCardsProps) {
   return (
     <div className={`grid grid-cols-1 gap-4 ${compact ? "sm:grid-cols-3" : "md:grid-cols-3"}`}>
       {plans.map((plan) => {
@@ -86,7 +97,7 @@ export function PlanCards({ plans, currentPlan, renderAction, compact = false }:
               ))}
             </ul>
 
-            <div className="mt-5">{renderAction(plan)}</div>
+            <div className="mt-5">{actions?.[plan.id] ?? renderAction?.(plan)}</div>
           </article>
         );
       })}
