@@ -10,7 +10,6 @@ import {
   ArrowRight01Icon,
   BellIcon,
   CheckmarkCircle02Icon,
-  CloudServerIcon,
   CreditCardIcon,
   Delete02Icon,
   LockIcon,
@@ -21,10 +20,7 @@ import {
 } from "@hugeicons/core-free-icons";
 import { toast } from "sonner";
 import { authClient } from "@/lib/auth-client";
-import { ConnectDialog } from "@/components/dashboard/connect-dialog";
-import { StripePortalButton } from "@/components/billing/stripe-buttons";
 import { formatBdt, toBanglaDigits, type PlanCard, type PlanId } from "@/lib/billing/plans";
-import type { ServiceRow, ServiceStatus } from "@/lib/connect/service-status";
 
 type TabKey =
   | "profile"
@@ -32,7 +28,6 @@ type TabKey =
   | "appearance"
   | "notifications"
   | "billing"
-  | "connections"
   | "danger";
 
 interface UserSettings {
@@ -46,17 +41,6 @@ interface UserSettings {
     billing?: boolean;
     weeklyDigest?: boolean;
   };
-}
-
-interface ConnectInfo {
-  configured: boolean;
-  connected: boolean;
-  projectName: string | null;
-  accountEmail: string | null;
-  connectedAt: string | null;
-  services: ServiceRow[];
-  overall: ServiceStatus;
-  byoUnlocked: boolean;
 }
 
 interface SettingsClientProps {
@@ -86,9 +70,7 @@ interface SettingsClientProps {
     cancelAtPeriodEnd: boolean;
     hasCustomer: boolean;
   } | null;
-  connect: ConnectInfo;
   plans: PlanCard[];
-  stripeConfigured: boolean;
   bkashNumber: string;
   googleEnabled: boolean;
 }
@@ -126,18 +108,15 @@ const TABS: Array<{ key: TabKey; label: string; icon: typeof UserIcon }> = [
   { key: "appearance", label: "Appearance", icon: PaintBoardIcon },
   { key: "notifications", label: "Notifications", icon: BellIcon },
   { key: "billing", label: "Subscription", icon: CreditCardIcon },
-  { key: "connections", label: "CloudHike", icon: CloudServerIcon },
   { key: "danger", label: "Danger zone", icon: Alert02Icon },
 ];
 
-/** Full settings surface: profile, appearance, notifications, billing, connections, danger. */
+/** Full settings surface: profile, appearance, notifications, billing, danger. */
 export function SettingsClient({
   user,
   usage,
   subscription,
-  connect,
   plans,
-  stripeConfigured,
   bkashNumber,
   googleEnabled,
 }: SettingsClientProps) {
@@ -159,8 +138,6 @@ export function SettingsClient({
   });
   const [saving, setSaving] = useState<string | null>(null);
   const [profileMessage, setProfileMessage] = useState<string | null>(null);
-  const [connectOpen, setConnectOpen] = useState(false);
-  const [connectInfo, setConnectInfo] = useState<ConnectInfo>(connect);
   const [deleteText, setDeleteText] = useState("");
   const [deleting, setDeleting] = useState(false);
   const tabId = useId();
@@ -254,19 +231,6 @@ export function SettingsClient({
       toast.error("নেটওয়ার্ক সমস্যা হয়েছে।");
     } finally {
       setDeleting(false);
-    }
-  }
-
-  async function refreshConnectStatus() {
-    try {
-      const response = await fetch("/api/connect/status");
-      if (!response.ok) return;
-      const data: unknown = await response.json();
-      if (typeof data !== "object" || data === null) return;
-      const record = data as Partial<ConnectInfo>;
-      setConnectInfo((previous) => ({ ...previous, ...record }));
-    } catch {
-      // keep current info
     }
   }
 
@@ -618,16 +582,6 @@ export function SettingsClient({
                     {currentPlan === "free" ? "Upgrade plan" : "Manage plan"}
                     <HugeiconsIcon icon={ArrowRight01Icon} size={14} />
                   </Link>
-                  {currentPlan !== "free" ? (
-                    <StripePortalButton
-                      disabled={!stripeConfigured || !subscription?.hasCustomer}
-                      disabledReason={
-                        stripeConfigured
-                          ? "No Stripe customer found."
-                          : "Stripe not configured — use bKash from the billing page."
-                      }
-                    />
-                  ) : null}
                 </div>
               </div>
 
@@ -653,83 +607,6 @@ export function SettingsClient({
                 </div>
               </dl>
             </div>
-          </section>
-        ) : null}
-
-        {activeTab === "connections" ? (
-          <section
-            role="tabpanel"
-            id={`${tabId}-connections-panel`}
-            aria-labelledby={`${tabId}-connections`}
-            className="rounded-[var(--radius-lg)] border border-line bg-surface p-5 shadow-paper"
-          >
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <h2 className="text-base font-semibold text-ink">CloudHike Connect</h2>
-                <p lang="bn" className="mt-0.5 text-xs leading-relaxed text-muted">
-                  নিজের CloudHike ব্যাকএন্ড যুক্ত করুন — প্ল্যাটফর্মের প্ল্যান লিমিট আর প্রযোজ্য হবে না।
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setConnectOpen(true)}
-                className="inline-flex h-10 items-center gap-1.5 rounded-[var(--radius-md)] bg-ai px-3.5 text-sm font-medium text-white"
-              >
-                <HugeiconsIcon icon={CloudServerIcon} size={16} />
-                {connectInfo.connected ? "Manage connection" : "Connect CloudHike"}
-              </button>
-            </div>
-
-            <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
-              <span
-                className={`rounded-full px-2.5 py-0.5 font-medium ${
-                  connectInfo.connected
-                    ? "bg-success/15 text-success"
-                    : connectInfo.configured
-                      ? "bg-paper-deep text-muted"
-                      : "bg-warning/15 text-warning"
-                }`}
-              >
-                {connectInfo.connected
-                  ? "Connected"
-                  : connectInfo.configured
-                    ? "Not connected"
-                    : "Not configured on this deployment"}
-              </span>
-              {connectInfo.projectName ? (
-                <span className="text-ink-soft">Project: {connectInfo.projectName}</span>
-              ) : null}
-              {connectInfo.accountEmail ? (
-                <span className="text-muted">{connectInfo.accountEmail}</span>
-              ) : null}
-              {connectInfo.connectedAt ? (
-                <span className="text-muted">Since {formatDate(connectInfo.connectedAt)}</span>
-              ) : null}
-            </div>
-
-            <ul className="mt-3 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-              {connectInfo.services.map((service) => (
-                <li
-                  key={service.id}
-                  className="flex items-center justify-between gap-2 rounded-[var(--radius-md)] border border-line bg-paper px-3 py-2 text-xs"
-                >
-                  <span className="text-ink">{service.label}</span>
-                  <span
-                    className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                      service.status === "ready"
-                        ? "bg-success/15 text-success"
-                        : service.status === "deploying"
-                          ? "bg-warning/15 text-warning"
-                          : service.status === "error"
-                            ? "bg-danger/15 text-danger"
-                            : "bg-paper-deep text-muted"
-                    }`}
-                  >
-                    {service.status}
-                  </span>
-                </li>
-              ))}
-            </ul>
           </section>
         ) : null}
 
@@ -781,27 +658,6 @@ export function SettingsClient({
           </section>
         ) : null}
       </div>
-
-      <ConnectDialog
-        open={connectOpen}
-        onClose={() => {
-          setConnectOpen(false);
-          void refreshConnectStatus();
-        }}
-        onStatusChange={(status) =>
-          setConnectInfo((previous) => ({
-            ...previous,
-            configured: status.configured,
-            connected: status.connected,
-            projectName: status.projectName,
-            accountEmail: status.accountEmail,
-            connectedAt: status.connectedAt,
-            services: status.services,
-            overall: status.overall,
-            byoUnlocked: status.byoUnlocked,
-          }))
-        }
-      />
     </div>
   );
 }

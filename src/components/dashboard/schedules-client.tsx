@@ -48,7 +48,6 @@ interface SchedulesClientProps {
   maxSchedules: number | null;
   plan: PlanId;
   plans: PlanCard[];
-  stripeConfigured: boolean;
   bkashNumber: string;
 }
 
@@ -120,7 +119,6 @@ export function SchedulesClient({
   maxSchedules,
   plan,
   plans,
-  stripeConfigured,
   bkashNumber,
 }: SchedulesClientProps) {
   const router = useRouter();
@@ -533,12 +531,7 @@ export function SchedulesClient({
         reason={upgradeReason}
         plans={plans}
         currentPlan={plan}
-        stripeConfigured={stripeConfigured}
         bkashNumber={bkashNumber}
-        onConnect={() => {
-          setUpgradeOpen(false);
-          router.push("/dashboard/settings");
-        }}
       />
     </div>
   );

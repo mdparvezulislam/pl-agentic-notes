@@ -25,30 +25,6 @@ function resolveStorage(): ResolvedStorage | null {
   const env = getEnv();
 
   if (
-    env.S3_ENDPOINT &&
-    env.S3_BUCKET &&
-    env.S3_ACCESS_KEY_ID &&
-    env.S3_SECRET_ACCESS_KEY
-  ) {
-    cached = {
-      provider: "s3",
-      bucket: env.S3_BUCKET,
-      client: new S3Client({
-        endpoint: env.S3_ENDPOINT,
-        region: env.S3_REGION,
-        forcePathStyle: true,
-        // Presigned browser uploads fail when a checksum is signed into the URL.
-        requestChecksumCalculation: "WHEN_REQUIRED",
-        credentials: {
-          accessKeyId: env.S3_ACCESS_KEY_ID,
-          secretAccessKey: env.S3_SECRET_ACCESS_KEY,
-        },
-      }),
-    };
-    return cached;
-  }
-
-  if (
     env.R2_ACCOUNT_ID &&
     env.R2_BUCKET_NAME &&
     env.R2_ACCESS_KEY_ID &&
@@ -66,6 +42,30 @@ function resolveStorage(): ResolvedStorage | null {
         credentials: {
           accessKeyId: env.R2_ACCESS_KEY_ID,
           secretAccessKey: env.R2_SECRET_ACCESS_KEY,
+        },
+      }),
+    };
+    return cached;
+  }
+
+  if (
+    env.S3_ENDPOINT &&
+    env.S3_BUCKET &&
+    env.S3_ACCESS_KEY_ID &&
+    env.S3_SECRET_ACCESS_KEY
+  ) {
+    cached = {
+      provider: "s3",
+      bucket: env.S3_BUCKET,
+      client: new S3Client({
+        endpoint: env.S3_ENDPOINT,
+        region: env.S3_REGION,
+        forcePathStyle: true,
+        // Presigned browser uploads fail when a checksum is signed into the URL.
+        requestChecksumCalculation: "WHEN_REQUIRED",
+        credentials: {
+          accessKeyId: env.S3_ACCESS_KEY_ID,
+          secretAccessKey: env.S3_SECRET_ACCESS_KEY,
         },
       }),
     };

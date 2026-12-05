@@ -5,7 +5,7 @@ import { getSession } from "@/lib/auth";
 import { getDb } from "@/db";
 import { bkashPayments } from "@/db/schema";
 import { PLAN_LIMITS, getUsageSummary } from "@/lib/quotas";
-import { getEnv, getPlanPricing, isStripeConfigured } from "@/lib/env";
+import { getEnv, getPlanPricing } from "@/lib/env";
 import { buildPlanCards, type PlanId } from "@/lib/billing/plans";
 import { getSubscriptionForUser } from "@/lib/billing/entitlements";
 import { ThemeToggle } from "@/components/common/theme-toggle";
@@ -76,7 +76,6 @@ export default async function BillingPage({ searchParams }: BillingPageProps) {
           plans={plans}
           currentPlan={currentPlan}
           planExpiresAt={ctx.user.planExpiresAt}
-          stripeConfigured={isStripeConfigured(env)}
           bkashNumber={env.NEXT_PUBLIC_BKASH_NUMBER}
           usage={{
             aiActionsUsed: usage.aiActionsUsed,

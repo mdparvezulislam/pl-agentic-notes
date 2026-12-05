@@ -4,9 +4,8 @@ import { getSession } from "@/lib/auth";
 import { getDb } from "@/db";
 import { notebooks, scheduledTasks, taskRuns } from "@/db/schema";
 import { PLAN_LIMITS, getUsageSummary } from "@/lib/quotas";
-import { getEnv, getPlanPricing, isStripeConfigured } from "@/lib/env";
+import { getEnv, getPlanPricing } from "@/lib/env";
 import { buildPlanCards } from "@/lib/billing/plans";
-import { getConnectStatus } from "@/lib/connect/cloudhike-connect";
 import { DashboardClient } from "@/components/dashboard/dashboard-client";
 
 export const dynamic = "force-dynamic";
@@ -22,7 +21,7 @@ export default async function DashboardPage() {
   }
 
   const db = getDb();
-  const [notebookRows, taskRows, runRows, usage, connectStatus] = await Promise.all([
+  const [notebookRows, taskRows, runRows, usage] = await Promise.all([
     db
       .select()
       .from(notebooks)
@@ -40,7 +39,6 @@ export default async function DashboardPage() {
       .orderBy(desc(taskRuns.startedAt))
       .limit(20),
     getUsageSummary(ctx.user.id),
-    getConnectStatus(ctx.user.id),
   ]);
 
   const env = getEnv();
@@ -85,13 +83,7 @@ export default async function DashboardPage() {
             : null,
       }}
       plans={planCards}
-      stripeConfigured={isStripeConfigured(env)}
       bkashNumber={env.NEXT_PUBLIC_BKASH_NUMBER}
-      connect={{
-        configured: connectStatus.configured,
-        connected: connectStatus.connected,
-        projectName: connectStatus.projectName,
-      }}
     />
   );
 }

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { sql } from "drizzle-orm";
 import { getDb } from "@/db";
-import { getEnv, getCloudHikeClientId, isStripeConfigured } from "@/lib/env";
+import { getEnv } from "@/lib/env";
 
 export const dynamic = "force-dynamic";
 
@@ -10,7 +10,7 @@ async function databaseReachable(): Promise<boolean> {
   try {
     await Promise.race([
       getDb().execute(sql`select 1`),
-      new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 2500)),
+      new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 4500)),
     ]);
     return true;
   } catch {
@@ -33,18 +33,15 @@ export async function GET() {
       database,
       auth: Boolean(env.AUTH_SECRET),
       google: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET),
-      storage: Boolean(env.S3_BUCKET && env.S3_ENDPOINT),
-      ai: Boolean(
-        (env.AI_BASE_URL && env.AI_API_KEY) ||
-          env.ANTHROPIC_API_KEY ||
-          env.GOOGLE_GENERATIVE_AI_API_KEY ||
-          env.OPENAI_API_KEY,
+      storage: Boolean(
+        (env.R2_ACCOUNT_ID && env.R2_BUCKET_NAME) || (env.S3_BUCKET && env.S3_ENDPOINT),
       ),
-      jobs: Boolean(env.JOBS_API_URL && env.JOBS_API_KEY),
+      ai: Boolean(
+        env.GOOGLE_GENERATIVE_AI_API_KEY || env.ANTHROPIC_API_KEY || env.OPENAI_API_KEY,
+      ),
       browser: Boolean(env.BROWSERBASE_API_KEY && env.BROWSERBASE_PROJECT_ID),
       voice: Boolean(env.FISH_API_KEY),
-      billing: isStripeConfigured(env),
-      connect: Boolean(getCloudHikeClientId(env) && env.CLOUDHIKE_CLIENT_SECRET),
+      bkash: env.BKASH_ENABLED,
       email: Boolean(env.EMAIL_API_URL && env.EMAIL_API_KEY),
     },
   });

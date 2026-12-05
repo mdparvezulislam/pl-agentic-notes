@@ -2,10 +2,9 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
 import { PLAN_LIMITS, getUsageSummary } from "@/lib/quotas";
-import { getEnv, getPlanPricing, isStripeConfigured } from "@/lib/env";
+import { getEnv, getPlanPricing } from "@/lib/env";
 import { buildPlanCards } from "@/lib/billing/plans";
 import { getSubscriptionForUser } from "@/lib/billing/entitlements";
-import { getConnectStatus } from "@/lib/connect/cloudhike-connect";
 import { ThemeToggle } from "@/components/common/theme-toggle";
 import { SettingsClient } from "@/components/dashboard/settings-client";
 
@@ -18,10 +17,9 @@ export default async function SettingsPage() {
     redirect("/login?next=/dashboard/settings");
   }
 
-  const [usage, subscription, connectStatus] = await Promise.all([
+  const [usage, subscription] = await Promise.all([
     getUsageSummary(ctx.user.id),
     getSubscriptionForUser(ctx.user.id),
-    getConnectStatus(ctx.user.id),
   ]);
 
   const env = getEnv();
@@ -88,18 +86,7 @@ export default async function SettingsPage() {
                 }
               : null
           }
-          connect={{
-            configured: connectStatus.configured,
-            connected: connectStatus.connected,
-            projectName: connectStatus.projectName,
-            accountEmail: connectStatus.accountEmail,
-            connectedAt: connectStatus.connectedAt,
-            services: connectStatus.services,
-            overall: connectStatus.overall,
-            byoUnlocked: connectStatus.byoUnlocked,
-          }}
           plans={plans}
-          stripeConfigured={isStripeConfigured(env)}
           bkashNumber={env.NEXT_PUBLIC_BKASH_NUMBER}
           googleEnabled={Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET)}
         />

@@ -12,10 +12,6 @@ import {
   ReceiptTextIcon,
 } from "@hugeicons/core-free-icons";
 import { PlanCards } from "@/components/billing/pricing-plans";
-import {
-  StripeCheckoutButton,
-  StripePortalButton,
-} from "@/components/billing/stripe-buttons";
 import { BkashPaymentModal } from "@/components/billing/bkash-payment-modal";
 import {
   PRICING_FAQ,
@@ -40,7 +36,6 @@ interface BillingClientProps {
   plans: PlanCard[];
   currentPlan: PlanId;
   planExpiresAt: string | Date | null;
-  stripeConfigured: boolean;
   bkashNumber: string;
   usage: {
     aiActionsUsed: number;
@@ -118,7 +113,6 @@ export function BillingClient({
   plans,
   currentPlan,
   planExpiresAt,
-  stripeConfigured,
   bkashNumber,
   usage,
   subscription,
@@ -132,7 +126,6 @@ export function BillingClient({
   const yearly = plans.find((plan) => plan.id === "yearly");
   const renewalDate =
     subscription?.currentPeriodEnd ?? planExpiresAt ?? null;
-  const canPortal = stripeConfigured && Boolean(subscription?.hasCustomer);
 
   async function reloadPayments() {
     try {
@@ -160,41 +153,24 @@ export function BillingClient({
 
     const planId: "monthly" | "yearly" = plan.id;
     const isCurrent = currentPlan === planId;
+    if (isCurrent) {
+      return (
+        <span className="flex h-10 items-center justify-center rounded-[var(--radius-md)] border border-line bg-paper text-xs font-medium text-ink">
+          Active plan
+        </span>
+      );
+    }
     return (
-      <div className="space-y-2">
-        {isCurrent ? (
-          <StripePortalButton
-            disabled={!canPortal}
-            disabledReason={
-              stripeConfigured
-                ? "No Stripe customer yet."
-                : "Stripe not configured — use bKash below."
-            }
-            className="w-full"
-          />
-        ) : (
-          <StripeCheckoutButton
-            plan={plan.id}
-            label={`Upgrade to ${plan.name}`}
-            disabled={!stripeConfigured}
-            disabledReason="Stripe not configured — use bKash or connect your own backend."
-            className="w-full bg-accent text-white"
-          />
-        )}
-        {!stripeConfigured ? (
-          <p className="text-[11px] text-warning">Stripe not configured</p>
-        ) : null}
-        <button
-          type="button"
-          onClick={() => setBkashPlan(planId)}
-          className="flex h-9 w-full items-center justify-center gap-1.5 rounded-[var(--radius-md)] border border-line px-3 text-xs font-medium text-ink-soft transition-colors hover:bg-paper-deep"
-        >
-          <HugeiconsIcon icon={BankIcon} size={14} />
-          <span>
-            Pay with bKash · {formatBdt(planId === "yearly" ? yearly?.priceBdt ?? 999 : monthly?.priceBdt ?? 149)}
-          </span>
-        </button>
-      </div>
+      <button
+        type="button"
+        onClick={() => setBkashPlan(planId)}
+        className="flex h-10 w-full items-center justify-center gap-1.5 rounded-[var(--radius-md)] bg-accent px-3 text-xs font-semibold text-white transition-opacity hover:opacity-95"
+      >
+        <HugeiconsIcon icon={BankIcon} size={14} />
+        <span>
+          Pay with bKash · {formatBdt(planId === "yearly" ? yearly?.priceBdt ?? 999 : monthly?.priceBdt ?? 149)}
+        </span>
+      </button>
     );
   }
 
@@ -236,10 +212,10 @@ export function BillingClient({
             </h2>
             <p className="mt-1 text-xs text-ink-soft">
               {currentPlan === "free"
-                ? "Upgrade any time — cancel from Stripe whenever you want."
+                ? "Upgrade any time via bKash."
                 : subscription?.cancelAtPeriodEnd
-                  ? `Cancels at the end of the period · ${formatDate(renewalDate)}`
-                  : `Renews ${formatDate(renewalDate)}`}
+                  ? `Ends · ${formatDate(renewalDate)}`
+                  : `Active until ${formatDate(renewalDate)}`}
             </p>
             {usage.byo ? (
               <p className="mt-2 inline-flex items-center gap-1 rounded-full bg-success/10 px-2.5 py-0.5 text-[11px] font-medium text-success">
@@ -248,14 +224,6 @@ export function BillingClient({
             ) : null}
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {currentPlan !== "free" ? (
-              <StripePortalButton
-                disabled={!canPortal}
-                disabledReason={
-                  stripeConfigured ? "No Stripe customer yet." : "Stripe not configured."
-                }
-              />
-            ) : null}
             <Link
               href="/dashboard/settings"
               className="inline-flex h-10 items-center gap-1.5 rounded-[var(--radius-md)] border border-line px-3 text-sm font-medium text-ink-soft hover:bg-paper-deep"
@@ -303,7 +271,7 @@ export function BillingClient({
           <div>
             <h2 className="text-lg font-semibold text-ink">Pricing &amp; upgrade</h2>
             <p lang="bn" className="text-xs leading-relaxed text-muted">
-              কার্ড দিয়ে Stripe পেমেন্ট, অথবা বিকাশে ম্যানুয়াল পেমেন্ট — যেটা আপনার জন্য সহজ।
+              বিকাশে Send Money করে Transaction ID সাবমিট করুন — অ্যাডমিন যাচাই করে প্ল্যান চালু করে দেবেন।
             </p>
           </div>
           <p className="text-[11px] text-muted">Prices in USD · bKash in BDT</p>

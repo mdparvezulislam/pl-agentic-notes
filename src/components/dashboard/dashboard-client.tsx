@@ -8,7 +8,6 @@ import {
   Add01Icon,
   ArrowRight01Icon,
   Calendar03Icon,
-  CloudIcon,
   Delete02Icon,
   Edit02Icon,
   HistoryIcon,
@@ -40,7 +39,6 @@ import { describeCron } from "@/lib/cron/cron-expr";
 import { toBanglaDigits, type PlanCard, type PlanId } from "@/lib/billing/plans";
 import { UpgradeDialog } from "@/components/dashboard/upgrade-dialog";
 import { WhatsNewDialog, CHANGELOG_VERSION } from "@/components/dashboard/whats-new-dialog";
-import { ConnectDialog } from "@/components/dashboard/connect-dialog";
 import { ConfirmDialog } from "@/components/dashboard/confirm-dialog";
 
 export interface TaskRunItem {
@@ -64,12 +62,6 @@ interface DashboardUsage {
   plan: PlanId;
 }
 
-interface ConnectState {
-  configured: boolean;
-  connected: boolean;
-  projectName: string | null;
-}
-
 interface DashboardClientProps {
   user: {
     id: string;
@@ -86,9 +78,7 @@ interface DashboardClientProps {
   usage: DashboardUsage;
   notebookQuota: { used: number; limit: number | null };
   plans: PlanCard[];
-  stripeConfigured: boolean;
   bkashNumber: string;
-  connect: ConnectState;
 }
 
 interface ApiErrorBody {
@@ -215,9 +205,7 @@ export function DashboardClient({
   usage,
   notebookQuota,
   plans,
-  stripeConfigured,
   bkashNumber,
-  connect,
 }: DashboardClientProps) {
   const router = useRouter();
   const [notebooks, setNotebooks] = useState<NotebookSummary[]>(initialNotebooks);
@@ -231,8 +219,6 @@ export function DashboardClient({
   const [agentOpen, setAgentOpen] = useState(false);
   const [avatarOpen, setAvatarOpen] = useState(false);
   const [whatsNewOpen, setWhatsNewOpen] = useState(false);
-  const [connectOpen, setConnectOpen] = useState(false);
-  const [connectState, setConnectState] = useState<ConnectState>(connect);
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const [upgradeReason, setUpgradeReason] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<NotebookSummary | null>(null);
@@ -517,20 +503,6 @@ export function DashboardClient({
               <span className="hidden md:inline">AI Agent</span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => setConnectOpen(true)}
-              className="inline-flex h-10 items-center gap-1.5 rounded-[var(--radius-md)] border border-line bg-surface px-3 text-sm font-medium text-ink-soft transition-colors hover:bg-paper-deep"
-              aria-label="Connect to CloudHike"
-            >
-              <HugeiconsIcon
-                icon={CloudIcon}
-                size={18}
-                className={connectState.connected ? "text-success" : undefined}
-              />
-              <span className="hidden xl:inline">Connect to CloudHike</span>
-            </button>
-
             <ThemeToggle />
 
             <div className="relative">
@@ -600,12 +572,12 @@ export function DashboardClient({
                   </button>
                   {user.role === "admin" ? (
                     <Link
-                      href="/admin/payments"
+                      href="/admin"
                       role="menuitem"
                       onClick={() => setAvatarOpen(false)}
                       className="flex w-full items-center gap-2 rounded-[var(--radius-sm)] px-2.5 py-2 text-left text-xs font-medium text-ai hover:bg-ai-tint"
                     >
-                      <span>Admin payments</span>
+                      <span>Admin Console</span>
                     </Link>
                   ) : null}
                   <button
@@ -1043,9 +1015,7 @@ export function DashboardClient({
         reason={upgradeReason}
         plans={plans}
         currentPlan={usage.plan}
-        stripeConfigured={stripeConfigured}
         bkashNumber={bkashNumber}
-        onConnect={() => setConnectOpen(true)}
       />
 
       <WhatsNewDialog
@@ -1053,18 +1023,6 @@ export function DashboardClient({
         onClose={() => setWhatsNewOpen(false)}
         seenAt={seenAt}
         onSeen={(value) => setSeenAt(value)}
-      />
-
-      <ConnectDialog
-        open={connectOpen}
-        onClose={() => setConnectOpen(false)}
-        onStatusChange={(status) =>
-          setConnectState({
-            configured: status.configured,
-            connected: status.connected,
-            projectName: status.projectName,
-          })
-        }
       />
 
       <ConfirmDialog

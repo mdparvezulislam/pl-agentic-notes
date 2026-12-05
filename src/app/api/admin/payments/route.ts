@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { desc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db";
-import { bkashPayments, users } from "@/db/schema";
+import { auditLogs, bkashPayments, users } from "@/db/schema";
 import { requireAdmin } from "@/lib/auth";
 import { handleApiError } from "@/lib/api-response";
 import { AppError } from "@/lib/errors";
@@ -36,7 +36,7 @@ export async function GET() {
 
 export async function PATCH(req: Request) {
   try {
-    await requireAdmin();
+    const admin = await requireAdmin();
     const body = await req.json();
     const input = AdminActionSchema.parse(body);
 
@@ -73,6 +73,21 @@ export async function PATCH(req: Request) {
       const planType = payment.planType === "yearly" ? "yearly" : "monthly";
       await grantPlanManually(payment.userId, planType);
     }
+
+    await db.insert(auditLogs).values({
+      id: crypto.randomUUID(),
+      actorId: admin.user.id,
+      action: `admin.bkash.${nextStatus}`,
+      targetType: "bkash_payment",
+      targetId: payment.id,
+      meta: {
+        userId: payment.userId,
+        planType: payment.planType,
+        amountBdt: payment.amountBdt,
+        trxId: payment.trxId,
+        adminNote: input.adminNote ?? null,
+      },
+    });
 
     return NextResponse.json({ payment: updated });
   } catch (err) {

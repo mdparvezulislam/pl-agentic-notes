@@ -6,11 +6,6 @@ import {
   looksEncrypted,
 } from "@/lib/connect/token-crypto";
 import { AppError } from "@/lib/errors";
-import {
-  buildServiceRows,
-  summarizeServices,
-  type ServiceFacts,
-} from "@/lib/connect/service-status";
 
 const KEY = "test-encryption-key-that-is-long-enough";
 
@@ -64,64 +59,5 @@ describe("token encryption (AES-256-GCM)", () => {
     } finally {
       if (previous !== undefined) process.env.ENCRYPTION_KEY = previous;
     }
-  });
-});
-
-describe("CloudHike service matrix", () => {
-  const readyFacts: ServiceFacts = {
-    database: true,
-    auth: true,
-    storage: true,
-    ai: true,
-    jobs: true,
-    browserbase: true,
-    stripe: true,
-    google: true,
-    connected: true,
-  };
-
-  it("reports all eight services with requirements", () => {
-    const rows = buildServiceRows(readyFacts);
-    expect(rows.map((row) => row.id)).toEqual([
-      "postgres",
-      "auth",
-      "storage",
-      "ai",
-      "jobs",
-      "browserbase",
-      "stripe",
-      "google",
-    ]);
-    expect(rows.filter((row) => row.requirement === "required")).toHaveLength(5);
-    expect(rows.every((row) => row.status === "ready")).toBe(true);
-    expect(summarizeServices(rows)).toBe("ready");
-  });
-
-  it("flags missing required services", () => {
-    const rows = buildServiceRows({ ...readyFacts, database: false, ai: false });
-    expect(rows.find((row) => row.id === "postgres")?.status).toBe("missing");
-    expect(summarizeServices(rows)).toBe("missing");
-  });
-
-  it("uses the stored snapshot for the connected workspace", () => {
-    const rows = buildServiceRows({
-      ...readyFacts,
-      database: false,
-      snapshot: { jobs: { status: "deploying" } },
-    });
-    expect(rows.find((row) => row.id === "jobs")?.status).toBe("deploying");
-    expect(rows.find((row) => row.id === "postgres")?.status).toBe("missing");
-  });
-
-  it("marks optional third-party services without keys as missing", () => {
-    const rows = buildServiceRows({
-      ...readyFacts,
-      browserbase: false,
-      stripe: false,
-      google: false,
-    });
-    expect(rows.find((row) => row.id === "browserbase")?.status).toBe("missing");
-    // Optional rows do not block readiness.
-    expect(summarizeServices(rows)).toBe("ready");
   });
 });

@@ -1,7 +1,7 @@
 import "server-only";
 import { and, count, eq, isNull, sql } from "drizzle-orm";
 import { getDb } from "@/db";
-import { connections, notebooks, usageCounters, users } from "@/db/schema";
+import { notebooks, usageCounters, users } from "@/db/schema";
 import { AppError } from "@/lib/errors";
 
 export type QuotaAction =
@@ -102,13 +102,9 @@ export function isPlanActive(user: {
  * workspace, so platform-managed notebook / AI / schedule limits do not apply.
  * (Safety limits such as upload size still do.)
  */
-export async function hasByoBackend(userId: string): Promise<boolean> {
-  const [row] = await getDb()
-    .select({ id: connections.id })
-    .from(connections)
-    .where(and(eq(connections.userId, userId), eq(connections.status, "active")))
-    .limit(1);
-  return Boolean(row);
+export async function hasByoBackend(_userId: string): Promise<boolean> {
+  void _userId;
+  return false;
 }
 
 export type QuotaContext = {

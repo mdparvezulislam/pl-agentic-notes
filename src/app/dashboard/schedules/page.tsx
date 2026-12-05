@@ -5,7 +5,7 @@ import { getSession } from "@/lib/auth";
 import { getDb } from "@/db";
 import { notebooks, scheduledTasks, taskRuns } from "@/db/schema";
 import { PLAN_LIMITS, getUsageSummary } from "@/lib/quotas";
-import { getEnv, getPlanPricing, isStripeConfigured } from "@/lib/env";
+import { getEnv, getPlanPricing } from "@/lib/env";
 import { buildPlanCards, type PlanId } from "@/lib/billing/plans";
 import { ThemeToggle } from "@/components/common/theme-toggle";
 import { SchedulesClient } from "@/components/dashboard/schedules-client";
@@ -88,7 +88,6 @@ export default async function SchedulesPage() {
           maxSchedules={maxSchedules}
           plan={plan}
           plans={plans}
-          stripeConfigured={isStripeConfigured(env)}
           bkashNumber={env.NEXT_PUBLIC_BKASH_NUMBER}
         />
       </main>
