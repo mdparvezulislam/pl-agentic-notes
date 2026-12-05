@@ -6,6 +6,7 @@ import { getEnv, getPlanPricing } from "@/lib/env";
 import { buildPlanCards } from "@/lib/billing/plans";
 import { getSubscriptionForUser } from "@/lib/billing/entitlements";
 import { ThemeToggle } from "@/components/common/theme-toggle";
+import { MobileAppNav } from "@/components/common/mobile-app-nav";
 import { SettingsClient } from "@/components/dashboard/settings-client";
 
 export const dynamic = "force-dynamic";
@@ -48,7 +49,7 @@ export default async function SettingsPage() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
+      <main className="mx-auto max-w-5xl px-4 py-6 pb-24 sm:px-6 sm:py-8 md:pb-10">
         <SettingsClient
           user={{
             id: ctx.user.id,
@@ -91,6 +92,7 @@ export default async function SettingsPage() {
           googleEnabled={Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET)}
         />
       </main>
+      <MobileAppNav />
     </div>
   );
 }

@@ -50,6 +50,11 @@ export const metadata: Metadata = {
   },
   description,
   applicationName: "PL Agentic Notebook",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "PL Notebook",
+  },
   keywords: [
     "Bangla notebook",
     "AI notebook",
@@ -92,6 +97,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
+  viewportFit: "cover",
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#fbf7ee" },
     { media: "(prefers-color-scheme: dark)", color: "#14110e" },

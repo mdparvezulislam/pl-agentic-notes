@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useTheme } from "next-themes";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -32,8 +33,15 @@ import {
 } from "@hugeicons/core-free-icons";
 import { ThemeToggle } from "@/components/common/theme-toggle";
 import { InsertMenu, type InsertKind } from "@/components/workspace/insert-menu";
-import { KeyboardShortcutsDialog } from "@/components/workspace/keyboard-shortcuts-dialog";
 import { useIsDesktop } from "@/components/workspace/use-workspace-preferences";
+
+const KeyboardShortcutsDialog = dynamic(
+  () =>
+    import("@/components/workspace/keyboard-shortcuts-dialog").then(
+      (m) => m.KeyboardShortcutsDialog,
+    ),
+  { ssr: false },
+);
 import {
   MenuItem,
   MenuLabel,
@@ -708,7 +716,9 @@ export function WorkspaceHeader({
         }}
       />
 
-      <KeyboardShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+      {shortcutsOpen && (
+        <KeyboardShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+      )}
     </header>
   );
 }

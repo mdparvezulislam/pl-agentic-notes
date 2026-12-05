@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -23,23 +24,37 @@ import { toast } from "sonner";
 import { authClient } from "@/lib/auth-client";
 import { STRINGS } from "@/lib/i18n/strings";
 import { ThemeToggle } from "@/components/common/theme-toggle";
-import {
-  CreateNotebookModal,
-  type NotebookSummary,
-} from "@/components/dashboard/create-notebook-modal";
+import { MobileAppNav } from "@/components/common/mobile-app-nav";
+import type { NotebookSummary } from "@/components/dashboard/create-notebook-modal";
 import { NotebookCard } from "@/components/dashboard/notebook-card";
-import {
-  DashboardAgentDrawer,
-} from "@/components/dashboard/dashboard-agent-drawer";
 import type {
   NotebookOption,
   ScheduledTaskSummary,
 } from "@/components/dashboard/schedule-form-card";
 import { describeCron } from "@/lib/cron/cron-expr";
 import { toBanglaDigits, type PlanCard, type PlanId } from "@/lib/billing/plans";
-import { UpgradeDialog } from "@/components/dashboard/upgrade-dialog";
-import { WhatsNewDialog, CHANGELOG_VERSION } from "@/components/dashboard/whats-new-dialog";
-import { ConfirmDialog } from "@/components/dashboard/confirm-dialog";
+import { CHANGELOG_VERSION } from "@/components/dashboard/whats-new-dialog";
+
+const CreateNotebookModal = dynamic(
+  () => import("@/components/dashboard/create-notebook-modal").then((m) => m.CreateNotebookModal),
+  { ssr: false },
+);
+const DashboardAgentDrawer = dynamic(
+  () => import("@/components/dashboard/dashboard-agent-drawer").then((m) => m.DashboardAgentDrawer),
+  { ssr: false },
+);
+const UpgradeDialog = dynamic(
+  () => import("@/components/dashboard/upgrade-dialog").then((m) => m.UpgradeDialog),
+  { ssr: false },
+);
+const WhatsNewDialog = dynamic(
+  () => import("@/components/dashboard/whats-new-dialog").then((m) => m.WhatsNewDialog),
+  { ssr: false },
+);
+const ConfirmDialog = dynamic(
+  () => import("@/components/dashboard/confirm-dialog").then((m) => m.ConfirmDialog),
+  { ssr: false },
+);
 
 export interface TaskRunItem {
   id: string;
@@ -617,7 +632,7 @@ export function DashboardClient({
         ) : null}
       </header>
 
-      <main className="mx-auto max-w-7xl px-3 py-6 sm:px-6 sm:py-8">
+      <main className="mx-auto max-w-7xl px-3 py-6 pb-24 sm:px-6 sm:py-8 md:pb-10">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div className="min-w-0">
             <h1 className="truncate text-2xl font-semibold tracking-tight sm:text-3xl">
@@ -1045,6 +1060,8 @@ export function DashboardClient({
         onCancel={() => setDeleteTaskTarget(null)}
         onConfirm={() => void confirmDeleteTask()}
       />
+
+      <MobileAppNav />
     </div>
   );
 }

@@ -8,6 +8,7 @@ import { PLAN_LIMITS, getUsageSummary } from "@/lib/quotas";
 import { getEnv, getPlanPricing } from "@/lib/env";
 import { buildPlanCards, type PlanId } from "@/lib/billing/plans";
 import { ThemeToggle } from "@/components/common/theme-toggle";
+import { MobileAppNav } from "@/components/common/mobile-app-nav";
 import { SchedulesClient } from "@/components/dashboard/schedules-client";
 
 export const dynamic = "force-dynamic";
@@ -68,7 +69,7 @@ export default async function SchedulesPage() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
+      <main className="mx-auto max-w-5xl px-4 py-6 pb-24 sm:px-6 sm:py-8 md:pb-10">
         <div className="mb-5 rounded-[var(--radius-lg)] border border-line bg-surface p-4 shadow-paper">
           <p className="text-sm font-medium text-ink">
             Runs on {ctx.user.settings.locale === "en" ? "the platform" : "CloudHike / the platform"} —
@@ -91,6 +92,7 @@ export default async function SchedulesPage() {
           bkashNumber={env.NEXT_PUBLIC_BKASH_NUMBER}
         />
       </main>
+      <MobileAppNav />
     </div>
   );
 }

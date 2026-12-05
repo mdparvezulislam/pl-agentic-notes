@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { Group, Panel, Separator } from "react-resizable-panels";
 import { toast } from "sonner";
@@ -14,9 +15,19 @@ import { WorkspaceHeader } from "@/components/workspace/workspace-header";
 import { PageSidebar } from "@/components/workspace/page-sidebar";
 import { CanvasStage } from "@/components/workspace/canvas-stage";
 import { FloatingDrawingDock } from "@/components/workspace/floating-drawing-dock";
-import { AiAgentDrawer } from "@/components/workspace/ai-agent-drawer";
-import { VoiceRecorderBar } from "@/components/workspace/voice-recorder-bar";
-import { ExportShareModal } from "@/components/workspace/export-share-modal";
+
+const AiAgentDrawer = dynamic(
+  () => import("@/components/workspace/ai-agent-drawer").then((m) => m.AiAgentDrawer),
+  { ssr: false },
+);
+const VoiceRecorderBar = dynamic(
+  () => import("@/components/workspace/voice-recorder-bar").then((m) => m.VoiceRecorderBar),
+  { ssr: false },
+);
+const ExportShareModal = dynamic(
+  () => import("@/components/workspace/export-share-modal").then((m) => m.ExportShareModal),
+  { ssr: false },
+);
 import type { InsertKind } from "@/components/workspace/insert-menu";
 import {
   buildInsertLayoutElements,
@@ -814,8 +825,8 @@ export function NotebookWorkspace({
         )}
 
         <FloatingDrawingDock />
-        <VoiceRecorderBar open={voiceOpen} onClose={() => setVoiceOpen(false)} />
-        <ExportShareModal open={shareOpen} onClose={() => setShareOpen(false)} />
+        {voiceOpen && <VoiceRecorderBar open={voiceOpen} onClose={() => setVoiceOpen(false)} />}
+        {shareOpen && <ExportShareModal open={shareOpen} onClose={() => setShareOpen(false)} />}
       </div>
 
       {/* Phones/tablets: the AI panel is a full-width overlay, not a split pane. */}

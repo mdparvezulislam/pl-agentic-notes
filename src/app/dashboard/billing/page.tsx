@@ -9,6 +9,7 @@ import { getEnv, getPlanPricing } from "@/lib/env";
 import { buildPlanCards, type PlanId } from "@/lib/billing/plans";
 import { getSubscriptionForUser } from "@/lib/billing/entitlements";
 import { ThemeToggle } from "@/components/common/theme-toggle";
+import { MobileAppNav } from "@/components/common/mobile-app-nav";
 import { BillingClient } from "@/components/billing/billing-client";
 
 export const dynamic = "force-dynamic";
@@ -60,7 +61,7 @@ export default async function BillingPage({ searchParams }: BillingPageProps) {
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
+      <main className="mx-auto max-w-5xl px-4 py-8 pb-24 sm:px-6 md:pb-10">
         <div className="mb-6">
           <p className="text-xs font-medium uppercase tracking-wide text-ai">Plans &amp; upgrade</p>
           <h2 className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">
@@ -103,6 +104,7 @@ export default async function BillingPage({ searchParams }: BillingPageProps) {
           }
         />
       </main>
+      <MobileAppNav />
     </div>
   );
 }
