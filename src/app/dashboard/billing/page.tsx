@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { desc, eq } from "drizzle-orm";
 import { getSession } from "@/lib/auth";
@@ -9,7 +8,7 @@ import { getEnv, getPlanPricing } from "@/lib/env";
 import { buildPlanCards, type PlanId } from "@/lib/billing/plans";
 import { getSubscriptionForUser } from "@/lib/billing/entitlements";
 import { ThemeToggle } from "@/components/common/theme-toggle";
-import { MobileAppNav } from "@/components/common/mobile-app-nav";
+import { PageShell } from "@/components/common/page-shell";
 import { BillingClient } from "@/components/billing/billing-client";
 
 export const dynamic = "force-dynamic";
@@ -45,34 +44,24 @@ export default async function BillingPage({ searchParams }: BillingPageProps) {
       : "free";
 
   return (
-    <div className="min-h-screen bg-paper text-ink">
-      <header className="sticky top-0 z-30 border-b border-line bg-surface/90 backdrop-blur-sm">
-        <div className="mx-auto flex h-16 max-w-5xl items-center justify-between gap-3 px-4 sm:px-6">
-          <div className="flex items-center gap-3">
-            <Link
-              href="/dashboard"
-              className="inline-flex h-9 items-center gap-1.5 rounded-[var(--radius-md)] border border-line px-3 text-xs font-medium text-ink-soft transition-colors hover:bg-paper-deep"
-            >
-              ← Dashboard
-            </Link>
-            <h1 className="text-base font-semibold tracking-tight">Pricing &amp; Billing</h1>
-          </div>
-          <ThemeToggle />
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-5xl px-4 py-8 pb-24 sm:px-6 md:pb-10">
+    <PageShell
+      title="Pricing & Billing"
+      subtitleBn="ফ্রি প্ল্যানে শুরু করুন, পরে যেকোনো সময় আপগ্রেড করুন।"
+      backHref="/dashboard"
+      backLabel="Back to dashboard"
+      actions={<ThemeToggle />}
+      intro={
         <div className="mb-6">
-          <p className="text-xs font-medium uppercase tracking-wide text-ai">Plans &amp; upgrade</p>
-          <h2 className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">
+          <p className="text-app-xs font-medium uppercase tracking-[0.14em] text-ai">Plans &amp; upgrade</p>
+          <h2 className="mt-1 text-app-2xl font-semibold tracking-tight sm:text-app-3xl">
             Choose the plan for your notebook
           </h2>
-          <p lang="bn" className="mt-1 max-w-2xl text-sm leading-relaxed text-ink-soft">
-            ফ্রি প্ল্যানে শুরু করুন, পরে যেকোনো সময় আপগ্রেড করুন। AI ব্যবহারের সীমা ফেয়ার-ইউজ —
-            “আনলিমিটেড AI” নয়।
+          <p lang="bn" className="mt-1 max-w-2xl text-app-base leading-[1.7] text-ink-soft">
+            AI ব্যবহারের সীমা ফেয়ার-ইউজ — “আনলিমিটেড AI” নয়।
           </p>
         </div>
-
+      }
+    >
         <BillingClient
           plans={plans}
           currentPlan={currentPlan}
@@ -103,8 +92,6 @@ export default async function BillingPage({ searchParams }: BillingPageProps) {
             params.success === "1" ? "success" : params.canceled === "1" ? "canceled" : null
           }
         />
-      </main>
-      <MobileAppNav />
-    </div>
+    </PageShell>
   );
 }

@@ -458,10 +458,22 @@ export function DashboardClient({
   const aiPageUnlimited = usage.byo;
   const firstName = user.name.split(" ")[0] ?? user.name;
 
+  // Bangla-first greeting, time-aware in the viewer's local time.
+  const greeting =
+    new Date().getHours() < 5
+      ? "শুভ রাত"
+      : new Date().getHours() < 12
+        ? "শুভ সকাল"
+        : new Date().getHours() < 16
+          ? "শুভ অপরাহ্ন"
+          : new Date().getHours() < 20
+            ? "শুভ সন্ধ্যা"
+            : "শুভ রাত";
+
   return (
     <div className="min-h-screen bg-paper text-ink">
-      <header className="sticky top-0 z-30 border-b border-line bg-surface/90 backdrop-blur-sm">
-        <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-2 px-3 sm:h-16 sm:px-6">
+      <header className="sticky top-0 z-30 border-b border-line bg-surface/90 pt-safe backdrop-blur-md supports-[backdrop-filter]:bg-surface/80">
+        <div className="mx-auto flex h-12 max-w-7xl items-center justify-between gap-2 px-3 sm:h-14 sm:px-6">
           <Link href="/dashboard" className="flex min-w-0 shrink-0 items-center gap-2">
             <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-sm)] bg-accent text-sm font-semibold text-white">
               PL
@@ -504,10 +516,10 @@ export function DashboardClient({
             <button
               type="button"
               onClick={() => setCreateOpen(true)}
-              className="inline-flex h-10 items-center gap-1.5 rounded-[var(--radius-md)] bg-accent px-3 text-sm font-medium text-white transition-opacity hover:opacity-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:px-3.5"
+              className="hidden h-9 items-center gap-1.5 rounded-[var(--radius-md)] bg-accent px-3.5 text-app-base font-medium text-white transition-opacity hover:opacity-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:inline-flex"
             >
-              <HugeiconsIcon icon={Add01Icon} size={18} />
-              <span className="hidden sm:inline">{STRINGS.nav.createNotebook}</span>
+              <HugeiconsIcon icon={Add01Icon} size={17} />
+              <span>{STRINGS.nav.createNotebook}</span>
             </button>
 
             <button
@@ -633,13 +645,13 @@ export function DashboardClient({
         ) : null}
       </header>
 
-      <main className="mx-auto max-w-7xl px-3 py-6 pb-24 sm:px-6 sm:py-8 md:pb-10">
+      <main className="mx-auto max-w-7xl px-4 pb-32 pt-4 sm:px-6 sm:pb-12 sm:pt-8">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div className="min-w-0">
-            <h1 className="truncate text-2xl font-semibold tracking-tight sm:text-3xl">
-              Welcome back, {firstName}
+            <h1 className="text-app-3xl font-semibold tracking-tight sm:text-app-4xl" lang="bn">
+              {greeting}, {firstName}
             </h1>
-            <p lang="bn" className="mt-1 text-sm leading-relaxed text-ink-soft">
+            <p lang="bn" className="mt-1 text-app-base leading-[1.7] text-ink-soft">
               আপনার {toBanglaDigits(notebooks.length)}টি নোটবুক · {planLabel} · এই মাসে{" "}
               {toBanglaDigits(usage.aiActionsUsed)}/{toBanglaDigits(usage.aiActionsLimit)} AI ব্যবহার
             </p>
@@ -708,8 +720,12 @@ export function DashboardClient({
           </div>
         </div>
 
-        <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3">
-          <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Dashboard views">
+        <div className="mt-6 flex flex-col gap-3 border-b border-line pb-3 sm:flex-row sm:items-center sm:justify-between">
+          <div
+            role="tablist"
+            aria-label="Dashboard views"
+            className="rail no-scrollbar -mx-1 flex gap-1 overflow-x-auto rounded-[var(--radius-lg)] border border-line bg-paper-deep/60 p-1 sm:mx-0 sm:w-auto"
+          >
             {(
               [
                 ["notebooks", STRINGS.tabs.notebooks],
@@ -723,10 +739,10 @@ export function DashboardClient({
                 role="tab"
                 aria-selected={activeTab === key}
                 onClick={() => setActiveTab(key)}
-                className={`rounded-[var(--radius-md)] px-3.5 py-2 text-sm font-medium transition-colors ${
+                className={`flex-1 whitespace-nowrap rounded-[var(--radius-md)] px-3.5 py-1.5 text-app-base transition-all duration-150 sm:flex-none ${
                   activeTab === key
-                    ? "bg-accent-tint text-accent-ink"
-                    : "text-ink-soft hover:bg-paper-deep"
+                    ? "bg-surface font-semibold text-ink shadow-paper"
+                    : "font-medium text-ink-soft hover:text-ink"
                 }`}
               >
                 {label}
@@ -735,14 +751,18 @@ export function DashboardClient({
           </div>
 
           {activeTab === "notebooks" ? (
-            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by category">
+            <div
+              className="rail no-scrollbar -mx-4 flex items-center gap-1.5 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0"
+              role="group"
+              aria-label="Filter by category"
+            >
               {["all", "study", "project", "idea", "personal"].map((option) => (
                 <button
                   key={option}
                   type="button"
                   onClick={() => setCategory(option)}
                   aria-pressed={category === option}
-                  className={`rounded-full px-3 py-1 text-xs font-medium capitalize transition-colors ${
+                  className={`shrink-0 rounded-full px-3 py-1.5 text-app-xs font-medium capitalize transition-colors ${
                     category === option
                       ? "bg-ink text-paper"
                       : "border border-line bg-surface text-ink-soft hover:bg-paper-deep"
@@ -774,11 +794,11 @@ export function DashboardClient({
         </div>
 
         {activeTab === "notebooks" ? (
-          <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
+          <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 md:grid-cols-3 xl:grid-cols-4">
             <button
               type="button"
               onClick={() => setCreateOpen(true)}
-              className="flex min-h-[220px] flex-col items-center justify-center gap-2 rounded-[var(--radius-lg)] border-2 border-dashed border-line-strong bg-paper-deep/50 p-6 text-center transition-colors hover:border-accent hover:bg-accent-tint/30 focus-visible:outline-2 focus-visible:outline-accent"
+              className="flex min-h-[150px] flex-col items-center justify-center gap-1.5 rounded-[var(--radius-lg)] border-2 border-dashed border-line-strong bg-paper-deep/50 p-5 text-center transition-colors hover:border-accent hover:bg-accent-tint/30 focus-visible:outline-2 focus-visible:outline-accent sm:min-h-[200px] sm:gap-2 sm:p-6"
             >
               <span className="flex h-11 w-11 items-center justify-center rounded-full bg-accent-tint text-accent">
                 <HugeiconsIcon icon={Add01Icon} size={22} />
@@ -1061,6 +1081,16 @@ export function DashboardClient({
         onCancel={() => setDeleteTaskTarget(null)}
         onConfirm={() => void confirmDeleteTask()}
       />
+
+      {/* Phone-only primary action, clear of the tab bar and home indicator. */}
+      <button
+        type="button"
+        onClick={() => setCreateOpen(true)}
+        aria-label={STRINGS.nav.createNotebook}
+        className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] right-4 z-30 inline-flex h-14 w-14 items-center justify-center rounded-full bg-accent text-white shadow-lift transition-transform duration-150 active:scale-95 sm:hidden"
+      >
+        <HugeiconsIcon icon={Add01Icon} size={24} strokeWidth={2} />
+      </button>
 
       <MobileAppNav />
     </div>

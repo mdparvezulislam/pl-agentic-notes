@@ -34,6 +34,40 @@
   --shadow-paper: var(--shadow-paper);
   --shadow-lift: var(--shadow-lift);
   --shadow-tool: var(--shadow-tool);
+
+  /* ── App type scale (Latin UI) ───────────────────────────────────────────
+     One ramp for every screen so text size never drifts between pages.
+     Bangla nodes keep their own 1.7 line-height via [lang="bn"]. */
+  --text-app-2xs: 0.6875rem;   /* 11px — dense meta only */
+  --text-app-2xs--line-height: 1rem;
+  --text-app-xs: 0.75rem;      /* 12px — chips, timestamps */
+  --text-app-xs--line-height: 1.125rem;
+  --text-app-sm: 0.8125rem;    /* 13px — toolbar labels */
+  --text-app-sm--line-height: 1.125rem;
+  --text-app-base: 0.875rem;   /* 14px — default UI body */
+  --text-app-base--line-height: 1.25rem;
+  --text-app-md: 0.9375rem;    /* 15px — forms on mobile */
+  --text-app-md--line-height: 1.375rem;
+  --text-app-lg: 1rem;         /* 16px — Bangla body minimum */
+  --text-app-lg--line-height: 1.5rem;
+  --text-app-xl: 1.125rem;     /* 18px — section titles */
+  --text-app-xl--line-height: 1.5rem;
+  --text-app-2xl: 1.375rem;    /* 22px — page titles */
+  --text-app-2xl--line-height: 1.75rem;
+  --text-app-3xl: 1.75rem;     /* 28px */
+  --text-app-3xl--line-height: 2.125rem;
+  --text-app-4xl: 2.5rem;      /* 40px — display */
+  --text-app-4xl--line-height: 1.1;
+  --text-app-5xl: 3.5rem;      /* 56px — hero display */
+  --text-app-5xl--line-height: 1.06;
+}
+
+/* ── Base ──────────────────────────────────────────────────────────────── */
+html {
+  /* Anchor jumps on the landing page land smoothly; disabled by reduced-motion. */
+  scroll-behavior: smooth;
+  /* Mobile: never let a rubber-band pull the whole app chrome around. */
+  overscroll-behavior-y: none;
 }
 
 html,
@@ -43,6 +77,12 @@ body {
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
+  /* Fixed-size UI text renders at the intended px size on every zoom level. */
+  text-size-adjust: 100%;
+}
+
+body {
+  min-height: 100dvh;
 }
 
 button,
@@ -54,10 +94,81 @@ textarea {
   touch-action: manipulation;
 }
 
-.pb-safe {
+::selection {
+  background: color-mix(in oklab, var(--accent) 30%, transparent);
+  color: var(--ink);
+}
+
+/* ── Desktop-app chrome: slim, always-visible scrollbars ──────────────── */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: var(--line-strong);
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--muted);
+}
+
+/* Hide the scrollbar entirely on chip rails and tab strips. */
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* Tabular figures for meters, prices, usage counts. */
+@utility tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Mobile safe areas — usable as padding on every app surface. */
+@utility pb-safe {
   padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
 }
 
+@utility pt-safe {
+  padding-top: max(0.25rem, env(safe-area-inset-top));
+}
+
+@utility px-safe {
+  padding-left: max(0.75rem, env(safe-area-inset-left));
+  padding-right: max(0.75rem, env(safe-area-inset-right));
+}
+
+/* Viewport height that accounts for mobile browser chrome. */
+@utility min-h-app {
+  min-height: 100dvh;
+}
+
+/* Horizontal chip/tab rail used across dashboard + workspace. */
+@utility rail {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scroll-snap-type: x proximity;
+  & > * {
+    scroll-snap-align: start;
+  }
+}
+
+/* ── Notebook page surface ─────────────────────────────────────────────── */
 /* Notebook page: light parchment in light mode, dark parchment in dark mode.
    Templates set --page-tint inline; we blend it into the active surface so a
    vibrant template can never produce an unreadable (or blank white) page. */
@@ -92,6 +203,35 @@ body.is-exporting [data-page-surface] {
   animation: pan-pulse 1.6s ease-in-out infinite;
 }
 
+/* Entrance motion: content settles in instead of popping. */
+@keyframes app-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.app-rise {
+  animation: app-rise 220ms ease-out both;
+}
+
+@keyframes sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+
+.sheet-up {
+  animation: sheet-up 220ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+
 [lang="bn"],
 textarea[lang="bn"],
 input[lang="bn"] {
@@ -108,6 +248,10 @@ input[lang="bn"] {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
   *,
   *::before,
   *::after {

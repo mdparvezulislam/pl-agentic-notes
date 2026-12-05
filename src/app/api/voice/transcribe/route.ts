@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { generateText } from "ai";
 import { sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { usageCounters } from "@/db/schema";
@@ -7,6 +8,64 @@ import { assertPlanAllows, getUsagePeriod } from "@/lib/quotas";
 import { handleApiError } from "@/lib/api-response";
 import { AppError } from "@/lib/errors";
 import { getEnv } from "@/lib/env";
+import { getLanguageModel } from "@/lib/ai/provider";
+
+async function transcribeWithFish(audio: Blob, fishUrl: string, apiKey: string, model: string): Promise<string> {
+  const upstreamForm = new FormData();
+  upstreamForm.append("audio", audio, "speech.webm");
+  upstreamForm.append("ignore_timestamps", "true");
+
+  const fishRes = await fetch(`${fishUrl.replace(/\/+$/, "")}/v1/asr`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      model,
+    },
+    body: upstreamForm,
+  });
+
+  if (!fishRes.ok) {
+    const errText = await fishRes.text();
+    throw new AppError({
+      code: "FISH_ASR_ERROR",
+      status: 502,
+      messageBn: "ভয়েস ট্রান্সক্রিপশন ব্যর্থ হয়েছে।",
+      messageEn: `Fish Audio ASR error: ${errText.slice(0, 160)}`,
+    });
+  }
+
+  const data = (await fishRes.json()) as { text?: string };
+  return (data.text ?? "").trim();
+}
+
+async function transcribeWithGemini(audio: Blob): Promise<string> {
+  const bytes = new Uint8Array(await audio.arrayBuffer());
+  const mediaType = audio.type && audio.type.startsWith("audio/") ? audio.type : "audio/webm";
+  const { model } = getLanguageModel("fast");
+
+  const { text } = await generateText({
+    model,
+    maxOutputTokens: 512,
+    temperature: 0,
+    system:
+      "You are an accurate speech-to-text transcriber for Bangladeshi users. " +
+      "Auto-detect spoken Bangla (বাংলা), English, or mixed Banglish. " +
+      "Write Bangla words in Bengali script and English/technical terms in English. " +
+      "Return ONLY the clean transcribed text without quotes, timestamps, or extra commentary. " +
+      "If the audio contains only silence or noise, return an empty string.",
+    messages: [
+      {
+        role: "user",
+        content: [
+          { type: "file", data: bytes, mediaType },
+          { type: "text", text: "Transcribe this speech." },
+        ],
+      },
+    ],
+  });
+
+  return text.trim();
+}
 
 export async function POST(req: Request) {
   try {
@@ -14,12 +73,15 @@ export async function POST(req: Request) {
     await assertPlanAllows(user.id, "voice_note");
 
     const env = getEnv();
-    if (!env.FISH_API_KEY) {
+    const hasFish = Boolean(env.FISH_API_KEY);
+    const hasGemini = Boolean(env.GOOGLE_GENERATIVE_AI_API_KEY);
+
+    if (!hasFish && !hasGemini) {
       throw new AppError({
         code: "VOICE_NOT_CONFIGURED",
         status: 503,
-        messageBn: "Fish Audio API Key কনফিগার করা নেই।",
-        messageEn: "Fish Audio API key is not configured.",
+        messageBn: "ভয়েস ট্রান্সক্রিপশন কনফিগার করা নেই। ডিভাইস লাইভ ভয়েস ব্যবহার করুন।",
+        messageEn: "Voice transcription API is not configured.",
       });
     }
 
@@ -36,31 +98,10 @@ export async function POST(req: Request) {
       });
     }
 
-    const upstreamForm = new FormData();
-    upstreamForm.append("audio", audio, "speech.webm");
-    upstreamForm.append("ignore_timestamps", "true");
-
-    const fishRes = await fetch(`${env.FISH_API_URL.replace(/\/+$/, "")}/v1/asr`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${env.FISH_API_KEY}`,
-        model: env.FISH_ASR_MODEL,
-      },
-      body: upstreamForm,
-    });
-
-    if (!fishRes.ok) {
-      const errText = await fishRes.text();
-      throw new AppError({
-        code: "FISH_ASR_ERROR",
-        status: 502,
-        messageBn: "ভয়েস ট্রান্সক্রিপশন ব্যর্থ হয়েছে।",
-        messageEn: `Fish Audio ASR error: ${errText.slice(0, 160)}`,
-      });
-    }
-
-    const data = (await fishRes.json()) as { text?: string };
-    const text = (data.text ?? "").trim();
+    const provider = hasFish ? "fish" : "gemini";
+    const text = hasFish
+      ? await transcribeWithFish(audio, env.FISH_API_URL, env.FISH_API_KEY!, env.FISH_ASR_MODEL)
+      : await transcribeWithGemini(audio);
 
     const db = getDb();
     const today = getUsagePeriod();
@@ -80,7 +121,7 @@ export async function POST(req: Request) {
         },
       });
 
-    return NextResponse.json({ text });
+    return NextResponse.json({ text, provider });
   } catch (err) {
     return handleApiError(err);
   }

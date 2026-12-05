@@ -8,6 +8,7 @@ import {
   File02Icon,
   FileAttachmentIcon,
   Loading03Icon,
+  Mic01Icon,
   RefreshIcon,
   SentIcon,
   SparklesIcon,
@@ -27,6 +28,7 @@ import {
   type BrowserViewerStatus,
 } from "@/components/ai/cloud-browser-viewer";
 import { useNotebookDoc, type CanvasElement } from "@/store/use-notebook-doc";
+import { useLiveSpeech } from "@/components/workspace/use-live-speech";
 
 type AgentMode = "chat" | "write" | "browser";
 type AssistantCallStatus = "idle" | "streaming" | "done";
@@ -184,6 +186,14 @@ export function AiAgentDrawer() {
   const [selectionPopover, setSelectionPopover] = useState<SelectionPopoverState | null>(null);
   const [aiSuggestions, setAiSuggestions] = useState<SuggestionChip[] | null>(null);
   const [loadingSuggestions, setLoadingSuggestions] = useState(false);
+
+  const aiSpeech = useLiveSpeech({
+    lang: "bn-BD",
+    onFinalText: (spoken) => {
+      setInput((prev) => (prev.trim() ? `${prev.trim()} ${spoken}` : spoken));
+    },
+    onError: (msg) => toast.error(msg),
+  });
 
   const listRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -1324,14 +1334,44 @@ export function AiAgentDrawer() {
           />
         </label>
 
+        {aiSpeech.supported && (
+          <button
+            type="button"
+            onClick={() => {
+              if (aiSpeech.listening) {
+                aiSpeech.stop();
+              } else {
+                aiSpeech.start();
+              }
+            }}
+            aria-pressed={aiSpeech.listening}
+            aria-label={aiSpeech.listening ? "Stop voice dictation" : "Voice dictate (Bangla / English)"}
+            title={aiSpeech.listening ? "Stop voice dictation" : "Voice dictate (Bangla / English)"}
+            className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[var(--radius-md)] border transition-colors ${
+              aiSpeech.listening
+                ? "animate-pulse border-danger bg-danger/10 text-danger"
+                : "border-line bg-paper text-ink-soft hover:bg-paper-deep"
+            }`}
+          >
+            <HugeiconsIcon icon={Mic01Icon} size={18} />
+          </button>
+        )}
+
         <textarea
           ref={textareaRef}
           rows={2}
-          value={input}
+          value={
+            aiSpeech.listening && aiSpeech.interimText
+              ? input.trim()
+                ? `${input.trim()} ${aiSpeech.interimText}`
+                : aiSpeech.interimText
+              : input
+          }
           onChange={(event) => setInput(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === "Enter" && !event.shiftKey) {
               event.preventDefault();
+              if (aiSpeech.listening) aiSpeech.stop();
               void sendPrompt(input);
             }
           }}
