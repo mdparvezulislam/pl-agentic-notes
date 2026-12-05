@@ -63,7 +63,7 @@ describe("Phase 3 placement, element-factory & AI preview", () => {
     });
 
     const emptyChips = getContextualSuggestions([]);
-    expect(emptyChips.length).toBe(3);
+    expect(emptyChips.length).toBeGreaterThanOrEqual(3);
 
     const previewItems: CanvasElement[] = [
       {

@@ -13,7 +13,12 @@ import {
   SparklesIcon,
 } from "@hugeicons/core-free-icons";
 import { toast } from "sonner";
-import { buildPageSummary, getContextualSuggestions } from "@/lib/ai/context";
+import {
+  buildPageSummary,
+  getContextualSuggestions,
+  getLayoutTemplateSuggestions,
+  type SuggestionChip,
+} from "@/lib/ai/context";
 import { markdownToElements } from "@/lib/notebooks/element-factory";
 import { placeElementsNonOverlapping } from "@/lib/notebooks/placement";
 import {
@@ -146,6 +151,7 @@ function statusLabel(document: AttachedDocument): string {
 export function AiAgentDrawer() {
   const {
     notebookId,
+    notebookTitle,
     pages,
     activePageId,
     elementsByPage,
@@ -176,6 +182,8 @@ export function AiAgentDrawer() {
   const [browserView, setBrowserView] = useState<BrowserSessionView | null>(null);
   const [previewInfo, setPreviewInfo] = useState<PreviewInfo | null>(null);
   const [selectionPopover, setSelectionPopover] = useState<SelectionPopoverState | null>(null);
+  const [aiSuggestions, setAiSuggestions] = useState<SuggestionChip[] | null>(null);
+  const [loadingSuggestions, setLoadingSuggestions] = useState(false);
 
   const listRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -185,21 +193,47 @@ export function AiAgentDrawer() {
 
   const readyDocuments = documents.filter((doc) => doc.status === "ready");
 
-  const suggestions = useMemo(() => {
-    const base = getContextualSuggestions(pageElements);
-    if (documents.length === 0) return base;
-    const documentChips = [
-      {
-        label: "Summarize PDF",
-        prompt: "সংযুক্ত PDF-এর মূল বিষয়গুলো পেজ নম্বরসহ সংক্ষেপে সাজিয়ে দাও",
-      },
-      {
-        label: "Make questions",
-        prompt: "সংযুক্ত PDF থেকে ৩টি MCQ এবং ১টি সৃজনশীল প্রশ্ন তৈরি করো (পেজ নম্বর উল্লেখ করো)",
-      },
-    ];
-    return [...documentChips, ...base].slice(0, 4);
-  }, [documents.length, pageElements]);
+  const suggestions = useMemo(
+    () =>
+      getContextualSuggestions(pageElements, {
+        notebookTitle,
+        mode,
+        hasDocuments: documents.length > 0,
+      }),
+    [documents.length, mode, notebookTitle, pageElements],
+  );
+
+  const layoutSuggestions = useMemo(() => getLayoutTemplateSuggestions(), []);
+  const activeSuggestions = aiSuggestions ?? suggestions;
+
+  useEffect(() => {
+    setAiSuggestions(null);
+  }, [activePageId, mode]);
+
+  const handleRefreshAiSuggestions = useCallback(async () => {
+    if (!notebookId || loadingSuggestions) return;
+    setLoadingSuggestions(true);
+    try {
+      const res = await fetch(`/api/notebooks/${notebookId}/suggestions`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mode,
+          pageSummary: buildPageSummary(pageElements),
+        }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { suggestions?: SuggestionChip[] };
+        if (Array.isArray(data.suggestions) && data.suggestions.length > 0) {
+          setAiSuggestions(data.suggestions);
+        }
+      }
+    } catch {
+      // Keep local contextual suggestions on network error
+    } finally {
+      setLoadingSuggestions(false);
+    }
+  }, [loadingSuggestions, mode, notebookId, pageElements]);
 
   /* ────────────────────────── lifecycle ────────────────────────── */
 
@@ -972,21 +1006,66 @@ export function AiAgentDrawer() {
         className="flex-1 space-y-3 overflow-y-auto p-3.5"
       >
         {messages.length === 0 && (
-          <div className="space-y-3 pt-2">
-            <p lang="bn" className="text-xs leading-relaxed text-ink-soft">
-              যেকোনো টপিক লিখুন, PDF যুক্ত করুন অথবা সাজেশন থেকে শুরু করুন:
-            </p>
-            <div className="flex flex-wrap gap-1.5">
-              {suggestions.map((chip) => (
+          <div className="space-y-4 pt-1">
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <p lang="bn" className="text-xs font-medium text-ink-soft">
+                  নোটবুক ও বিষয়ভিত্তিক সাজেশন:
+                </p>
                 <button
-                  key={chip.label}
                   type="button"
-                  onClick={() => void sendPrompt(chip.prompt)}
-                  className="rounded-full border border-ai/30 bg-ai-tint/60 px-3 py-1.5 text-xs font-medium text-ai hover:bg-ai-tint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ai/50"
+                  onClick={() => void handleRefreshAiSuggestions()}
+                  disabled={loadingSuggestions}
+                  className="inline-flex items-center gap-1 rounded-full border border-ai/30 bg-ai-tint/70 px-2.5 py-0.5 text-[11px] font-medium text-ai hover:bg-ai-tint disabled:opacity-60"
                 >
-                  {chip.label}
+                  <HugeiconsIcon
+                    icon={loadingSuggestions ? Loading03Icon : SparklesIcon}
+                    size={12}
+                    className={loadingSuggestions ? "animate-spin" : ""}
+                  />
+                  <span>{loadingSuggestions ? "Thinking…" : "AI Auto-Suggest"}</span>
                 </button>
-              ))}
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {activeSuggestions.map((chip) => (
+                  <button
+                    key={chip.label}
+                    type="button"
+                    onClick={() => void sendPrompt(chip.prompt)}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-ai/30 bg-ai-tint/60 px-2.5 py-1 text-xs font-medium text-ai hover:bg-ai-tint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ai/50"
+                  >
+                    <span>{chip.label}</span>
+                    {chip.badge && (
+                      <span className="rounded bg-surface/80 px-1 py-0.2 text-[9px] text-ink-soft">
+                        {chip.badge}
+                      </span>
+                    )}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-2 border-t border-line pt-3">
+              <p lang="bn" className="text-[11px] font-medium text-muted">
+                রেডি লেআউট টেমপ্লেট দিয়ে তৈরি করুন:
+              </p>
+              <div className="grid grid-cols-2 gap-1.5">
+                {layoutSuggestions.map((chip) => (
+                  <button
+                    key={chip.label}
+                    type="button"
+                    onClick={() => void sendPrompt(chip.prompt)}
+                    className="flex items-center justify-between gap-1 rounded-[var(--radius-sm)] border border-line bg-paper px-2.5 py-1.5 text-left text-xs text-ink hover:border-ai/40 hover:bg-paper-deep"
+                  >
+                    <span className="truncate font-medium">{chip.label}</span>
+                    {chip.badge && (
+                      <span className="shrink-0 rounded bg-surface px-1 py-0.5 text-[9px] text-muted">
+                        {chip.badge}
+                      </span>
+                    )}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
         )}
@@ -1183,6 +1262,37 @@ export function AiAgentDrawer() {
               </button>
             </span>
           )}
+        </div>
+      )}
+
+      {/* Always-available contextual + AI auto-suggest strip */}
+      {messages.length > 0 && (
+        <div className="flex items-center gap-1.5 overflow-x-auto border-t border-line bg-paper/70 px-3 py-1.5">
+          <button
+            type="button"
+            onClick={() => void handleRefreshAiSuggestions()}
+            disabled={loadingSuggestions}
+            title="Generate AI prompt suggestions based on this page"
+            className="inline-flex shrink-0 items-center gap-1 rounded-full border border-ai/40 bg-ai-tint px-2 py-1 text-[11px] font-semibold text-ai hover:opacity-90 disabled:opacity-60"
+          >
+            <HugeiconsIcon
+              icon={loadingSuggestions ? Loading03Icon : SparklesIcon}
+              size={11}
+              className={loadingSuggestions ? "animate-spin" : ""}
+            />
+            <span>Suggest</span>
+          </button>
+          {activeSuggestions.map((chip) => (
+            <button
+              key={chip.label}
+              type="button"
+              disabled={streaming}
+              onClick={() => void sendPrompt(chip.prompt)}
+              className="shrink-0 rounded-full border border-line bg-surface px-2.5 py-1 text-[11px] font-medium text-ink-soft hover:border-ai/40 hover:text-ai disabled:opacity-50"
+            >
+              {chip.label}
+            </button>
+          ))}
         </div>
       )}
 
