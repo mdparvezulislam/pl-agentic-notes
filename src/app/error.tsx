@@ -20,13 +20,24 @@ export default function GlobalError({
         <p lang="bn" className="text-sm text-ink-soft">
           দুঃখিত, একটি অপ্রত্যাশিত সমস্যা হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।
         </p>
-        <button
-          type="button"
-          onClick={reset}
-          className="inline-flex h-10 items-center justify-center rounded-[var(--radius-md)] bg-accent px-4 text-sm font-medium text-white transition-opacity hover:opacity-90"
-        >
-          Try again
-        </button>
+        <div className="flex items-center justify-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              reset();
+              window.location.reload();
+            }}
+            className="inline-flex h-10 items-center justify-center rounded-[var(--radius-md)] bg-accent px-4 text-sm font-medium text-white transition-opacity hover:opacity-90"
+          >
+            Try again
+          </button>
+          <a
+            href="/dashboard"
+            className="inline-flex h-10 items-center justify-center rounded-[var(--radius-md)] border border-line px-4 text-sm font-medium text-ink-soft hover:bg-paper-deep"
+          >
+            Dashboard
+          </a>
+        </div>
       </div>
     </main>
   );

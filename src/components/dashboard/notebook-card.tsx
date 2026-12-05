@@ -125,6 +125,7 @@ export function NotebookCard({
     >
       <Link
         href={`/notebook/${notebook.id}`}
+        prefetch={false}
         className="block focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         aria-label={`Open notebook ${notebook.title}`}
       >
@@ -183,7 +184,7 @@ export function NotebookCard({
               />
             </form>
           ) : (
-            <Link href={`/notebook/${notebook.id}`} className="block">
+            <Link href={`/notebook/${notebook.id}`} prefetch={false} className="block">
               <h3 className="truncate text-sm font-semibold text-ink">{notebook.title}</h3>
             </Link>
           )}

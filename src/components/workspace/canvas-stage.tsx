@@ -1107,41 +1107,45 @@ export function CanvasStage() {
               )}
             </svg>
             {isClosed && (isEditingShape || label.length > 0) && (
-              <textarea
-                data-no-drag={isEditingShape ? "1" : undefined}
-                lang={/[\u0980-\u09FF]/.test(label) ? "bn" : "en"}
-                value={label}
-                readOnly={!isEditingShape}
-                onChange={(event) => {
-                  if (el.content.kind !== "shape") return;
-                  props.onPatchContent(
-                    { kind: "shape", shape: el.content.shape, label: event.target.value },
-                    false,
-                  );
-                }}
-                onFocus={props.onBeginEdit}
-                onBlur={() => {
-                  props.onEndEdit();
-                  setEditingId(null);
-                }}
-                onKeyDown={(event) => {
-                  if (event.key === "Escape") {
-                    event.stopPropagation();
-                    event.currentTarget.blur();
-                  }
-                }}
-                placeholder="লিখুন…"
-                aria-label="Shape text label"
-                style={{
-                  fontFamily: /[\u0980-\u09FF]/.test(label)
-                    ? "var(--font-bn)"
-                    : "var(--font-sans)",
-                  color: el.style.color ?? "var(--canvas-ink)",
-                }}
-                className={`absolute inset-2 flex resize-none items-center justify-center bg-transparent text-center text-xs leading-relaxed focus:outline-none ${
-                  isEditingShape ? "pointer-events-auto" : "pointer-events-none"
-                }`}
-              />
+              <div className="pointer-events-none absolute inset-3 flex items-center justify-center">
+                <textarea
+                  data-no-drag={isEditingShape ? "1" : undefined}
+                  rows={Math.max(1, label.split("\n").length)}
+                  lang={/[\u0980-\u09FF]/.test(label) ? "bn" : "en"}
+                  value={label}
+                  readOnly={!isEditingShape}
+                  onChange={(event) => {
+                    if (el.content.kind !== "shape") return;
+                    props.onPatchContent(
+                      { kind: "shape", shape: el.content.shape, label: event.target.value },
+                      false,
+                    );
+                  }}
+                  onFocus={props.onBeginEdit}
+                  onBlur={() => {
+                    props.onEndEdit();
+                    setEditingId(null);
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "Escape") {
+                      event.stopPropagation();
+                      event.currentTarget.blur();
+                    }
+                  }}
+                  placeholder="লিখুন…"
+                  aria-label="Shape text label"
+                  style={{
+                    fontFamily: /[\u0980-\u09FF]/.test(label)
+                      ? "var(--font-bn)"
+                      : "var(--font-sans)",
+                    fontSize: el.style.fontSize ?? 14,
+                    color: el.style.color ?? "var(--canvas-ink)",
+                  }}
+                  className={`w-full resize-none overflow-hidden bg-transparent text-center leading-relaxed focus:outline-none ${
+                    isEditingShape ? "pointer-events-auto" : "pointer-events-none"
+                  }`}
+                />
+              </div>
             )}
           </div>
         );
@@ -1426,6 +1430,29 @@ export function CanvasStage() {
                         {size}
                       </button>
                     ))}
+                    <span className="mx-0.5 h-4 w-px bg-line" />
+                    {["#1B1712", "#D98324", "#0F766E", "#DC2626", "#2563EB", "#7C3AED"].map(
+                      (hex) => (
+                        <button
+                          key={hex}
+                          type="button"
+                          onClick={() =>
+                            updateElement(
+                              singleSelected.id,
+                              { style: { ...singleSelected.style, color: hex } },
+                              true,
+                            )
+                          }
+                          aria-label={`Text color ${hex}`}
+                          className={`h-4 w-4 rounded-full border ${
+                            (singleSelected.style.color ?? "#1B1712") === hex
+                              ? "scale-110 border-ink"
+                              : "border-line-strong"
+                          }`}
+                          style={{ backgroundColor: hex }}
+                        />
+                      ),
+                    )}
                   </>
                 )}
 
@@ -1510,6 +1537,29 @@ export function CanvasStage() {
                           Connect →
                         </button>
                       </>
+                    )}
+                    <span className="mx-0.5 h-4 w-px bg-line" />
+                    {["#1B1712", "#D98324", "#0F766E", "#DC2626", "#2563EB", "#7C3AED"].map(
+                      (hex) => (
+                        <button
+                          key={hex}
+                          type="button"
+                          onClick={() =>
+                            updateElement(
+                              singleSelected.id,
+                              { style: { ...singleSelected.style, color: hex } },
+                              true,
+                            )
+                          }
+                          aria-label={`Shape color ${hex}`}
+                          className={`h-4 w-4 rounded-full border ${
+                            (singleSelected.style.color ?? "#1B1712") === hex
+                              ? "scale-110 border-ink"
+                              : "border-line-strong"
+                          }`}
+                          style={{ backgroundColor: hex }}
+                        />
+                      ),
                     )}
                   </>
                 )}

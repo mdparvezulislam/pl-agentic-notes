@@ -282,7 +282,7 @@ export const useNotebookDoc = create<NotebookDocState>()(
     selectedIds: [],
     clipboard: [],
 
-    activeTool: "pen",
+    activeTool: "select",
     shapeKind: "rectangle",
     eraserMode: "stroke",
     stickyColor: "yellow",

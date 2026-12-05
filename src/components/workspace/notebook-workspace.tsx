@@ -264,6 +264,15 @@ export function NotebookWorkspace({
   // Keyboard shortcuts (stable tool names: highlighter = H, hand = G).
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
+      const mod = event.metaKey || event.ctrlKey;
+      const key = event.key.toLowerCase();
+
+      if (mod && key === "s") {
+        event.preventDefault();
+        void flushDirtyRef.current();
+        return;
+      }
+
       const target = event.target as HTMLElement | null;
       if (
         target &&
@@ -274,9 +283,6 @@ export function NotebookWorkspace({
       ) {
         return;
       }
-
-      const mod = event.metaKey || event.ctrlKey;
-      const key = event.key.toLowerCase();
 
       if (mod && key === "z") {
         event.preventDefault();

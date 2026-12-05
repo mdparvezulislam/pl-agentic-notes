@@ -8,6 +8,8 @@ import { NotebookWorkspace } from "@/components/workspace/notebook-workspace";
 import type { CanvasElement } from "@/store/use-notebook-doc";
 import type { ElementType } from "@/lib/notebooks/elements";
 
+export const dynamic = "force-dynamic";
+
 export default async function NotebookWorkspacePage({
   params,
 }: {
