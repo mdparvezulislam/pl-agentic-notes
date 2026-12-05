@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { HighlighterIcon, RedoIcon, UndoIcon } from "@hugeicons/core-free-icons";
+import { RedoIcon, UndoIcon } from "@hugeicons/core-free-icons";
 import {
   useNotebookDoc,
   type ActiveTool,
@@ -624,23 +624,9 @@ export function FloatingDrawingDock() {
           }}
           title="Move dock (bottom / left / right)"
           aria-label="Move tool dock position"
-          className="hidden h-7 items-center rounded-[var(--radius-sm)] border border-line px-1.5 text-[10px] font-medium uppercase text-muted hover:bg-paper-deep sm:inline-flex"
+          className="hidden h-7 items-center rounded-[var(--radius-sm)] border border-line px-2 text-[10px] font-medium capitalize text-muted hover:bg-paper-deep sm:inline-flex"
         >
-          {dockPosition[0]}
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            setActiveTool("highlighter");
-            setPopoverTool(null);
-          }}
-          title="Highlighter quick select (H)"
-          aria-label="Highlighter tool (H)"
-          aria-pressed={activeTool === "highlighter"}
-          className="hidden h-7 w-7 items-center justify-center rounded-[var(--radius-sm)] text-ink-soft hover:bg-paper-deep lg:inline-flex"
-        >
-          <HugeiconsIcon icon={HighlighterIcon} size={14} />
+          {dockPosition}
         </button>
       </div>
     </div>

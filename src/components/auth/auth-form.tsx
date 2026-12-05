@@ -145,7 +145,6 @@ function AuthShell({ children }: { children: React.ReactNode }) {
 }
 
 export function AuthForm({ mode, googleEnabled = false, next, notice }: AuthFormProps) {
-  const router = useRouter();
   const isRegister = mode === "register";
   const nextTarget = resolveNextPath(next);
 
@@ -186,8 +185,7 @@ export function AuthForm({ mode, googleEnabled = false, next, notice }: AuthForm
           }
           return;
         }
-        router.push(nextTarget);
-        router.refresh();
+        window.location.assign(nextTarget);
       } catch {
         setServerError("Network problem. Check your connection and try again.");
       } finally {
@@ -212,8 +210,7 @@ export function AuthForm({ mode, googleEnabled = false, next, notice }: AuthForm
         setServerError("Email or password is incorrect. / ইমেইল বা পাসওয়ার্ড সঠিক নয়।");
         return;
       }
-      router.push(nextTarget);
-      router.refresh();
+      window.location.assign(nextTarget);
     } catch {
       setServerError("Network problem. Check your connection and try again.");
     } finally {

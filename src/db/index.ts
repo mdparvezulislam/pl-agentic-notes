@@ -9,15 +9,31 @@ type Db = ReturnType<typeof drizzle<typeof schema>>;
 let sql: Sql | undefined;
 let db: Db | undefined;
 
+function isCloudflareWorker(): boolean {
+  return typeof globalThis !== "undefined" && "WebSocketPair" in globalThis;
+}
+
 /**
- * Lazy singleton. `postgres.js` works with CloudHike Postgres (TCP) and Neon
- * (TCP); `prepare: false` keeps compatibility with transaction poolers.
+ * Lazy singleton in Node.js; per-call lightweight client in Cloudflare Workers
+ * (`workerd` forbids reusing TCP sockets across different request contexts).
+ * `prepare: false` + `fetch_types: false` keeps connection setup fast and
+ * compatible with transaction poolers.
  *
  * Never read env at module scope: build/test environments have no DATABASE_URL.
  */
 export function getDb(connectionString: string | undefined = process.env.DATABASE_URL): Db {
   if (!connectionString) {
     throw new Error("DATABASE_URL is not configured.");
+  }
+  if (isCloudflareWorker()) {
+    const requestSql = postgres(connectionString, {
+      max: 1,
+      idle_timeout: 2,
+      connect_timeout: 10,
+      prepare: false,
+      fetch_types: false,
+    });
+    return drizzle(requestSql, { schema });
   }
   if (!db) {
     sql = postgres(connectionString, {

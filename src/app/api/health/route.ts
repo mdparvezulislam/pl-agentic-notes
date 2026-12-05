@@ -34,7 +34,12 @@ export async function GET() {
       auth: Boolean(env.AUTH_SECRET),
       google: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET),
       storage: Boolean(env.S3_BUCKET && env.S3_ENDPOINT),
-      ai: Boolean((env.AI_BASE_URL && env.AI_API_KEY) || env.ANTHROPIC_API_KEY),
+      ai: Boolean(
+        (env.AI_BASE_URL && env.AI_API_KEY) ||
+          env.ANTHROPIC_API_KEY ||
+          env.GOOGLE_GENERATIVE_AI_API_KEY ||
+          env.OPENAI_API_KEY,
+      ),
       jobs: Boolean(env.JOBS_API_URL && env.JOBS_API_KEY),
       browser: Boolean(env.BROWSERBASE_API_KEY && env.BROWSERBASE_PROJECT_ID),
       voice: Boolean(env.FISH_API_KEY),
