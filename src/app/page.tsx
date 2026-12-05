@@ -269,7 +269,7 @@ export default function HomePage() {
       </a>
 
       <header className="sticky top-0 z-40 border-b border-line bg-surface/85 backdrop-blur-md">
-        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-2 px-4 sm:h-16 sm:gap-3 sm:px-6">
+        <div className="mx-auto flex h-12 max-w-6xl items-center justify-between gap-2 px-4 sm:h-14 sm:gap-3 sm:px-6">
           <Link href="/" className="flex min-w-0 items-center gap-2" aria-label="PL Agentic Notebook home">
             <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-sm)] bg-accent text-sm font-bold text-white">
               PL
@@ -401,7 +401,7 @@ export default function HomePage() {
           <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-20">
             <div className="max-w-2xl">
               <p className="text-xs font-semibold uppercase tracking-[0.14em] text-accent">Everything in one page</p>
-              <h2 id="features-heading" className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">
+              <h2 id="features-heading" className="mt-2 text-app-2xl font-semibold tracking-tight sm:text-app-3xl">
                 Built for studying, planning and research
               </h2>
               <p lang="bn" className="mt-2 text-sm leading-[1.8] text-ink-soft sm:text-base">
@@ -413,14 +413,14 @@ export default function HomePage() {
               {FEATURES.map((feature) => (
                 <li
                   key={feature.title}
-                  className="group rounded-[var(--radius-lg)] border border-line bg-surface p-5 shadow-paper transition-colors hover:border-accent/50"
+                  className="group rounded-[var(--radius-lg)] border border-line bg-surface p-4 shadow-paper transition-all duration-200 hover:-translate-y-0.5 hover:border-accent/50 hover:shadow-lift motion-reduce:transform-none sm:p-5"
                 >
-                  <span className="inline-flex h-10 w-10 items-center justify-center rounded-[var(--radius-md)] bg-accent-tint text-accent-ink">
+                  <span className="inline-flex h-9 w-9 items-center justify-center rounded-[var(--radius-md)] bg-accent-tint text-accent-ink transition-colors group-hover:bg-accent group-hover:text-white sm:h-10 sm:w-10">
                     <HugeiconsIcon icon={feature.icon} size={20} strokeWidth={1.8} />
                   </span>
-                  <h3 className="mt-3 text-base font-semibold text-ink">{feature.title}</h3>
-                  <p className="mt-1.5 text-sm leading-[1.7] text-ink-soft">{feature.description}</p>
-                  <p lang="bn" className="mt-2 text-xs leading-[1.8] text-muted">
+                  <h3 className="mt-3 text-app-base font-semibold text-ink sm:text-app-lg">{feature.title}</h3>
+                  <p className="mt-1.5 text-app-base leading-[1.7] text-ink-soft">{feature.description}</p>
+                  <p lang="bn" className="mt-2 text-app-xs leading-[1.8] text-muted">
                     {feature.helperBn}
                   </p>
                 </li>
@@ -435,7 +435,7 @@ export default function HomePage() {
             <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
               <div className="max-w-2xl">
                 <p className="text-xs font-semibold uppercase tracking-[0.14em] text-accent">Paper &amp; ink</p>
-                <h2 id="templates-heading" className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">
+                <h2 id="templates-heading" className="mt-2 text-app-2xl font-semibold tracking-tight sm:text-app-3xl">
                   Templates that feel like real paper
                 </h2>
                 <p lang="bn" className="mt-2 text-sm leading-[1.8] text-ink-soft">
@@ -451,7 +451,10 @@ export default function HomePage() {
               </Link>
             </div>
 
-            <ul className="mt-8 flex gap-4 overflow-x-auto pb-2 sm:gap-5" aria-label="Template previews">
+            <ul
+              className="rail no-scrollbar -mx-4 mt-8 flex gap-3 px-4 pb-2 sm:-mx-6 sm:gap-5 sm:px-6"
+              aria-label="Template previews"
+            >
               {templates.map((template) => (
                 <TemplateThumb key={template.id} template={template} />
               ))}
@@ -498,7 +501,7 @@ export default function HomePage() {
           <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-20">
             <div className="max-w-2xl">
               <p className="text-xs font-semibold uppercase tracking-[0.14em] text-accent">Pricing</p>
-              <h2 id="pricing-heading" className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">
+              <h2 id="pricing-heading" className="mt-2 text-app-2xl font-semibold tracking-tight sm:text-app-3xl">
                 Start free, upgrade when the agent saves you time
               </h2>
               <p lang="bn" className="mt-2 text-sm leading-[1.8] text-ink-soft">
@@ -628,7 +631,7 @@ export default function HomePage() {
         {/* FAQ */}
         <section id="faq" aria-labelledby="faq-heading" className="border-b border-line bg-paper-deep/40">
           <div className="mx-auto max-w-3xl px-4 py-14 sm:px-6 sm:py-20">
-            <h2 id="faq-heading" className="text-2xl font-semibold tracking-tight sm:text-3xl">
+            <h2 id="faq-heading" className="text-app-2xl font-semibold tracking-tight sm:text-app-3xl">
               Frequently asked questions
             </h2>
             <p lang="bn" className="mt-2 text-sm text-ink-soft">
@@ -646,8 +649,8 @@ export default function HomePage() {
                       +
                     </span>
                   </summary>
-                  <p className="mt-2 text-sm leading-[1.7] text-ink-soft">{item.a}</p>
-                  <p lang="bn" className="mt-1.5 text-xs leading-[1.8] text-muted">
+                  <p className="mt-2 text-app-base leading-[1.7] text-ink-soft">{item.a}</p>
+                  <p lang="bn" className="mt-1.5 text-app-xs leading-[1.8] text-muted">
                     {item.bn}
                   </p>
                 </details>
@@ -670,7 +673,7 @@ export default function HomePage() {
               />
               <div className="relative flex flex-col items-start justify-between gap-6 md:flex-row md:items-center">
                 <div className="max-w-2xl">
-                  <h2 id="cta-heading" className="text-2xl font-semibold tracking-tight sm:text-3xl">
+                  <h2 id="cta-heading" className="text-app-2xl font-semibold tracking-tight sm:text-app-3xl">
                     Your next lecture deserves a smarter page
                   </h2>
                   <p lang="bn" className="mt-2 text-sm leading-[1.8] text-ink-soft">
@@ -786,7 +789,7 @@ export default function HomePage() {
         </div>
 
         <div className="border-t border-line">
-          <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-5 text-xs text-muted sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-5 pb-safe text-app-xs text-muted sm:flex-row sm:items-center sm:justify-between sm:px-6">
             <p>© {new Date().getFullYear()} PL Agentic Notebook · by Projukti Labs</p>
             <p lang="bn">বাংলাদেশের শিক্ষার্থী, শিক্ষক ও ক্রিয়েটরদের জন্য তৈরি।</p>
           </div>

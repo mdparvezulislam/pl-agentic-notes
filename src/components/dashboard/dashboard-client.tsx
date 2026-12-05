@@ -243,6 +243,17 @@ export function DashboardClient({
   const [seenAt, setSeenAt] = useState<string | null>(user.whatsNewSeenAt);
   const avatarMenuRef = useRef<HTMLDivElement>(null);
   const avatarButtonRef = useRef<HTMLButtonElement>(null);
+  const [greeting, setGreeting] = useState<string | null>(null);
+
+  // Time-of-day greeting in Bangla. Computed after mount only — the server
+  // clock and the visitor's clock are usually in different time zones, and a
+  // server/client mismatch here would break hydration.
+  useEffect(() => {
+    const hour = new Date().getHours();
+    setGreeting(
+      hour < 5 ? "শুভ রাত" : hour < 12 ? "শুভ সকাল" : hour < 16 ? "শুভ অপরাহ্ন" : hour < 20 ? "শুভ সন্ধ্যা" : "শুভ রাত",
+    );
+  }, []);
 
   const hasUnseenWhatsNew = !(seenAt && seenAt >= CHANGELOG_VERSION);
 
@@ -458,18 +469,6 @@ export function DashboardClient({
   const aiPageUnlimited = usage.byo;
   const firstName = user.name.split(" ")[0] ?? user.name;
 
-  // Bangla-first greeting, time-aware in the viewer's local time.
-  const greeting =
-    new Date().getHours() < 5
-      ? "শুভ রাত"
-      : new Date().getHours() < 12
-        ? "শুভ সকাল"
-        : new Date().getHours() < 16
-          ? "শুভ অপরাহ্ন"
-          : new Date().getHours() < 20
-            ? "শুভ সন্ধ্যা"
-            : "শুভ রাত";
-
   return (
     <div className="min-h-screen bg-paper text-ink">
       <header className="sticky top-0 z-30 border-b border-line bg-surface/90 pt-safe backdrop-blur-md supports-[backdrop-filter]:bg-surface/80">
@@ -649,7 +648,8 @@ export function DashboardClient({
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div className="min-w-0">
             <h1 className="text-app-3xl font-semibold tracking-tight sm:text-app-4xl" lang="bn">
-              {greeting}, {firstName}
+              {greeting ? `${greeting}, ` : ""}
+              {firstName}
             </h1>
             <p lang="bn" className="mt-1 text-app-base leading-[1.7] text-ink-soft">
               আপনার {toBanglaDigits(notebooks.length)}টি নোটবুক · {planLabel} · এই মাসে{" "}

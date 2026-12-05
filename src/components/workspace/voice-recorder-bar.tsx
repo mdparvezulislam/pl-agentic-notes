@@ -60,9 +60,59 @@ export function VoiceRecorderBar({ open, onClose }: VoiceRecorderBarProps) {
   const closeAfterTranscribeRef = useRef(false);
   const sessionStartRef = useRef(0);
 
+function insertIntoFocusedEditable(text: string): boolean {
+  if (typeof document === "undefined") return false;
+  const active = document.activeElement;
+  if (active instanceof HTMLTextAreaElement && !active.readOnly && !active.disabled) {
+    const start = active.selectionStart ?? active.value.length;
+    const end = active.selectionEnd ?? active.value.length;
+    const before = active.value.slice(0, start);
+    const after = active.value.slice(end);
+    const prefix = before.length > 0 && !/\s$/.test(before) ? " " : "";
+    const suffix = after.length > 0 && !/^\s/.test(after) ? " " : "";
+    const nextValue = `${before}${prefix}${text}${suffix}${after}`;
+    const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set;
+    if (setter) {
+      setter.call(active, nextValue);
+      const nextCursor = start + prefix.length + text.length;
+      active.setSelectionRange(nextCursor, nextCursor);
+      active.dispatchEvent(new Event("input", { bubbles: true }));
+      return true;
+    }
+  }
+  if (
+    active instanceof HTMLInputElement &&
+    !active.readOnly &&
+    !active.disabled &&
+    (active.type === "text" || active.type === "search" || active.type === "url")
+  ) {
+    const start = active.selectionStart ?? active.value.length;
+    const end = active.selectionEnd ?? active.value.length;
+    const before = active.value.slice(0, start);
+    const after = active.value.slice(end);
+    const prefix = before.length > 0 && !/\s$/.test(before) ? " " : "";
+    const nextValue = `${before}${prefix}${text}${after}`;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+    if (setter) {
+      setter.call(active, nextValue);
+      const nextCursor = start + prefix.length + text.length;
+      active.setSelectionRange(nextCursor, nextCursor);
+      active.dispatchEvent(new Event("input", { bubbles: true }));
+      return true;
+    }
+  }
+  return false;
+}
+
   const appendTranscript = useCallback((text: string) => {
     const clean = text.trim();
     if (!clean) return;
+
+    // 1. Insert directly at cursor if user is typing in any textarea/input (Text, Sticky, Shape, AI Chat, Table, etc.)
+    if (insertIntoFocusedEditable(clean)) {
+      return;
+    }
+
     const state = useNotebookDoc.getState();
     const pageId = state.activePageId;
     if (!pageId) return;
@@ -70,7 +120,7 @@ export function VoiceRecorderBar({ open, onClose }: VoiceRecorderBarProps) {
     if (!page) return;
     const pageElements = state.elementsByPage[pageId] ?? [];
 
-    // If user selected a single Text or Sticky element, dictate straight into it.
+    // 2. If user selected a single Text, Sticky, or Shape element, dictate straight into it.
     if (state.selectedIds.length === 1) {
       const selected = pageElements.find((el) => el.id === state.selectedIds[0]);
       if (selected && (selected.content.kind === "text" || selected.content.kind === "sticky")) {
@@ -88,6 +138,22 @@ export function VoiceRecorderBar({ open, onClose }: VoiceRecorderBarProps) {
               selected.height,
               Math.ceil(nextText.length / 52) * 28 + 36,
             ),
+          },
+          false,
+        );
+        return;
+      }
+      if (selected && selected.content.kind === "shape") {
+        const previous = (selected.content.label ?? "").trim();
+        const nextLabel = previous ? `${previous} ${clean}` : clean;
+        state.updateElement(
+          selected.id,
+          {
+            content: {
+              kind: "shape",
+              shape: selected.content.shape,
+              label: nextLabel,
+            },
           },
           false,
         );
@@ -423,6 +489,7 @@ export function VoiceRecorderBar({ open, onClose }: VoiceRecorderBarProps) {
     <div
       role="region"
       aria-label="Voice note recorder"
+      onMouseDown={(event) => event.preventDefault()}
       className="fixed left-1/2 top-16 z-40 flex max-w-[calc(100vw-16px)] -translate-x-1/2 flex-col items-center gap-1.5"
     >
       <div className="flex flex-wrap items-center justify-center gap-2 rounded-full border border-ai/40 bg-surface/95 px-3 py-1.5 shadow-lift backdrop-blur-md sm:gap-2.5 sm:px-4 sm:py-2">

@@ -198,7 +198,7 @@ export function FloatingDrawingDock() {
   const isVertical = dockPosition === "left" || dockPosition === "right";
   const posClasses =
     dockPosition === "bottom"
-      ? "bottom-4 left-1/2 -translate-x-1/2 flex-row"
+      ? "bottom-[calc(1rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 flex-row"
       : dockPosition === "left"
         ? "left-4 top-1/2 -translate-y-1/2 flex-col"
         : "right-4 top-1/2 -translate-y-1/2 flex-col";
@@ -210,7 +210,7 @@ export function FloatingDrawingDock() {
 
   const popoverPosition =
     dockPosition === "bottom"
-      ? "bottom-16 left-1/2 -translate-x-1/2"
+      ? "bottom-[calc(4.5rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2"
       : dockPosition === "left"
         ? "left-16 top-1/2 -translate-y-1/2"
         : "right-16 top-1/2 -translate-y-1/2";

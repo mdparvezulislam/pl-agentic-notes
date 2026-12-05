@@ -143,13 +143,9 @@ textarea {
   padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
 }
 
+/* Pure insets: zero unless the device actually reports one. */
 @utility pt-safe {
-  padding-top: max(0.25rem, env(safe-area-inset-top));
-}
-
-@utility px-safe {
-  padding-left: max(0.75rem, env(safe-area-inset-left));
-  padding-right: max(0.75rem, env(safe-area-inset-right));
+  padding-top: env(safe-area-inset-top);
 }
 
 /* Viewport height that accounts for mobile browser chrome. */

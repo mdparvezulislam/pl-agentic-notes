@@ -201,7 +201,7 @@ export function WorkspaceHeader({
   );
 
   return (
-    <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-1.5 border-b border-line bg-surface/95 px-2 backdrop-blur-sm sm:gap-2 sm:px-3">
+    <header className="sticky top-0 z-30 flex min-h-14 shrink-0 items-center justify-between gap-1.5 border-b border-line bg-surface/95 px-2 pt-safe backdrop-blur-md sm:gap-2 sm:px-3 supports-[backdrop-filter]:bg-surface/85">
       {/* Left: nav + editable title + save status */}
       <div className="flex min-w-0 items-center gap-1 sm:gap-1.5">
         <Link

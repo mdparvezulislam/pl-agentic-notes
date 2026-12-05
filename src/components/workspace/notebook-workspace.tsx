@@ -832,7 +832,7 @@ export function NotebookWorkspace({
       {/* Phones/tablets: the AI panel is a full-width overlay, not a split pane. */}
       {drawerVisible && !isDesktop && (
         <div
-          className="fixed inset-x-0 bottom-0 top-14 z-40 flex border-t border-line bg-surface md:hidden"
+          className="fixed inset-x-0 bottom-0 top-[calc(3.5rem+env(safe-area-inset-top))] z-40 flex border-t border-line bg-surface md:hidden"
           role="dialog"
           aria-modal="true"
           aria-label="AI agent"

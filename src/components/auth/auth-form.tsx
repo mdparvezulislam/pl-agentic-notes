@@ -86,24 +86,26 @@ function inputClass(hasError: boolean): string {
 
 function AuthShell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="grid min-h-screen grid-cols-1 bg-paper text-ink lg:grid-cols-2">
-      <div className="flex flex-col justify-between px-5 py-8 sm:px-10">
+    <div className="grid min-h-app grid-cols-1 bg-paper text-ink lg:grid-cols-[1fr_1.05fr]">
+      <div className="flex flex-col justify-between px-5 pb-8 pt-5 sm:px-10 sm:py-8">
         <div className="flex items-center justify-between">
-          <Link href="/" className="flex items-center gap-2.5">
+          <Link href="/" className="flex items-center gap-2.5" aria-label={`${STRINGS.brandName} home`}>
             <span className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--radius-sm)] bg-accent text-sm font-semibold text-white">
               PL
             </span>
-            <span className="text-base font-semibold tracking-tight">{STRINGS.brandName}</span>
+            <span className="text-app-base font-semibold tracking-tight sm:text-app-lg">
+              {STRINGS.brandName}
+            </span>
           </Link>
           <ThemeToggle />
         </div>
 
-        <div className="mx-auto w-full max-w-[420px] py-10">{children}</div>
+        <div className="mx-auto w-full max-w-[420px] py-8 sm:py-10">{children}</div>
 
-        <p className="text-xs text-muted">Projukti Labs · Paper &amp; Ink Smart Notebook</p>
+        <p className="text-app-xs text-muted">Projukti Labs · Paper &amp; Ink Smart Notebook</p>
       </div>
 
-      {/* Right: paper preview, built from tokens + gradients (no images). */}
+      {/* Right: a ruled notebook sheet with one AI note on it — desktop only. */}
       <aside className="relative hidden items-center justify-center overflow-hidden border-l border-line bg-paper-deep p-12 lg:flex">
         <div
           aria-hidden="true"
@@ -113,7 +115,19 @@ function AuthShell({ children }: { children: React.ReactNode }) {
               "radial-gradient(60% 50% at 20% 10%, var(--accent-tint) 0%, transparent 70%), radial-gradient(55% 45% at 85% 85%, var(--ai-tint) 0%, transparent 72%), linear-gradient(160deg, var(--paper-deep) 0%, var(--paper) 100%)",
           }}
         />
-        <div className="relative w-full max-w-md rotate-[-1.2deg] rounded-[var(--radius-lg)] border border-line bg-surface p-8 shadow-paper">
+        {/* Ruled paper + red margin line, drawn with gradients (no image payload). */}
+        <div
+          aria-hidden="true"
+          className="absolute inset-0"
+          style={{
+            backgroundImage:
+              "repeating-linear-gradient(to bottom, transparent 0 31px, var(--line) 31px 32px), linear-gradient(to right, transparent 0 63px, color-mix(in oklab, var(--danger) 35%, transparent) 63px 64px, transparent 64px)",
+            backgroundPosition: "center",
+            maskImage: "radial-gradient(80% 70% at 50% 50%, black 30%, transparent 100%)",
+            WebkitMaskImage: "radial-gradient(80% 70% at 50% 50%, black 30%, transparent 100%)",
+          }}
+        />
+        <div className="relative w-full max-w-md rotate-[-1.2deg] rounded-[var(--radius-lg)] border border-line bg-surface p-8 shadow-lift">
           <div className="flex items-center justify-between border-b border-line pb-3">
             <span className="text-xs font-medium text-muted">Physics · Lecture 04</span>
             <span className="inline-flex items-center gap-1 rounded-full bg-ai-tint px-2.5 py-0.5 text-xs font-medium text-ai">
@@ -243,10 +257,10 @@ export function AuthForm({ mode, googleEnabled = false, next, notice }: AuthForm
 
   return (
     <AuthShell>
-      <h1 className="text-2xl font-semibold tracking-tight">
+      <h1 className="text-app-2xl font-semibold tracking-tight sm:text-app-3xl">
         {isRegister ? STRINGS.auth.signUpTitle : STRINGS.auth.signInTitle}
       </h1>
-      <p lang="bn" className="mt-1.5 text-sm text-ink-soft">
+      <p lang="bn" className="mt-1.5 text-app-base leading-[1.7] text-ink-soft">
         {isRegister ? STRINGS.auth.signUpBn : STRINGS.auth.signInBn}
       </p>
 
@@ -462,8 +476,8 @@ export function ForgotPasswordScreen({ emailConfigured }: ForgotPasswordScreenPr
         Back to sign in
       </Link>
 
-      <h1 className="mt-4 text-2xl font-semibold tracking-tight">Reset your password</h1>
-      <p lang="bn" className="mt-1.5 text-sm text-ink-soft">
+      <h1 className="mt-4 text-app-2xl font-semibold tracking-tight">Reset your password</h1>
+      <p lang="bn" className="mt-1.5 text-app-base leading-[1.7] text-ink-soft">
         আপনার অ্যাকাউন্টের ইমেইল দিন — আমরা একটি রিসেট লিংক পাঠাব।
       </p>
 
@@ -600,8 +614,8 @@ export function ResetPasswordScreen({ token, invalidToken = false }: ResetPasswo
         Back to sign in
       </Link>
 
-      <h1 className="mt-4 text-2xl font-semibold tracking-tight">Choose a new password</h1>
-      <p lang="bn" className="mt-1.5 text-sm text-ink-soft">
+      <h1 className="mt-4 text-app-2xl font-semibold tracking-tight">Choose a new password</h1>
+      <p lang="bn" className="mt-1.5 text-app-base leading-[1.7] text-ink-soft">
         নতুন পাসওয়ার্ড দিন (কমপক্ষে ৮ অক্ষর)। রিসেট করার পর আবার লগইন করতে হবে।
       </p>
 
