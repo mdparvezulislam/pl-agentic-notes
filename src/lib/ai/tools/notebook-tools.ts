@@ -20,7 +20,7 @@ export interface NotebookToolContext {
   createdPages: AgentPageInfo[];
 }
 
-export type NotebookToolName = "add_element" | "update_element" | "create_page";
+export type NotebookToolName = "add_elements" | "add_element" | "update_element" | "create_page";
 
 /**
  * Write-mode tools. Every mutation goes through `apply.ts`, which validates the
@@ -28,6 +28,29 @@ export type NotebookToolName = "add_element" | "update_element" | "create_page";
  */
 export function buildNotebookTools(ctx: NotebookToolContext): ToolSet {
   return {
+    add_elements: tool({
+      description:
+        "Preferred: write multiple structured blocks (up to 12) to a notebook page in ONE call to save time and tokens. " +
+        "Do NOT pass coordinates — placement decides x/y and auto-creates pages when full.",
+      inputSchema: z.object({
+        pageId: z.string().min(1).optional(),
+        elements: z.array(AgentElementInputSchema).min(1).max(12),
+      }),
+      execute: async ({ pageId, elements }) => {
+        const targetPageId = pageId ?? ctx.pageId;
+        const result = await applyAgentElements({
+          userId: ctx.userId,
+          notebookId: ctx.notebookId,
+          pageId: targetPageId,
+          agentRunId: ctx.agentRunId,
+          items: elements,
+          pagesAlreadyCreated: ctx.createdPages.length,
+        });
+        ctx.createdPages.push(...result.pages);
+        return { ...result, runId: ctx.agentRunId };
+      },
+    }),
+
     add_element: tool({
       description:
         "Write one structured block (heading/paragraph, sticky, list, table, code, equation, link, divider or diagram) to a notebook page. " +

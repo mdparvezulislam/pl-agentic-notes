@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db";
 import { notebooks, pageElements, pages } from "@/db/schema";
@@ -123,29 +123,17 @@ export async function PATCH(
         );
     }
 
-    for (const el of input.upserts) {
+    if (input.upserts.length > 0) {
+      const now = new Date();
       await db
         .insert(pageElements)
-        .values({
-          id: el.id,
-          pageId: input.pageId,
-          // `userId` is always the current writer — never trusted from the body.
-          userId: user.id,
-          type: el.type,
-          x: el.x,
-          y: el.y,
-          width: el.width,
-          height: el.height,
-          rotation: el.rotation,
-          zIndex: el.zIndex,
-          content: el.content,
-          style: el.style,
-          createdBy: el.createdBy,
-          updatedAt: new Date(),
-        })
-        .onConflictDoUpdate({
-          target: pageElements.id,
-          set: {
+        .values(
+          input.upserts.map((el) => ({
+            id: el.id,
+            pageId: input.pageId,
+            // `userId` is always the current writer — never trusted from the body.
+            userId: user.id,
+            type: el.type,
             x: el.x,
             y: el.y,
             width: el.width,
@@ -154,25 +142,42 @@ export async function PATCH(
             zIndex: el.zIndex,
             content: el.content,
             style: el.style,
-            updatedAt: new Date(),
+            createdBy: el.createdBy,
+            updatedAt: now,
+          })),
+        )
+        .onConflictDoUpdate({
+          target: pageElements.id,
+          set: {
+            x: sql`excluded.x`,
+            y: sql`excluded.y`,
+            width: sql`excluded.width`,
+            height: sql`excluded.height`,
+            rotation: sql`excluded.rotation`,
+            zIndex: sql`excluded.z_index`,
+            content: sql`excluded.content`,
+            style: sql`excluded.style`,
+            updatedAt: sql`excluded.updated_at`,
           },
         });
     }
 
     const nextVersion = page.version + 1;
-    await db
-      .update(pages)
-      .set({ version: nextVersion, updatedAt: new Date() })
-      .where(eq(pages.id, input.pageId));
-
-    // Collaborators write too, so only scope by notebook id here.
-    await db
-      .update(notebooks)
-      .set({ updatedAt: new Date() })
-      .where(eq(notebooks.id, notebookId));
+    const savedAt = new Date();
+    await Promise.all([
+      db
+        .update(pages)
+        .set({ version: nextVersion, updatedAt: savedAt })
+        .where(eq(pages.id, input.pageId)),
+      // Collaborators write too, so only scope by notebook id here.
+      db
+        .update(notebooks)
+        .set({ updatedAt: savedAt })
+        .where(eq(notebooks.id, notebookId)),
+    ]);
 
     return NextResponse.json({
-      savedAt: new Date().toISOString(),
+      savedAt: savedAt.toISOString(),
       version: nextVersion,
     });
   } catch (err) {

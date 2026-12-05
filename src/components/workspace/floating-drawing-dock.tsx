@@ -446,7 +446,9 @@ export function FloatingDrawingDock() {
 
       <div
         className={`flex items-center gap-1.5 rounded-[var(--radius-xl)] border border-line-strong bg-surface/95 px-3 py-2 shadow-tool backdrop-blur-md ${
-          isVertical ? "flex-col" : "flex-row"
+          isVertical
+            ? "flex-col"
+            : "max-w-[calc(100vw-24px)] flex-row overflow-x-auto"
         }`}
       >
         <span className="sr-only" aria-live="polite">
@@ -624,9 +626,9 @@ export function FloatingDrawingDock() {
           }}
           title="Move dock (bottom / left / right)"
           aria-label="Move tool dock position"
-          className="hidden h-7 items-center rounded-[var(--radius-sm)] border border-line px-2 text-[10px] font-medium capitalize text-muted hover:bg-paper-deep sm:inline-flex"
+          className="hidden h-7 shrink-0 items-center rounded-[var(--radius-sm)] border border-line px-2 text-[10px] font-medium capitalize text-muted hover:bg-paper-deep sm:inline-flex"
         >
-          {dockPosition}
+          {dockPosition === "bottom" ? "Dock: Bottom" : dockPosition === "left" ? "Dock: Left" : "Dock: Right"}
         </button>
       </div>
     </div>

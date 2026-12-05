@@ -3,7 +3,7 @@
   "name": "pl-agentic-notebook",
   "compatibility_date": "2026-12-04",
   "compatibility_flags": ["nodejs_compat", "nodejs_compat_populate_process_env"],
-  "main": "vinext/server/app-router-entry",
+  "main": "./src/cf-worker.ts",
   "assets": {
     "not_found_handling": "none",
     "binding": "ASSETS"

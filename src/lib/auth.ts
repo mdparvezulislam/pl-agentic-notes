@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { headers } from "next/headers";
@@ -138,7 +139,7 @@ export function getAuth() {
   });
 }
 
-export async function getSession() {
+export const getSession = cache(async () => {
   const auth = getAuth();
   const hdrs = await headers();
   const session = await auth.api.getSession({ headers: hdrs });
@@ -153,7 +154,7 @@ export async function getSession() {
 
   if (!dbUser) return null;
   return { session: session.session, user: dbUser };
-}
+});
 
 export async function requireUser() {
   const ctx = await getSession();
