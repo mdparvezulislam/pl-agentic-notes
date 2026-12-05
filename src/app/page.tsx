@@ -5,7 +5,6 @@ import {
   ArrowRight01Icon,
   Books01Icon,
   BrowserIcon,
-  Calendar01Icon,
   CheckmarkCircle02Icon,
   CloudIcon,
   File01Icon,
@@ -18,6 +17,7 @@ import {
 import { ThemeToggle } from "@/components/common/theme-toggle";
 import { getEnv, getPlanPricing } from "@/lib/env";
 import { PAGE_TEMPLATES, type PageTemplateDef } from "@/lib/notebooks/templates";
+import { INSERT_LAYOUT_PRESETS } from "@/lib/notebooks/insert-layouts";
 import { PLAN_LIMITS } from "@/lib/quotas";
 
 export const metadata: Metadata = {
@@ -27,45 +27,45 @@ export const metadata: Metadata = {
 const FEATURES = [
   {
     icon: SparklesIcon,
-    title: "AI agent that writes",
+    title: "AI Agent + Auto-Suggest",
     description:
-      "Ask in Bangla or English. The agent researches, writes formatted notes and diagrams into free space — never on top of your writing.",
-    helperBn: "এজেন্ট লিখে দেয় — আপনার লেখার উপরে নয়, ফাঁকা জায়গায়।",
+      "Subject-aware prompt suggestions, 1-click layout generation, and structured notes written into open space or a new page automatically.",
+    helperBn: "বিষয় ও পেজ বুঝে AI নিজেই প্রম্পট সাজেশন দেয় এবং ফাঁকা জায়গায় নোট সাজিয়ে লেখে।",
+  },
+  {
+    icon: Grid02Icon,
+    title: "20+ Ready Insert Layouts",
+    description:
+      "Cornell Notes, CQ & MCQ, Formula Sheet, Lesson Plan, Kanban Board, SWOT 2×2, Bug Report, API Spec & Daily Routine — insert in 1 click.",
+    helperBn: "শিক্ষার্থী, শিক্ষক ও ডেভেলপারদের জন্য ২০+ রেডি লেআউট — ১ ক্লিকে ইনসার্ট ও Ctrl+Z আনডু।",
   },
   {
     icon: Pen01Icon,
-    title: "Canvas + 3D tools",
+    title: "Smart Canvas & Shapes",
     description:
-      "Pressure pen, pencil, highlighter, shapes, sticky notes and a paper-feel canvas with undo grouped per action.",
-    helperBn: "কলম, পেন্সিল, হাইলাইটার, শেপ ও স্টিকি নোট — আসল কাগজের অনুভূতি।",
+      "Select-first workflow, centered text inside shapes, live diagram connectors, KaTeX equations, sticky notes, and full keyboard shortcuts.",
+    helperBn: "সহজ মুভ, শেপের ভেতরে সেন্টার্ড টেক্সট, ডায়াগ্রাম কানেক্টর ও শর্টকাট (Ctrl+S/Z/Y/T)।",
   },
   {
     icon: File01Icon,
-    title: "PDF study assistant",
+    title: "PDF Study Assistant",
     description:
-      "Upload a lecture sheet, ask questions, and get cited answers written straight into the notebook.",
-    helperBn: "লেকচার শিট আপলোড করে প্রশ্ন করুন — সূত্রসহ উত্তর নোটে লেখা হবে।",
+      "Upload a lecture sheet, ask questions, and get cited answers with exact page numbers written straight into your notebook.",
+    helperBn: "লেকচার শিট আপলোড করে প্রশ্ন করুন — পেজ নম্বরসহ উত্তর সরাসরি নোটে লেখা হবে।",
   },
   {
     icon: BrowserIcon,
-    title: "Cloud browser research",
+    title: "Cloud Browser & Schedules",
     description:
-      "A real browser opens live sites, extracts what matters and leaves a sourced summary on the page.",
-    helperBn: "ক্লাউড ব্রাউজার লাইভ ওয়েব থেকে তথ্য এনে সূত্রসহ সারসংক্ষেপ লিখে দেয়।",
-  },
-  {
-    icon: Calendar01Icon,
-    title: "Scheduled notebooks",
-    description:
-      "Daily or weekly routines run on schedule — morning news, revision digests, project check-ins.",
-    helperBn: "প্রতিদিন বা সাপ্তাহিক রুটিন নিজে নিজেই চলবে — সকালের নিউজ, রিভিশন ডাইজেস্ট।",
+      "Open live websites for sourced research or schedule daily and weekly automated notebook digests that run on their own.",
+    helperBn: "ক্লাউড ব্রাউজারে রিসার্চ এবং প্রতিদিনের রুটিন বা রিভিশন শিডিউল করুন।",
   },
   {
     icon: Mic01Icon,
-    title: "Voice notes & AI cursor",
+    title: "Bangla Voice & Public Share",
     description:
-      "Speak Bangla or English and watch notes appear. Select any handwriting and press Explain for a short AI sticky.",
-    helperBn: "বাংলা বা ইংরেজিতে বলুন — নোট তৈরি হবে। হাতের লেখা সিলেক্ট করে Explain চাপুন।",
+      "Speak Bangla or English into notes, zoom smoothly on mobile full-screen, and share read-only or editable links with anyone.",
+    helperBn: "বাংলা ভয়েস নোট, মোবাইল ফুল-স্ক্রিন জুম ও পাবলিক শেয়ার লিংক — লগইন ছাড়াই দেখা যাবে।",
   },
 ] as const;
 
@@ -377,16 +377,16 @@ export default function HomePage() {
 
               <dl className="mt-8 flex flex-wrap gap-x-8 gap-y-3 border-t border-line pt-5 text-sm">
                 <div>
-                  <dt className="text-xs text-muted">Templates</dt>
-                  <dd className="font-semibold text-ink">17 paper styles</dd>
+                  <dt className="text-xs text-muted">Layouts &amp; Paper</dt>
+                  <dd className="font-semibold text-ink">{INSERT_LAYOUT_PRESETS.length} layouts · {PAGE_TEMPLATES.length} papers</dd>
                 </div>
                 <div>
                   <dt className="text-xs text-muted">Languages</dt>
                   <dd className="font-semibold text-ink">Bangla + English</dd>
                 </div>
                 <div>
-                  <dt className="text-xs text-muted">Exports</dt>
-                  <dd className="font-semibold text-ink">PNG · PDF · ZIP</dd>
+                  <dt className="text-xs text-muted">Share &amp; Export</dt>
+                  <dd className="font-semibold text-ink">Public link · PNG · PDF · ZIP</dd>
                 </div>
               </dl>
             </div>
@@ -455,6 +455,40 @@ export default function HomePage() {
                 <TemplateThumb key={template.id} template={template} />
               ))}
             </ul>
+
+            <div className="mt-10 border-t border-line pt-8">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-base font-semibold text-ink">
+                    {INSERT_LAYOUT_PRESETS.length} Ready-Built Insert Layouts
+                  </h3>
+                  <p lang="bn" className="text-xs text-ink-soft">
+                    শিক্ষার্থী, শিক্ষক, ডেভেলপার ও দৈনন্দিন কাজের জন্য ১-ক্লিকে পেজে বা AI দিয়ে তৈরি করুন।
+                  </p>
+                </div>
+                <span className="rounded-full border border-line bg-surface px-3 py-1 text-xs font-medium text-muted">
+                  Study · Teacher · Planning · Analysis · Tech · Daily
+                </span>
+              </div>
+              <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-5">
+                {INSERT_LAYOUT_PRESETS.slice(0, 10).map((preset) => (
+                  <div
+                    key={preset.id}
+                    className="rounded-[var(--radius-md)] border border-line bg-surface p-3 shadow-paper"
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="truncate text-xs font-semibold text-ink">{preset.name}</span>
+                      <span className="shrink-0 rounded bg-paper-deep px-1.5 py-0.5 text-[9px] font-medium text-muted">
+                        {preset.badge}
+                      </span>
+                    </div>
+                    <p lang="bn" className="mt-1 truncate text-[11px] font-medium text-ink-soft">
+                      {preset.nameBn}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
           </div>
         </section>
 
@@ -752,7 +786,7 @@ export default function HomePage() {
 
         <div className="border-t border-line">
           <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-5 text-xs text-muted sm:flex-row sm:items-center sm:justify-between sm:px-6">
-            <p>© {new Date().getFullYear()} Projukti Labs · PL Agentic Notebook</p>
+            <p>© {new Date().getFullYear()} PL Agentic Notebook · by Projukti Labs</p>
             <p lang="bn">বাংলাদেশের শিক্ষার্থী, শিক্ষক ও ক্রিয়েটরদের জন্য তৈরি।</p>
           </div>
         </div>

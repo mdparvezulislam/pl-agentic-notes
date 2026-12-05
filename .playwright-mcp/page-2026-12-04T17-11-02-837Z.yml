@@ -1,1 +1,0 @@
-- generic [active] [ref=f2e1]: "{\"ok\":true,\"service\":\"pl-agentic-notebook\",\"role\":\"all\",\"version\":\"0.1.0\",\"timestamp\":\"2026-12-04T17:11:02.793Z\",\"checks\":{\"database\":false,\"auth\":false,\"storage\":false,\"ai\":false,\"jobs\":false,\"browser\":false,\"voice\":false,\"billing\":false}}"

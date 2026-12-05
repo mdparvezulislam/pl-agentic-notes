@@ -8,14 +8,15 @@ dist/
 build/
 .vercel/
 .vinext/
+.wrangler/
 .cloudflare/
 out/
 
 # env
 .env
-.env.local
-.env.*.local
+.env.*
 .dev.vars
+.dev.vars.*
 !.env.example
 
 # tests
