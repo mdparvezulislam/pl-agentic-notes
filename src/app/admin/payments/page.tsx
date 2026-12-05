@@ -58,7 +58,7 @@ export default function AdminPaymentsPage() {
           <div className="flex items-center gap-3">
             <Link
               href="/dashboard"
-              className="rounded-[var(--radius-sm)] border border-line px-2.5 py-1.5 text-xs font-medium text-ink-soft hover:bg-paper-deep"
+              className="inline-flex h-10 items-center rounded-[var(--radius-sm)] border border-line px-3 text-xs font-medium text-ink-soft hover:bg-paper-deep sm:h-8"
             >
               ← Dashboard
             </Link>
@@ -94,7 +94,7 @@ export default function AdminPaymentsPage() {
                   <tr key={r.payment.id} className="border-b border-line/60">
                     <td className="py-2.5 pr-4">
                       <p className="font-medium text-ink">{r.userName}</p>
-                      <p className="text-[11px] text-muted">{r.userEmail}</p>
+                      <p className="text-xs text-muted">{r.userEmail}</p>
                     </td>
                     <td className="py-2.5 pr-4 capitalize">{r.payment.planType}</td>
                     <td className="py-2.5 pr-4">৳{r.payment.amountBdt}</td>
@@ -107,14 +107,14 @@ export default function AdminPaymentsPage() {
                           <button
                             type="button"
                             onClick={() => void handleAction(r.payment.id, "approve")}
-                            className="rounded bg-success px-2.5 py-1 text-[11px] font-medium text-white"
+                            className="inline-flex h-9 items-center rounded bg-success px-3 text-xs font-medium text-white sm:h-7 sm:px-2.5"
                           >
                             Approve
                           </button>
                           <button
                             type="button"
                             onClick={() => void handleAction(r.payment.id, "reject")}
-                            className="rounded bg-danger px-2.5 py-1 text-[11px] font-medium text-white"
+                            className="inline-flex h-9 items-center rounded bg-danger px-3 text-xs font-medium text-white sm:h-7 sm:px-2.5"
                           >
                             Reject
                           </button>

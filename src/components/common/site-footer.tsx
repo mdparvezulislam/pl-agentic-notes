@@ -24,17 +24,17 @@ export function SiteFooter() {
           <p lang="bn" className="mt-3 text-app-base leading-[1.75] text-ink-soft">
             প্রযুক্তি ল্যাবসের এজেন্টিক নোটবুক — বাংলা ও ইংরেজিতে স্মার্ট নোট, ড্রয়িং ও AI রিসার্চ।
           </p>
-          <div className="mt-3 flex flex-wrap gap-2 text-app-2xs text-muted">
+          <div className="mt-3 flex flex-wrap gap-2 text-xs text-muted">
             <span className="inline-flex items-center gap-1 rounded-full border border-line px-2.5 py-1">
-              <HugeiconsIcon icon={CloudIcon} size={12} strokeWidth={1.8} />
+              <HugeiconsIcon icon={CloudIcon} size={13} strokeWidth={1.8} />
               Cloud-first
             </span>
             <span className="inline-flex items-center gap-1 rounded-full border border-line px-2.5 py-1">
-              <HugeiconsIcon icon={Books01Icon} size={12} strokeWidth={1.8} />
+              <HugeiconsIcon icon={Books01Icon} size={13} strokeWidth={1.8} />
               Paper templates
             </span>
             <span className="inline-flex items-center gap-1 rounded-full border border-line px-2.5 py-1">
-              <HugeiconsIcon icon={Note01Icon} size={12} strokeWidth={1.8} />
+              <HugeiconsIcon icon={Note01Icon} size={13} strokeWidth={1.8} />
               Agent notes
             </span>
           </div>
@@ -43,19 +43,19 @@ export function SiteFooter() {
         <nav aria-label="Footer" className="grid grid-cols-2 gap-x-10 gap-y-6 text-app-base sm:grid-cols-3">
           <div>
             <p className="text-app-xs font-semibold uppercase tracking-wide text-muted">Product</p>
-            <ul className="mt-2 space-y-1.5">
+            <ul className="mt-2 space-y-0.5 sm:space-y-1.5">
               <li>
-                <a href="/#features" className="inline-flex py-1.5 text-ink-soft hover:text-ink hover:underline">
+                <a href="/#features" className="inline-flex min-h-[44px] items-center text-ink-soft hover:text-ink hover:underline sm:min-h-0 sm:py-1.5">
                   Features
                 </a>
               </li>
               <li>
-                <a href="/#templates" className="inline-flex py-1.5 text-ink-soft hover:text-ink hover:underline">
+                <a href="/#templates" className="inline-flex min-h-[44px] items-center text-ink-soft hover:text-ink hover:underline sm:min-h-0 sm:py-1.5">
                   Templates
                 </a>
               </li>
               <li>
-                <Link href="/pricing" className="inline-flex py-1.5 text-ink-soft hover:text-ink hover:underline">
+                <Link href="/pricing" className="inline-flex min-h-[44px] items-center text-ink-soft hover:text-ink hover:underline sm:min-h-0 sm:py-1.5">
                   Pricing
                 </Link>
               </li>
@@ -63,19 +63,19 @@ export function SiteFooter() {
           </div>
           <div>
             <p className="text-app-xs font-semibold uppercase tracking-wide text-muted">Account</p>
-            <ul className="mt-2 space-y-1.5">
+            <ul className="mt-2 space-y-0.5 sm:space-y-1.5">
               <li>
-                <Link href="/login" className="inline-flex py-1.5 text-ink-soft hover:text-ink hover:underline">
+                <Link href="/login" className="inline-flex min-h-[44px] items-center text-ink-soft hover:text-ink hover:underline sm:min-h-0 sm:py-1.5">
                   Sign in
                 </Link>
               </li>
               <li>
-                <Link href="/register" className="inline-flex py-1.5 text-ink-soft hover:text-ink hover:underline">
+                <Link href="/register" className="inline-flex min-h-[44px] items-center text-ink-soft hover:text-ink hover:underline sm:min-h-0 sm:py-1.5">
                   Create account
                 </Link>
               </li>
               <li>
-                <Link href="/forgot-password" className="inline-flex py-1.5 text-ink-soft hover:text-ink hover:underline">
+                <Link href="/forgot-password" className="inline-flex min-h-[44px] items-center text-ink-soft hover:text-ink hover:underline sm:min-h-0 sm:py-1.5">
                   Forgot password
                 </Link>
               </li>
@@ -83,14 +83,14 @@ export function SiteFooter() {
           </div>
           <div>
             <p className="text-app-xs font-semibold uppercase tracking-wide text-muted">Help</p>
-            <ul className="mt-2 space-y-1.5">
+            <ul className="mt-2 space-y-0.5 sm:space-y-1.5">
               <li>
-                <a href="/#faq" className="inline-flex py-1.5 text-ink-soft hover:text-ink hover:underline">
+                <a href="/#faq" className="inline-flex min-h-[44px] min-w-[44px] items-center text-ink-soft hover:text-ink hover:underline sm:min-h-0 sm:min-w-0 sm:py-1.5">
                   FAQ
                 </a>
               </li>
               <li>
-                <a href="mailto:support@projuktilabs.com" className="inline-flex py-1.5 text-ink-soft hover:text-ink hover:underline">
+                <a href="mailto:support@projuktilabs.com" className="inline-flex min-h-[44px] items-center text-ink-soft hover:text-ink hover:underline sm:min-h-0 sm:py-1.5">
                   Support
                 </a>
               </li>

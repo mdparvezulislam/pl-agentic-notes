@@ -118,9 +118,9 @@ export function NotebookWorkspace({
     });
   }, [hydrate, notebookId, notebookTitle, initialPages, initialElements]);
 
-  // Sidebar starts collapsed on phones so the canvas is never squeezed.
+  // Sidebar starts collapsed on phones so the canvas is never squeezed, and open on desktop.
   useEffect(() => {
-    if (!isDesktop) setSidebarOpen(false);
+    setSidebarOpen(isDesktop);
   }, [isDesktop]);
 
   const flushDirty = useCallback(async () => {

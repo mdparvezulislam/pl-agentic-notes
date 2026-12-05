@@ -9,6 +9,7 @@ import {
 } from "@hugeicons/core-free-icons";
 import { toast } from "sonner";
 import { ModalShell, ModalHeader } from "@/components/dashboard/modal-shell";
+import { CHANGELOG_VERSION } from "@/lib/changelog";
 
 export interface ChangelogEntry {
   date: string;
@@ -18,8 +19,7 @@ export interface ChangelogEntry {
   itemsBn: string[];
 }
 
-/** Bump `version` when adding entries; the dot shows until the user opens this. */
-export const CHANGELOG_VERSION = "2026-12-05";
+export { CHANGELOG_VERSION };
 
 export const WHATS_NEW: ChangelogEntry[] = [
   {

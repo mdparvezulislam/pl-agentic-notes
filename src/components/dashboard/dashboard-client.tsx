@@ -33,7 +33,7 @@ import type {
 } from "@/components/dashboard/schedule-form-card";
 import { describeCron } from "@/lib/cron/cron-expr";
 import { toBanglaDigits, type PlanCard, type PlanId } from "@/lib/billing/plans";
-import { CHANGELOG_VERSION } from "@/components/dashboard/whats-new-dialog";
+import { CHANGELOG_VERSION } from "@/lib/changelog";
 
 const CreateNotebookModal = dynamic(
   () => import("@/components/dashboard/create-notebook-modal").then((m) => m.CreateNotebookModal),
@@ -158,7 +158,7 @@ const STATUS_TONE: Record<string, string> = {
 function StatusPill({ status }: { status: string }) {
   return (
     <span
-      className={`rounded-full px-2 py-0.5 text-[11px] font-semibold capitalize ${
+      className={`rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize ${
         STATUS_TONE[status] ?? "bg-paper-deep text-muted"
       }`}
     >
@@ -183,10 +183,10 @@ function UsageMeter({
   const percent = unlimited || limit <= 0 ? 0 : Math.min(100, Math.round((used / limit) * 100));
   const nearLimit = !unlimited && limit > 0 && used >= limit * 0.9;
   return (
-    <div className="min-w-[150px] flex-1">
+    <div className="min-w-0 flex-1">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] font-medium text-ink-soft">{label}</span>
-        <span className="text-[11px] text-muted">
+        <span className="text-xs font-medium text-ink-soft">{label}</span>
+        <span className="tnum text-xs text-muted">
           {unlimited ? `${toBanglaDigits(used)} / ∞` : `${toBanglaDigits(used)} / ${toBanglaDigits(limit)}`}
         </span>
       </div>
@@ -205,7 +205,7 @@ function UsageMeter({
           style={{ width: `${unlimited ? 100 : percent}%` }}
         />
       </div>
-      <p lang="bn" className="mt-0.5 text-[11px] text-muted">
+      <p lang="bn" className="mt-0.5 text-xs text-muted">
         {labelBn}
       </p>
     </div>
@@ -472,8 +472,8 @@ export function DashboardClient({
   return (
     <div className="min-h-screen bg-paper text-ink">
       <header className="sticky top-0 z-30 border-b border-line bg-surface/90 pt-safe backdrop-blur-md supports-[backdrop-filter]:bg-surface/80">
-        <div className="mx-auto flex h-12 max-w-7xl items-center justify-between gap-2 px-3 sm:h-14 sm:px-6">
-          <Link href="/dashboard" className="flex min-w-0 shrink-0 items-center gap-2">
+        <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-2 px-3 sm:px-6">
+          <Link href="/dashboard" className="flex min-h-[44px] min-w-0 shrink-0 items-center gap-2 sm:min-h-0">
             <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-sm)] bg-accent text-sm font-semibold text-white">
               PL
             </span>
@@ -496,7 +496,7 @@ export function DashboardClient({
                 onChange={(event) => setSearch(event.target.value)}
                 placeholder={STRINGS.nav.searchPlaceholder}
                 aria-label="Search notebooks"
-                className="h-10 w-full rounded-[var(--radius-md)] border border-line bg-paper pl-9 pr-3 text-sm text-ink placeholder:text-muted focus:border-accent focus:outline-none"
+                className="h-11 w-full rounded-[var(--radius-md)] border border-line bg-paper pl-9 pr-3 text-base text-ink placeholder:text-muted focus:border-accent focus:outline-none sm:text-sm"
               />
             </div>
           </div>
@@ -507,7 +507,7 @@ export function DashboardClient({
               onClick={() => setMobileSearchOpen((previous) => !previous)}
               aria-label="Toggle search"
               aria-expanded={mobileSearchOpen}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-[var(--radius-md)] border border-line bg-surface text-ink-soft hover:bg-paper-deep lg:hidden"
+              className="inline-flex h-11 w-11 items-center justify-center rounded-[var(--radius-md)] border border-line bg-surface text-ink-soft hover:bg-paper-deep sm:h-9 sm:w-9 lg:hidden"
             >
               <HugeiconsIcon icon={Search01Icon} size={18} />
             </button>
@@ -524,7 +524,7 @@ export function DashboardClient({
             <button
               type="button"
               onClick={() => setAgentOpen(true)}
-              className="inline-flex h-10 items-center gap-1.5 rounded-[var(--radius-md)] border border-ai/30 bg-ai-tint px-3 text-sm font-medium text-ai transition-colors hover:bg-ai-tint/70"
+              className="inline-flex h-11 items-center gap-1.5 rounded-[var(--radius-md)] border border-ai/30 bg-ai-tint px-3 text-sm font-medium text-ai transition-colors hover:bg-ai-tint/70 sm:h-9"
             >
               <HugeiconsIcon icon={SparklesIcon} size={17} />
               <span className="hidden md:inline">AI Agent</span>
@@ -540,7 +540,7 @@ export function DashboardClient({
                 aria-label="User menu"
                 aria-haspopup="menu"
                 aria-expanded={avatarOpen}
-                className="relative flex h-10 w-10 items-center justify-center rounded-full border border-line-strong bg-accent-tint text-xs font-semibold text-accent-ink focus-visible:outline-2 focus-visible:outline-accent"
+                className="relative flex h-11 w-11 items-center justify-center rounded-full border border-line-strong bg-accent-tint text-xs font-semibold text-accent-ink focus-visible:outline-2 focus-visible:outline-accent sm:h-9 sm:w-9"
               >
                 {initials}
                 {hasUnseenWhatsNew ? (
@@ -637,7 +637,7 @@ export function DashboardClient({
                 onChange={(event) => setSearch(event.target.value)}
                 placeholder={STRINGS.nav.searchPlaceholder}
                 aria-label="Search notebooks"
-                className="h-10 w-full rounded-[var(--radius-md)] border border-line bg-paper pl-9 pr-3 text-sm text-ink placeholder:text-muted focus:border-accent focus:outline-none"
+                className="h-11 w-full rounded-[var(--radius-md)] border border-line bg-paper pl-9 pr-3 text-base text-ink placeholder:text-muted focus:border-accent focus:outline-none sm:text-sm"
               />
             </div>
           </div>
@@ -657,14 +657,14 @@ export function DashboardClient({
             </p>
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <span
-                className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
                   usage.isPro ? "bg-ai-tint text-ai" : "border border-line bg-surface text-muted"
                 }`}
               >
                 {planLabel}
               </span>
               {usage.byo ? (
-                <span className="rounded-full bg-success/15 px-2.5 py-0.5 text-[11px] font-medium text-success">
+                <span className="rounded-full bg-success/15 px-2.5 py-0.5 text-xs font-medium text-success">
                   CloudHike connected · limits bypassed
                 </span>
               ) : null}
@@ -672,16 +672,16 @@ export function DashboardClient({
                 <button
                   type="button"
                   onClick={() => setWhatsNewOpen(true)}
-                  className="inline-flex items-center gap-1 rounded-full bg-ai-tint px-2.5 py-1.5 text-[11px] font-medium text-ai hover:opacity-90"
+                  className="inline-flex min-h-[40px] items-center gap-1 rounded-full bg-ai-tint px-3 py-1 text-xs font-medium text-ai hover:opacity-90 sm:min-h-[32px]"
                 >
-                  <HugeiconsIcon icon={SparklesIcon} size={12} />
+                  <HugeiconsIcon icon={SparklesIcon} size={13} />
                   What&apos;s new
                 </button>
               ) : null}
             </div>
           </div>
 
-          <div className="flex w-full max-w-xl flex-col gap-3 rounded-[var(--radius-lg)] border border-line bg-surface p-4 shadow-paper lg:w-auto lg:min-w-[360px]">
+          <div className="flex w-full max-w-xl flex-col gap-2.5 rounded-[var(--radius-lg)] border border-line bg-surface p-3.5 shadow-paper sm:gap-3 sm:p-4 lg:w-auto lg:min-w-[360px]">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-semibold text-ink">Usage this month</span>
               <button
@@ -689,12 +689,12 @@ export function DashboardClient({
                 onClick={() =>
                   usage.isPro ? router.push("/dashboard/billing") : openUpgrade(null)
                 }
-                className="inline-flex py-1 text-[11px] font-semibold text-accent hover:underline"
+                className="inline-flex min-h-[40px] items-center px-1 text-xs font-semibold text-accent hover:underline sm:min-h-0 sm:py-1"
               >
                 {usage.isPro ? "Manage plan" : "Upgrade"}
               </button>
             </div>
-            <div className="flex flex-col gap-3 sm:flex-row">
+            <div className="grid grid-cols-2 gap-3 sm:flex sm:flex-row">
               <UsageMeter
                 label="AI actions"
                 labelBn="AI অ্যাকশন"
@@ -711,7 +711,7 @@ export function DashboardClient({
               />
             </div>
             {!usage.isPro && !usage.byo ? (
-              <p lang="bn" className="text-[11px] leading-relaxed text-muted">
+              <p lang="bn" className="hidden text-xs leading-relaxed text-muted sm:block">
                 ফ্রি প্ল্যানে {toBanglaDigits(notebookQuota.limit ?? 2)}টি নোটবুক ও মাসে{" "}
                 {toBanglaDigits(usage.aiActionsLimit)}টি AI অ্যাকশন। Pro প্ল্যানে আনলিমিটেড নোটবুক,
                 বেশি AI ও শিডিউল টাস্ক।
@@ -739,7 +739,7 @@ export function DashboardClient({
                 role="tab"
                 aria-selected={activeTab === key}
                 onClick={() => setActiveTab(key)}
-                className={`flex-1 whitespace-nowrap rounded-[var(--radius-md)] px-3.5 py-1.5 text-app-base transition-all duration-150 sm:flex-none ${
+                className={`min-h-[40px] flex-1 whitespace-nowrap rounded-[var(--radius-md)] px-2.5 py-2 text-xs transition-all duration-150 sm:min-h-0 sm:flex-none sm:px-3.5 sm:py-1.5 sm:text-app-base ${
                   activeTab === key
                     ? "bg-surface font-semibold text-ink shadow-paper"
                     : "font-medium text-ink-soft hover:text-ink"
@@ -762,7 +762,7 @@ export function DashboardClient({
                   type="button"
                   onClick={() => setCategory(option)}
                   aria-pressed={category === option}
-                  className={`shrink-0 rounded-full px-3 py-2 text-app-xs font-medium capitalize transition-colors ${
+                  className={`min-h-[40px] min-w-[44px] shrink-0 rounded-full px-3.5 py-2 text-xs font-medium capitalize transition-colors sm:min-h-0 ${
                     category === option
                       ? "bg-ink text-paper"
                       : "border border-line bg-surface text-ink-soft hover:bg-paper-deep"
@@ -864,7 +864,7 @@ export function DashboardClient({
                 onRename={handleRename}
                 onDuplicate={handleDuplicate}
                 onRequestDelete={setDeleteTarget}
-                onShare={(id) => window.location.assign(`/notebook/${id}?share=1`)}
+                onShare={(id) => router.push(`/notebook/${id}?share=1`)}
               />
             ))}
           </div>
@@ -911,7 +911,7 @@ export function DashboardClient({
                       {task.lastStatus ? <StatusPill status={task.lastStatus} /> : null}
                     </div>
                     <p className="mt-1 line-clamp-1 text-xs text-muted">{task.prompt}</p>
-                    <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-ink-soft">
+                    <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-soft">
                       <span className="inline-flex items-center gap-1">
                         <HugeiconsIcon icon={Time04Icon} size={12} />
                         {describeCron(task.cron, task.timezone)}
@@ -920,7 +920,7 @@ export function DashboardClient({
                       <span>Last: {formatDateTime(task.lastRunAt)}</span>
                     </p>
                     {task.lastError ? (
-                      <p className="mt-1 text-[11px] text-danger">Last error: {task.lastError}</p>
+                      <p className="mt-1 text-xs text-danger">Last error: {task.lastError}</p>
                     ) : null}
                   </div>
                   <div className="flex shrink-0 flex-wrap items-center gap-2">
@@ -928,7 +928,7 @@ export function DashboardClient({
                       type="button"
                       onClick={() => void handleTaskAction(task, "run_now")}
                       disabled={taskActionId !== null}
-                      className="inline-flex h-8 items-center gap-1 rounded-[var(--radius-sm)] bg-ai-tint px-2.5 text-xs font-medium text-ai disabled:opacity-60"
+                      className="inline-flex h-10 items-center gap-1 rounded-[var(--radius-sm)] bg-ai-tint px-3 text-xs font-medium text-ai disabled:opacity-60 sm:h-8 sm:px-2.5"
                     >
                       <HugeiconsIcon icon={PlayIcon} size={13} />
                       Run now
@@ -939,7 +939,7 @@ export function DashboardClient({
                         void handleTaskAction(task, task.status === "active" ? "pause" : "resume")
                       }
                       disabled={taskActionId !== null}
-                      className="inline-flex h-8 items-center gap-1 rounded-[var(--radius-sm)] border border-line px-2.5 text-xs font-medium text-ink-soft hover:bg-paper-deep disabled:opacity-60"
+                      className="inline-flex h-10 items-center gap-1 rounded-[var(--radius-sm)] border border-line px-3 text-xs font-medium text-ink-soft hover:bg-paper-deep disabled:opacity-60 sm:h-8 sm:px-2.5"
                     >
                       <HugeiconsIcon
                         icon={task.status === "active" ? PauseIcon : PlayIcon}
@@ -949,7 +949,7 @@ export function DashboardClient({
                     </button>
                     <Link
                       href="/dashboard/schedules"
-                      className="inline-flex h-8 items-center gap-1 rounded-[var(--radius-sm)] border border-line px-2.5 text-xs font-medium text-ink-soft hover:bg-paper-deep"
+                      className="inline-flex h-10 items-center gap-1 rounded-[var(--radius-sm)] border border-line px-3 text-xs font-medium text-ink-soft hover:bg-paper-deep sm:h-8 sm:px-2.5"
                     >
                       <HugeiconsIcon icon={Edit02Icon} size={13} />
                       Edit
@@ -957,7 +957,7 @@ export function DashboardClient({
                     <button
                       type="button"
                       onClick={() => setDeleteTaskTarget(task)}
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--radius-sm)] text-danger hover:bg-danger/10"
+                      className="inline-flex h-10 w-10 items-center justify-center rounded-[var(--radius-sm)] text-danger hover:bg-danger/10 sm:h-8 sm:w-8"
                       aria-label={`Delete schedule ${task.title}`}
                     >
                       <HugeiconsIcon icon={Delete02Icon} size={15} />
@@ -990,7 +990,7 @@ export function DashboardClient({
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
                       <StatusPill status={run.status} />
-                      <span className="text-[11px] text-muted">
+                      <span className="text-xs text-muted">
                         {formatDateTime(run.startedAt)} · {durationLabel(run)}
                       </span>
                     </div>
@@ -1041,7 +1041,7 @@ export function DashboardClient({
         onCreated={(created) => {
           setNotebooks((previous) => [created, ...previous]);
           setCreateOpen(false);
-          window.location.assign(`/notebook/${created.id}`);
+          router.push(`/notebook/${created.id}`);
         }}
       />
 

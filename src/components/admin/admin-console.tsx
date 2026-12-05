@@ -236,7 +236,7 @@ export function AdminConsole({
           <div className="flex min-w-0 items-center gap-3">
             <Link
               href="/dashboard"
-              className="inline-flex items-center gap-1.5 rounded-[var(--radius-md)] border border-line px-2.5 py-1.5 text-xs font-medium text-ink-soft hover:bg-paper-deep"
+              className="inline-flex h-10 items-center gap-1.5 rounded-[var(--radius-md)] border border-line px-3 text-xs font-medium text-ink-soft hover:bg-paper-deep sm:h-9"
             >
               <HugeiconsIcon icon={ArrowLeft01Icon} size={16} />
               <span className="hidden sm:inline">Dashboard</span>
@@ -245,7 +245,7 @@ export function AdminConsole({
               <h1 className="truncate text-app-base font-semibold sm:text-app-lg">
                 Admin Console · অ্যাডমিন প্যানেল
               </h1>
-              <p className="truncate text-app-2xs text-muted">{adminUser.email}</p>
+              <p className="truncate text-xs text-muted">{adminUser.email}</p>
             </div>
           </div>
 
@@ -255,7 +255,7 @@ export function AdminConsole({
               onClick={() => void loadAll()}
               disabled={loading}
               aria-label="Refresh admin data"
-              className="inline-flex items-center gap-1.5 rounded-[var(--radius-md)] border border-line px-2.5 py-1.5 text-xs font-medium text-ink-soft hover:bg-paper-deep disabled:opacity-50"
+              className="inline-flex h-10 items-center gap-1.5 rounded-[var(--radius-md)] border border-line px-3 text-xs font-medium text-ink-soft hover:bg-paper-deep disabled:opacity-50 sm:h-9"
             >
               <HugeiconsIcon icon={RefreshIcon} size={16} />
               <span className="hidden sm:inline">Refresh</span>
@@ -287,7 +287,7 @@ export function AdminConsole({
                 key={item.id}
                 type="button"
                 onClick={() => setTab(item.id)}
-                className={`inline-flex shrink-0 items-center gap-1.5 rounded-[var(--radius-md)] px-3 py-1.5 text-xs font-medium transition ${
+                className={`inline-flex h-10 shrink-0 items-center gap-1.5 rounded-[var(--radius-md)] px-3 text-xs font-medium transition sm:h-9 ${
                   active
                     ? "bg-accent-tint text-accent-ink"
                     : "text-ink-soft hover:bg-paper-deep"
@@ -296,7 +296,7 @@ export function AdminConsole({
                 <HugeiconsIcon icon={item.icon} size={16} />
                 <span>{item.label}</span>
                 {"badge" in item && item.badge > 0 && (
-                  <span className="rounded-full bg-danger px-1.5 py-0.5 text-[11px] font-semibold text-white">
+                  <span className="rounded-full bg-danger px-1.5 py-0.5 text-xs font-semibold text-white">
                     {item.badge}
                   </span>
                 )}
@@ -328,7 +328,7 @@ export function AdminConsole({
                   key={kpi.label}
                   className="rounded-[var(--radius-lg)] border border-line bg-surface p-4 shadow-paper"
                 >
-                  <p className="text-[11px] font-medium text-muted">{kpi.label}</p>
+                  <p className="text-xs font-medium text-muted">{kpi.label}</p>
                   <p className="mt-1 text-2xl font-semibold text-ink">{kpi.value}</p>
                 </div>
               ))}
@@ -399,7 +399,7 @@ export function AdminConsole({
                   onChange={(e) => setUserQuery(e.target.value)}
                   placeholder="Search user by name or email..."
                   aria-label="Search users"
-                  className="w-full rounded-[var(--radius-md)] border border-line bg-surface py-2 pl-9 pr-3 text-xs text-ink placeholder:text-muted focus:border-accent focus:outline-none"
+                  className="h-11 w-full rounded-[var(--radius-md)] border border-line bg-surface pl-9 pr-3 text-base text-ink placeholder:text-muted focus:border-accent focus:outline-none sm:h-9 sm:text-xs"
                 />
               </div>
               <div className="flex flex-wrap gap-1.5">

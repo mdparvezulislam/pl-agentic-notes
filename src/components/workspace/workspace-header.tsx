@@ -32,9 +32,13 @@ import {
   ZoomOutAreaIcon,
 } from "@hugeicons/core-free-icons";
 import { ThemeToggle } from "@/components/common/theme-toggle";
-import { InsertMenu, type InsertKind } from "@/components/workspace/insert-menu";
+import type { InsertKind } from "@/components/workspace/insert-menu";
 import { useIsDesktop } from "@/components/workspace/use-workspace-preferences";
 
+const InsertMenu = dynamic(
+  () => import("@/components/workspace/insert-menu").then((m) => m.InsertMenu),
+  { ssr: false },
+);
 const KeyboardShortcutsDialog = dynamic(
   () =>
     import("@/components/workspace/keyboard-shortcuts-dialog").then(
@@ -203,12 +207,12 @@ export function WorkspaceHeader({
   return (
     <header className="sticky top-0 z-30 flex min-h-14 shrink-0 items-center justify-between gap-1.5 border-b border-line bg-surface/95 px-2 pt-safe backdrop-blur-md sm:gap-2 sm:px-3 supports-[backdrop-filter]:bg-surface/85">
       {/* Left: nav + editable title + save status */}
-      <div className="flex min-w-0 items-center gap-1 sm:gap-1.5">
+      <div className="flex min-w-0 flex-1 items-center gap-1 sm:flex-initial sm:gap-1.5">
         <Link
           href="/dashboard"
           aria-label="Back to dashboard"
           title="Back to dashboard"
-          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-sm)] text-ink-soft hover:bg-paper-deep"
+          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[var(--radius-sm)] text-ink-soft hover:bg-paper-deep sm:h-9 sm:w-9"
         >
           <HugeiconsIcon icon={ArrowLeft01Icon} size={18} />
         </Link>
@@ -218,14 +222,14 @@ export function WorkspaceHeader({
           aria-label={sidebarOpen ? "Hide pages sidebar" : "Show pages sidebar"}
           aria-pressed={sidebarOpen}
           aria-expanded={sidebarOpen}
-          className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-sm)] hover:bg-paper-deep ${
+          className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[var(--radius-sm)] hover:bg-paper-deep sm:h-9 sm:w-9 ${
             sidebarOpen ? "bg-paper-deep text-ink" : "text-ink-soft"
           }`}
         >
           <HugeiconsIcon icon={PanelLeftIcon} size={18} />
         </button>
 
-        <h1 className="min-w-0">
+        <h1 className="min-w-0 flex-1 sm:flex-initial">
         {editingTitle ? (
           <input
             type="text"
@@ -241,21 +245,21 @@ export function WorkspaceHeader({
                 setDraftTitle(notebookTitle);
               }
             }}
-            className="h-8 w-32 rounded-[var(--radius-sm)] border border-accent bg-paper px-2 text-sm font-semibold text-ink focus:outline-none sm:w-48"
+            className="h-9 w-full max-w-[140px] rounded-[var(--radius-sm)] border border-accent bg-paper px-2 text-base font-semibold text-ink focus:outline-none sm:h-8 sm:w-48 sm:max-w-none sm:text-sm"
           />
         ) : (
           <button
             type="button"
             onClick={beginRename}
             title="Rename notebook"
-            className="max-w-[110px] truncate rounded-[var(--radius-sm)] px-1.5 py-1.5 text-sm font-semibold text-ink hover:bg-paper-deep sm:max-w-[210px]"
+            className="block min-h-[40px] w-full max-w-full truncate rounded-[var(--radius-sm)] px-1.5 py-2 text-left text-sm font-semibold text-ink hover:bg-paper-deep sm:min-h-0 sm:max-w-[210px] sm:py-1.5"
           >
             {notebookTitle}
           </button>
         )}
         </h1>
 
-        <span className="flex items-center gap-2 pl-0.5 sm:pl-1">{saveIndicator}</span>
+        <span className="flex shrink-0 items-center gap-2 pl-0.5 sm:pl-1">{saveIndicator}</span>
       </div>
 
       {/* Center: desktop tool row */}
@@ -386,17 +390,19 @@ export function WorkspaceHeader({
             <HugeiconsIcon icon={Add01Icon} size={15} />
             <span>Insert</span>
           </button>
-          <InsertMenu
-            open={insertMenuOpen}
-            onClose={() => setInsertMenuOpen(false)}
-            onInsert={(kind, url) => void onInsertBlock(kind, url)}
-            onInsertLayout={onInsertLayout}
-            onChangePageTemplate={(templateId) => {
-              if (activePageId) void onChangePageTemplate(activePageId, templateId);
-            }}
-            activeTemplateId={activeTemplateId}
-            align="right"
-          />
+          {insertMenuOpen && (
+            <InsertMenu
+              open={insertMenuOpen}
+              onClose={() => setInsertMenuOpen(false)}
+              onInsert={(kind, url) => void onInsertBlock(kind, url)}
+              onInsertLayout={onInsertLayout}
+              onChangePageTemplate={(templateId) => {
+                if (activePageId) void onChangePageTemplate(activePageId, templateId);
+              }}
+              activeTemplateId={activeTemplateId}
+              align="right"
+            />
+          )}
         </div>
       </div>
       )}
@@ -415,7 +421,7 @@ export function WorkspaceHeader({
             aria-label="Drawing tools"
             aria-haspopup="menu"
             aria-expanded={toolsMenuOpen}
-            className={`inline-flex h-9 w-9 items-center justify-center rounded-[var(--radius-sm)] ${
+            className={`inline-flex h-10 w-10 items-center justify-center rounded-[var(--radius-sm)] sm:h-9 sm:w-9 ${
               toolsMenuOpen ? "bg-paper-deep text-ink" : "text-ink-soft hover:bg-paper-deep"
             }`}
           >
@@ -463,21 +469,23 @@ export function WorkspaceHeader({
             aria-label="Insert block"
             aria-haspopup="menu"
             aria-expanded={insertMenuOpen}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-[var(--radius-sm)] text-ink-soft hover:bg-paper-deep"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-[var(--radius-sm)] text-ink-soft hover:bg-paper-deep sm:h-9 sm:w-9"
           >
             <HugeiconsIcon icon={Add01Icon} size={18} />
           </button>
-          <InsertMenu
-            open={insertMenuOpen}
-            onClose={() => setInsertMenuOpen(false)}
-            onInsert={(kind, url) => void onInsertBlock(kind, url)}
-            onInsertLayout={onInsertLayout}
-            onChangePageTemplate={(templateId) => {
-              if (activePageId) void onChangePageTemplate(activePageId, templateId);
-            }}
-            activeTemplateId={activeTemplateId}
-            align="right"
-          />
+          {insertMenuOpen && (
+            <InsertMenu
+              open={insertMenuOpen}
+              onClose={() => setInsertMenuOpen(false)}
+              onInsert={(kind, url) => void onInsertBlock(kind, url)}
+              onInsertLayout={onInsertLayout}
+              onChangePageTemplate={(templateId) => {
+                if (activePageId) void onChangePageTemplate(activePageId, templateId);
+              }}
+              activeTemplateId={activeTemplateId}
+              align="right"
+            />
+          )}
         </div>
       </div>
       )}
@@ -542,7 +550,7 @@ export function WorkspaceHeader({
           aria-pressed={aiDrawerOpen}
           title="AI Agent"
           aria-label={aiDrawerOpen ? "Close AI agent" : "Open AI agent"}
-          className="inline-flex h-9 items-center gap-1.5 rounded-[var(--radius-md)] bg-ai px-2.5 text-xs font-medium text-white hover:opacity-95 sm:px-3"
+          className="inline-flex h-10 min-w-[40px] items-center justify-center gap-1.5 rounded-[var(--radius-md)] bg-ai px-3 text-xs font-medium text-white hover:opacity-95 sm:h-9"
         >
           <HugeiconsIcon icon={SparklesIcon} size={15} />
           <span className="hidden sm:inline">AI Agent</span>
@@ -566,7 +574,7 @@ export function WorkspaceHeader({
             aria-haspopup="menu"
             aria-expanded={moreMenuOpen}
             title="More actions"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-[var(--radius-md)] border border-line bg-surface text-ink-soft hover:bg-paper-deep"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-[var(--radius-md)] border border-line bg-surface text-ink-soft hover:bg-paper-deep sm:h-9 sm:w-9"
           >
             <HugeiconsIcon icon={MoreHorizontalIcon} size={17} />
           </button>

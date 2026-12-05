@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -19,15 +20,25 @@ import {
 } from "@hugeicons/core-free-icons";
 import { toast } from "sonner";
 import { ModalShell, ModalHeader } from "@/components/dashboard/modal-shell";
-import { ConfirmDialog } from "@/components/dashboard/confirm-dialog";
-import {
-  ScheduleFormCard,
-  type NotebookOption,
-  type ScheduledTaskSummary,
+import type {
+  NotebookOption,
+  ScheduledTaskSummary,
 } from "@/components/dashboard/schedule-form-card";
 import { describeCron, describeCronBn } from "@/lib/cron/cron-expr";
-import { UpgradeDialog } from "@/components/dashboard/upgrade-dialog";
 import type { PlanCard, PlanId } from "@/lib/billing/plans";
+
+const ScheduleFormCard = dynamic(
+  () => import("@/components/dashboard/schedule-form-card").then((m) => m.ScheduleFormCard),
+  { ssr: false },
+);
+const ConfirmDialog = dynamic(
+  () => import("@/components/dashboard/confirm-dialog").then((m) => m.ConfirmDialog),
+  { ssr: false },
+);
+const UpgradeDialog = dynamic(
+  () => import("@/components/dashboard/upgrade-dialog").then((m) => m.UpgradeDialog),
+  { ssr: false },
+);
 
 interface RunItem {
   id: string;
@@ -84,7 +95,7 @@ const STATUS_TONE: Record<string, string> = {
 function StatusPill({ status }: { status: string }) {
   return (
     <span
-      className={`rounded-full px-2 py-0.5 text-[11px] font-semibold capitalize ${
+      className={`rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize ${
         STATUS_TONE[status] ?? "bg-paper-deep text-muted"
       }`}
     >
@@ -276,7 +287,7 @@ export function SchedulesClient({
             role="tab"
             aria-selected={tab === key}
             onClick={() => setTab(key)}
-            className={`inline-flex items-center gap-1.5 rounded-[var(--radius-md)] px-3 py-1.5 text-sm font-medium transition-colors ${
+            className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-[var(--radius-md)] px-3 py-1.5 text-sm font-medium transition-colors sm:min-h-0 ${
               tab === key ? "bg-accent-tint text-accent-ink" : "text-ink-soft hover:bg-paper-deep"
             }`}
           >
@@ -287,7 +298,7 @@ export function SchedulesClient({
         <button
           type="button"
           onClick={() => void refresh()}
-          className="ml-auto inline-flex h-8 items-center gap-1.5 rounded-[var(--radius-md)] border border-line px-2.5 text-xs font-medium text-ink-soft hover:bg-paper-deep"
+          className="ml-auto inline-flex h-10 items-center gap-1.5 rounded-[var(--radius-md)] border border-line px-3 text-xs font-medium text-ink-soft hover:bg-paper-deep sm:h-8 sm:px-2.5"
           aria-label="Refresh schedules"
         >
           <HugeiconsIcon icon={RefreshIcon} size={13} />
@@ -328,7 +339,7 @@ export function SchedulesClient({
                     {task.lastStatus ? <StatusPill status={task.lastStatus} /> : null}
                   </div>
                   <p className="mt-1 line-clamp-1 text-xs text-muted">{task.prompt}</p>
-                  <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-ink-soft">
+                  <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-soft">
                     <span className="inline-flex items-center gap-1">
                       <HugeiconsIcon icon={Clock01Icon} size={12} />
                       {describeCron(task.cron, task.timezone)}
@@ -337,11 +348,11 @@ export function SchedulesClient({
                     <span>Last: {formatDateTime(task.lastRunAt)}</span>
                     <span className="capitalize">{task.language} output</span>
                   </p>
-                  <p lang="bn" className="text-[11px] leading-relaxed text-muted">
+                  <p lang="bn" className="text-xs leading-relaxed text-muted">
                     {describeCronBn(task.cron, task.timezone)}
                   </p>
                   {task.lastError ? (
-                    <p className="mt-1 text-[11px] text-danger">Last error: {task.lastError}</p>
+                    <p className="mt-1 text-xs text-danger">Last error: {task.lastError}</p>
                   ) : null}
                 </div>
                 <div className="flex shrink-0 flex-wrap items-center gap-1.5">
@@ -349,7 +360,7 @@ export function SchedulesClient({
                     type="button"
                     onClick={() => void handleAction(task, "run_now")}
                     disabled={busyTaskId !== null}
-                    className="inline-flex h-8 items-center gap-1 rounded-[var(--radius-sm)] bg-ai-tint px-2.5 text-xs font-medium text-ai disabled:opacity-60"
+                    className="inline-flex h-10 items-center gap-1 rounded-[var(--radius-sm)] bg-ai-tint px-3 text-xs font-medium text-ai disabled:opacity-60 sm:h-8 sm:px-2.5"
                   >
                     <HugeiconsIcon icon={PlayIcon} size={13} />
                     Run now
@@ -358,7 +369,7 @@ export function SchedulesClient({
                     type="button"
                     onClick={() => void handleAction(task, task.status === "active" ? "pause" : "resume")}
                     disabled={busyTaskId !== null}
-                    className="inline-flex h-8 items-center gap-1 rounded-[var(--radius-sm)] border border-line px-2.5 text-xs font-medium text-ink-soft hover:bg-paper-deep disabled:opacity-60"
+                    className="inline-flex h-10 items-center gap-1 rounded-[var(--radius-sm)] border border-line px-3 text-xs font-medium text-ink-soft hover:bg-paper-deep disabled:opacity-60 sm:h-8 sm:px-2.5"
                   >
                     <HugeiconsIcon icon={task.status === "active" ? PauseIcon : PlayIcon} size={13} />
                     {task.status === "active" ? "Pause" : "Resume"}
@@ -366,7 +377,7 @@ export function SchedulesClient({
                   <button
                     type="button"
                     onClick={() => setEditingTask(task)}
-                    className="inline-flex h-8 items-center gap-1 rounded-[var(--radius-sm)] border border-line px-2.5 text-xs font-medium text-ink-soft hover:bg-paper-deep"
+                    className="inline-flex h-10 items-center gap-1 rounded-[var(--radius-sm)] border border-line px-3 text-xs font-medium text-ink-soft hover:bg-paper-deep sm:h-8 sm:px-2.5"
                   >
                     <HugeiconsIcon icon={Edit02Icon} size={13} />
                     Edit
@@ -374,7 +385,7 @@ export function SchedulesClient({
                   <button
                     type="button"
                     onClick={() => setDeleteTarget(task)}
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--radius-sm)] text-danger hover:bg-danger/10"
+                    className="inline-flex h-10 w-10 items-center justify-center rounded-[var(--radius-sm)] text-danger hover:bg-danger/10 sm:h-8 sm:w-8"
                     aria-label={`Delete schedule ${task.title}`}
                   >
                     <HugeiconsIcon icon={Delete02Icon} size={15} />

@@ -259,7 +259,7 @@ export function CreateNotebookModal({
                 onChange={(event) => setTitle(event.target.value)}
                 maxLength={120}
                 placeholder="যেমন: HSC Physics 1st Paper / SaaS Plan"
-                className="mt-1.5 h-10 w-full rounded-[var(--radius-md)] border border-line-strong bg-paper px-3 text-sm text-ink placeholder:text-muted focus:border-accent focus:outline-none"
+                className="mt-1.5 h-11 w-full rounded-[var(--radius-md)] border border-line-strong bg-paper px-3 text-base text-ink placeholder:text-muted focus:border-accent focus:outline-none sm:h-10 sm:text-sm"
               />
             </div>
             <div>
@@ -270,7 +270,7 @@ export function CreateNotebookModal({
                 id="nb-cat"
                 value={category}
                 onChange={(event) => setCategory(event.target.value as NotebookCategory)}
-                className="mt-1.5 h-10 w-full rounded-[var(--radius-md)] border border-line-strong bg-paper px-3 text-sm text-ink focus:border-accent focus:outline-none"
+                className="mt-1.5 h-11 w-full rounded-[var(--radius-md)] border border-line-strong bg-paper px-3 text-base text-ink focus:border-accent focus:outline-none sm:h-10 sm:text-sm"
               >
                 <option value="study">Study (পড়াশোনা)</option>
                 <option value="project">Project (প্রজেক্ট)</option>
@@ -379,7 +379,7 @@ export function CreateNotebookModal({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-sm font-medium text-ink">Page template</span>
               {selectedTemplateDef ? (
-                <span className="inline-flex items-center gap-1.5 text-[11px] text-muted">
+                <span className="inline-flex items-center gap-1.5 text-xs text-muted">
                   <span
                     aria-hidden="true"
                     className="h-3 w-3 rounded-full border border-line"
@@ -433,7 +433,7 @@ export function CreateNotebookModal({
                     />
                     <TemplatePreview template={template} />
                     <span className="mt-2 text-xs font-semibold text-ink">{template.name}</span>
-                    <span lang="bn" className="text-[11px] text-muted">
+                    <span lang="bn" className="text-xs text-muted">
                       {template.nameBn}
                     </span>
                   </button>

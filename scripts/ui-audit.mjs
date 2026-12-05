@@ -37,7 +37,11 @@ const BASE = process.argv[2] ?? "http://127.0.0.1:3000";
 const CHROME =
   process.env.CHROME_PATH ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 
-const VIEWPORTS = [
+/** Optional filters: AUDIT_VIEWPORTS=phone-360,desktop-1440  AUDIT_SCHEMES=light,dark */
+const onlyViewports = (process.env.AUDIT_VIEWPORTS ?? "").split(",").filter(Boolean);
+const schemes = (process.env.AUDIT_SCHEMES ?? "light").split(",").filter(Boolean);
+
+const ALL_VIEWPORTS = [
   { name: "phone-320", width: 320, height: 640, mobile: true },
   { name: "phone-360", width: 360, height: 780, mobile: true },
   { name: "phone-390", width: 390, height: 844, mobile: true },
@@ -47,6 +51,10 @@ const VIEWPORTS = [
   { name: "desktop-1440", width: 1440, height: 900, mobile: false },
   { name: "wide-1920", width: 1920, height: 1080, mobile: false },
 ];
+
+const VIEWPORTS = onlyViewports.length
+  ? ALL_VIEWPORTS.filter((v) => onlyViewports.includes(v.name))
+  : ALL_VIEWPORTS;
 
 const ROUTES = [
   { path: "/", name: "landing" },
@@ -280,13 +288,38 @@ if (ROUTES.some((r) => r.login)) {
 
 const report = [];
 
+// ── Console summary ──────────────────────────────────────────────────────
+const pad = (s, n) => String(s).padEnd(n);
+
+function rowLine(row) {
+  if (row.failed) {
+    return pad(row.route, 18) + pad(row.viewport, 14) + pad(row.scheme ?? "-", 7) + "FAILED " + row.failed;
+  }
+  const issueSummary = row.issues.map((i) => `${i.type}:${i.count}`).join(",") || "-";
+  return (
+    pad(row.route, 18) +
+    pad(row.viewport, 14) +
+    pad(row.scheme ?? "-", 7) +
+    pad(row.overflowX ? "YES" : "no", 5) +
+    pad(row.scrollH, 8) +
+    pad(row.h1Size ?? "-", 7) +
+    pad(row.requests, 6) +
+    issueSummary +
+    (row.errors.length ? `  ERR:${row.errors.length}` : "")
+  );
+}
+
+// Stream rows as they are measured so a long run still reports if it is cut short.
+console.log(pad("route", 18) + pad("viewport", 14) + pad("theme", 7) + pad("ovf", 5) + pad("height", 8) + pad("h1", 7) + pad("reqs", 6) + "issues");
+
 for (const route of ROUTES) {
-  for (const vp of VIEWPORTS) {
+  for (const scheme of schemes) {
+    for (const vp of VIEWPORTS) {
     const ctx = await browser.newContext({
       viewport: { width: vp.width, height: vp.height },
       isMobile: vp.mobile,
       hasTouch: vp.mobile,
-      colorScheme: "light",
+      colorScheme: scheme,
       ...(storageState && !route.guest ? { storageState } : {}),
       userAgent: vp.mobile
         ? "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
@@ -320,52 +353,36 @@ for (const route of ROUTES) {
         : undefined;
       const filtered = probe.issues.filter((i) => i.type !== "small-target" || vp.mobile);
 
-      report.push({
+      const row = {
         route: route.name,
         viewport: vp.name,
+        scheme,
         overflowX: probe.scrollW > probe.clientW + 1,
         scrollH: probe.scrollH,
         h1Size: probe.h1Size,
         requests,
         issues: filtered,
         errors: errors.filter((e) => !e.includes("script tag")).slice(0, 3),
-        ...(touchIssue ? {} : {}),
-      });
+      };
+      report.push(row);
+      console.log(rowLine(row));
     } catch (err) {
-      report.push({ route: route.name, viewport: vp.name, failed: String(err).slice(0, 200) });
+      const row = { route: route.name, viewport: vp.name, scheme, failed: String(err).slice(0, 200) };
+      report.push(row);
+      console.log(rowLine(row));
     }
     await ctx.close();
+    }
   }
 }
 
 await browser.close();
 
-// ── Console summary ──────────────────────────────────────────────────────
-const pad = (s, n) => String(s).padEnd(n);
-console.log(pad("route", 18) + pad("viewport", 14) + pad("ovf", 5) + pad("height", 8) + pad("h1", 7) + pad("reqs", 6) + "issues");
-for (const row of report) {
-  if (row.failed) {
-    console.log(pad(row.route, 18) + pad(row.viewport, 14) + "FAILED " + row.failed);
-    continue;
-  }
-  const issueSummary = row.issues.map((i) => `${i.type}:${i.count}`).join(",") || "-";
-  console.log(
-    pad(row.route, 18) +
-      pad(row.viewport, 14) +
-      pad(row.overflowX ? "YES" : "no", 5) +
-      pad(row.scrollH, 8) +
-      pad(row.h1Size ?? "-", 7) +
-      pad(row.requests, 6) +
-      issueSummary +
-      (row.errors.length ? `  ERR:${row.errors.length}` : ""),
-  );
-}
-
 const worst = report.filter((r) => r.issues?.length || r.overflowX || r.errors?.length);
 console.log("\nDetailed findings:");
 for (const row of worst) {
   if (row.failed) continue;
-  console.log(`\n${row.route} @ ${row.viewport}`);
+  console.log(`\n${row.route} @ ${row.viewport} (${row.scheme ?? "light"})`);
   if (row.overflowX) console.log(`  overflow-x: scrollW=${row.scrollW} clientW=${row.clientW}`);
   for (const issue of row.issues) console.log("  ", JSON.stringify(issue).slice(0, 400));
   for (const e of row.errors) console.log("   ERROR:", e.slice(0, 200));

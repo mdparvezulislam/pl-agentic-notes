@@ -11,6 +11,7 @@
     "dev:worker": "tsx src/worker/index.ts",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
+    "ui:audit": "node scripts/ui-audit.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
     "db:generate": "drizzle-kit generate",

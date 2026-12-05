@@ -10,7 +10,7 @@ import {
   type ShapeKind,
   type StickyColorName,
 } from "@/store/use-notebook-doc";
-import { usePrefersReducedMotion } from "@/components/workspace/use-workspace-preferences";
+import { usePrefersReducedMotion, useIsDesktop } from "@/components/workspace/use-workspace-preferences";
 
 const SWATCHES = ["#1B1712", "#D98324", "#0F766E", "#DC2626", "#2563EB", "#7C3AED", "#16A34A"];
 const SHAPE_COLORS = ["#1B1712", "#D98324", "#0F766E", "#DC2626", "#2563EB", "#7C3AED"];
@@ -183,6 +183,7 @@ export function FloatingDrawingDock() {
   } = useNotebookDoc();
 
   const reducedMotion = usePrefersReducedMotion();
+  const isDesktop = useIsDesktop();
   const motion = !reducedMotion;
   const [popoverTool, setPopoverTool] = useState<PopoverTool | null>(null);
 
@@ -195,11 +196,12 @@ export function FloatingDrawingDock() {
     }
   }
 
-  const isVertical = dockPosition === "left" || dockPosition === "right";
+  const effectiveDockPosition: DockPosition = isDesktop ? dockPosition : "bottom";
+  const isVertical = effectiveDockPosition === "left" || effectiveDockPosition === "right";
   const posClasses =
-    dockPosition === "bottom"
-      ? "bottom-[calc(1rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 flex-row"
-      : dockPosition === "left"
+    effectiveDockPosition === "bottom"
+      ? "bottom-[calc(0.75rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 flex-row sm:bottom-[calc(1rem+env(safe-area-inset-bottom))]"
+      : effectiveDockPosition === "left"
         ? "left-4 top-1/2 -translate-y-1/2 flex-col"
         : "right-4 top-1/2 -translate-y-1/2 flex-col";
 
@@ -209,9 +211,9 @@ export function FloatingDrawingDock() {
       : null;
 
   const popoverPosition =
-    dockPosition === "bottom"
-      ? "bottom-[calc(4.5rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2"
-      : dockPosition === "left"
+    effectiveDockPosition === "bottom"
+      ? "bottom-[calc(4.75rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2"
+      : effectiveDockPosition === "left"
         ? "left-16 top-1/2 -translate-y-1/2"
         : "right-16 top-1/2 -translate-y-1/2";
 
@@ -242,7 +244,7 @@ export function FloatingDrawingDock() {
         <div
           role="dialog"
           aria-label={`${popoverTool} settings`}
-          className={`absolute z-40 w-64 rounded-[var(--radius-lg)] border border-line bg-surface p-3.5 shadow-lift ${popoverPosition}`}
+          className={`absolute z-40 w-[min(17rem,calc(100vw-24px))] rounded-[var(--radius-lg)] border border-line bg-surface p-3.5 shadow-lift ${popoverPosition}`}
         >
           <div className="flex items-center justify-between border-b border-line pb-2">
             <span className="text-xs font-semibold capitalize text-ink">
@@ -251,7 +253,7 @@ export function FloatingDrawingDock() {
             <button
               type="button"
               onClick={() => setPopoverTool(null)}
-              className="rounded px-1 text-xs text-muted hover:text-ink"
+              className="inline-flex min-h-[32px] items-center rounded px-2 text-xs font-medium text-muted hover:bg-paper-deep hover:text-ink"
             >
               Done
             </button>
@@ -266,7 +268,7 @@ export function FloatingDrawingDock() {
                     type="button"
                     onClick={() => setEraserMode(mode)}
                     aria-pressed={eraserMode === mode}
-                    className={`flex-1 rounded-[var(--radius-sm)] py-1.5 text-xs font-medium capitalize ${
+                    className={`min-h-[36px] flex-1 rounded-[var(--radius-sm)] py-1.5 text-xs font-medium capitalize ${
                       eraserMode === mode
                         ? "bg-accent text-white"
                         : "border border-line bg-paper text-ink-soft"
@@ -276,7 +278,7 @@ export function FloatingDrawingDock() {
                   </button>
                 ))}
               </div>
-              <p lang="bn" className="text-[11px] leading-relaxed text-muted">
+              <p lang="bn" className="text-xs leading-relaxed text-muted">
                 পিক্সেল ইরেজার শুধু আঁচড়ানো অংশ মুছে দেয়।
               </p>
               <div>
@@ -445,10 +447,10 @@ export function FloatingDrawingDock() {
       )}
 
       <div
-        className={`flex items-center gap-1.5 rounded-[var(--radius-xl)] border border-line-strong bg-surface/95 px-3 py-2 shadow-tool backdrop-blur-md ${
+        className={`flex items-center gap-1 rounded-[var(--radius-xl)] border border-line-strong bg-surface/95 px-2.5 py-1.5 shadow-tool backdrop-blur-md sm:gap-1.5 sm:px-3 sm:py-2 ${
           isVertical
             ? "flex-col"
-            : "max-w-[calc(100vw-24px)] flex-row overflow-x-auto"
+            : "max-w-[calc(100vw-16px)] flex-row overflow-x-auto no-scrollbar"
         }`}
       >
         <span className="sr-only" aria-live="polite">
@@ -584,7 +586,7 @@ export function FloatingDrawingDock() {
                 }}
                 aria-label={`Sticky note ${swatch.name}`}
                 aria-pressed={activeTool === "sticky" && stickyColor === swatch.name}
-                className={`h-6 w-6 shrink-0 rounded-full border-2 ${
+                className={`h-7 w-7 shrink-0 rounded-full border-2 sm:h-6 sm:w-6 ${
                   activeTool === "sticky" && stickyColor === swatch.name
                     ? "scale-110 border-ink"
                     : "border-line-strong"
@@ -603,9 +605,9 @@ export function FloatingDrawingDock() {
           disabled={past.length === 0}
           aria-label="Undo (Cmd+Z)"
           title="Undo (⌘Z)"
-          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-sm)] text-ink-soft hover:bg-paper-deep disabled:opacity-35"
+          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[var(--radius-sm)] text-ink-soft hover:bg-paper-deep disabled:opacity-35 sm:h-8 sm:w-8"
         >
-          <HugeiconsIcon icon={UndoIcon} size={17} />
+          <HugeiconsIcon icon={UndoIcon} size={18} />
         </button>
         <button
           type="button"
@@ -613,9 +615,9 @@ export function FloatingDrawingDock() {
           disabled={future.length === 0}
           aria-label="Redo (Shift+Cmd+Z)"
           title="Redo (⇧⌘Z)"
-          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-sm)] text-ink-soft hover:bg-paper-deep disabled:opacity-35"
+          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[var(--radius-sm)] text-ink-soft hover:bg-paper-deep disabled:opacity-35 sm:h-8 sm:w-8"
         >
-          <HugeiconsIcon icon={RedoIcon} size={17} />
+          <HugeiconsIcon icon={RedoIcon} size={18} />
         </button>
 
         <button
@@ -626,7 +628,7 @@ export function FloatingDrawingDock() {
           }}
           title="Move dock (bottom / left / right)"
           aria-label="Move tool dock position"
-          className="hidden h-7 shrink-0 items-center rounded-[var(--radius-sm)] border border-line px-2 text-[11px] font-medium capitalize text-muted hover:bg-paper-deep sm:inline-flex"
+          className="hidden h-7 shrink-0 items-center rounded-[var(--radius-sm)] border border-line px-2 text-xs font-medium capitalize text-muted hover:bg-paper-deep sm:inline-flex"
         >
           {dockPosition === "bottom" ? "Dock: Bottom" : dockPosition === "left" ? "Dock: Left" : "Dock: Right"}
         </button>

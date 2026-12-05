@@ -1,7 +1,12 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { ThemeProvider } from "next-themes";
-import { Toaster } from "sonner";
+
+const Toaster = dynamic(
+  () => import("sonner").then((m) => m.Toaster),
+  { ssr: false },
+);
 
 export function AppProviders({ children }: { children: React.ReactNode }) {
   return (

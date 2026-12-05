@@ -22,14 +22,12 @@ import { authClient } from "@/lib/auth-client";
 import { STRINGS } from "@/lib/i18n/strings";
 import { ThemeToggle } from "@/components/common/theme-toggle";
 import {
-  ForgotPasswordInputSchema,
-  LoginInputSchema,
-  RegisterInputSchema,
-  ResetPasswordInputSchema,
-  fieldErrorsFromZod,
   resolveNextPath,
+  validateEmailValue,
+  validateNameValue,
+  validatePasswordValue,
   type FieldErrors,
-} from "@/lib/auth/validation";
+} from "@/lib/auth/client-validation";
 
 export interface AuthFormProps {
   mode: "login" | "register";
@@ -79,7 +77,7 @@ function Field({ id, label, helper, error, icon, children }: FieldProps) {
 }
 
 function inputClass(hasError: boolean): string {
-  return `h-11 w-full rounded-[var(--radius-md)] border bg-surface pl-10 pr-3.5 text-sm text-ink placeholder:text-muted focus:outline-none ${
+  return `h-12 w-full rounded-[var(--radius-md)] border bg-surface pl-10 pr-3.5 text-base text-ink placeholder:text-muted focus:outline-none sm:h-11 sm:text-sm ${
     hasError ? "border-danger focus:border-danger" : "border-line-strong focus:border-accent"
   }`;
 }
@@ -87,9 +85,9 @@ function inputClass(hasError: boolean): string {
 function AuthShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="grid min-h-app grid-cols-1 bg-paper text-ink lg:grid-cols-[1fr_1.05fr]">
-      <div className="flex flex-col justify-between px-5 pb-8 pt-5 sm:px-10 sm:py-8">
-        <div className="flex items-center justify-between">
-          <Link href="/" className="flex items-center gap-2.5" aria-label={`${STRINGS.brandName} home`}>
+      <div className="flex flex-col justify-between px-5 pb-8 pt-safe sm:px-10 sm:py-8">
+        <div className="flex items-center justify-between pt-4 sm:pt-0">
+          <Link href="/" className="inline-flex min-h-[44px] items-center gap-2.5 sm:min-h-0" aria-label={`${STRINGS.brandName} home`}>
             <span className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--radius-sm)] bg-accent text-sm font-semibold text-white">
               PL
             </span>
@@ -177,18 +175,24 @@ export function AuthForm({ mode, googleEnabled = false, next, notice }: AuthForm
     setServerError(null);
 
     if (isRegister) {
-      const parsed = RegisterInputSchema.safeParse({ name, email, password });
-      if (!parsed.success) {
-        setErrors(fieldErrorsFromZod(parsed.error));
+      const nextErrors: FieldErrors = {};
+      const nameRes = validateNameValue(name);
+      if (!nameRes.ok) nextErrors.name = nameRes.error;
+      const emailRes = validateEmailValue(email);
+      if (!emailRes.ok) nextErrors.email = emailRes.error;
+      const pwErr = validatePasswordValue(password);
+      if (pwErr) nextErrors.password = pwErr;
+      if (Object.keys(nextErrors).length > 0) {
+        setErrors(nextErrors);
         return;
       }
       setErrors({});
       setPending(true);
       try {
         const result = await authClient.signUp.email({
-          name: parsed.data.name,
-          email: parsed.data.email,
-          password: parsed.data.password,
+          name: nameRes.ok ? nameRes.value : name.trim(),
+          email: emailRes.ok ? emailRes.value : email.trim(),
+          password,
         });
         if (result.error) {
           const message = result.error.message?.toLowerCase() ?? "";
@@ -208,17 +212,21 @@ export function AuthForm({ mode, googleEnabled = false, next, notice }: AuthForm
       return;
     }
 
-    const parsed = LoginInputSchema.safeParse({ email, password });
-    if (!parsed.success) {
-      setErrors(fieldErrorsFromZod(parsed.error));
+    const loginErrors: FieldErrors = {};
+    const emailRes = validateEmailValue(email);
+    if (!emailRes.ok) loginErrors.email = emailRes.error;
+    const pwErr = validatePasswordValue(password);
+    if (pwErr) loginErrors.password = pwErr;
+    if (Object.keys(loginErrors).length > 0) {
+      setErrors(loginErrors);
       return;
     }
     setErrors({});
     setPending(true);
     try {
       const result = await authClient.signIn.email({
-        email: parsed.data.email,
-        password: parsed.data.password,
+        email: emailRes.ok ? emailRes.value : email.trim(),
+        password,
       });
       if (result.error) {
         setServerError("Email or password is incorrect. / ইমেইল বা পাসওয়ার্ড সঠিক নয়।");
@@ -374,15 +382,15 @@ export function AuthForm({ mode, googleEnabled = false, next, notice }: AuthForm
             onClick={() => setShowPassword((value) => !value)}
             aria-label={showPassword ? "Hide password" : "Show password"}
             aria-pressed={showPassword}
-            className="absolute right-1.5 top-1/2 inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-[var(--radius-sm)] text-muted hover:bg-paper-deep hover:text-ink"
+            className="absolute right-0.5 top-1/2 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-[var(--radius-sm)] text-muted hover:bg-paper-deep hover:text-ink sm:right-1.5 sm:h-8 sm:w-8"
           >
-            <HugeiconsIcon icon={showPassword ? ViewOffIcon : ViewIcon} size={17} strokeWidth={1.8} />
+            <HugeiconsIcon icon={showPassword ? ViewOffIcon : ViewIcon} size={18} strokeWidth={1.8} />
           </button>
         </Field>
 
         {!isRegister && (
           <div className="flex justify-end">
-            <Link href="/forgot-password" className="inline-flex py-1.5 text-xs font-medium text-accent underline-offset-4 hover:underline">
+            <Link href="/forgot-password" className="inline-flex min-h-[44px] items-center text-xs font-medium text-accent underline-offset-4 hover:underline sm:min-h-0 sm:py-1.5">
               Forgot password?
             </Link>
           </div>
@@ -401,7 +409,7 @@ export function AuthForm({ mode, googleEnabled = false, next, notice }: AuthForm
         <button
           type="submit"
           disabled={pending || googlePending}
-          className="flex h-11 w-full items-center justify-center gap-2 rounded-[var(--radius-md)] bg-accent px-4 text-sm font-semibold text-white transition-opacity hover:opacity-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60"
+          className="flex h-12 w-full items-center justify-center gap-2 rounded-[var(--radius-md)] bg-accent px-4 text-sm font-semibold text-white transition-opacity hover:opacity-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60 sm:h-11"
         >
           {pending ? (
             <HugeiconsIcon icon={Loading03Icon} size={18} className="animate-spin" />
@@ -418,7 +426,7 @@ export function AuthForm({ mode, googleEnabled = false, next, notice }: AuthForm
         {isRegister ? "Already have an account? " : "New to PL Agentic Notebook? "}
         <Link
           href={isRegister ? "/login" : "/register"}
-          className="inline-flex py-1.5 font-medium text-accent underline-offset-4 hover:underline"
+          className="inline-flex min-h-[44px] items-center font-medium text-accent underline-offset-4 hover:underline sm:min-h-0 sm:py-1.5"
         >
           {isRegister ? "Sign in" : "Create a free account"}
         </Link>
@@ -441,16 +449,16 @@ export function ForgotPasswordScreen({ emailConfigured }: ForgotPasswordScreenPr
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     if (pending) return;
-    const parsed = ForgotPasswordInputSchema.safeParse({ email });
-    if (!parsed.success) {
-      setError(parsed.error.issues[0]?.message ?? "Enter a valid email address.");
+    const emailRes = validateEmailValue(email);
+    if (!emailRes.ok) {
+      setError(emailRes.error);
       return;
     }
     setError(null);
     setPending(true);
     try {
       const result = await authClient.requestPasswordReset({
-        email: parsed.data.email,
+        email: emailRes.value,
         redirectTo: `${window.location.origin}/reset-password`,
       });
       if (result.error) {
@@ -470,7 +478,7 @@ export function ForgotPasswordScreen({ emailConfigured }: ForgotPasswordScreenPr
     <AuthShell>
       <Link
         href="/login"
-        className="inline-flex items-center gap-1.5 py-1.5 text-xs font-medium text-ink-soft hover:text-ink"
+        className="inline-flex min-h-[44px] items-center gap-1.5 text-xs font-medium text-ink-soft hover:text-ink sm:min-h-0 sm:py-1.5"
       >
         <HugeiconsIcon icon={ArrowLeft01Icon} size={15} strokeWidth={1.8} />
         Back to sign in
@@ -539,7 +547,7 @@ export function ForgotPasswordScreen({ emailConfigured }: ForgotPasswordScreenPr
           <button
             type="submit"
             disabled={pending}
-            className="flex h-11 w-full items-center justify-center gap-2 rounded-[var(--radius-md)] bg-accent px-4 text-sm font-semibold text-white transition-opacity hover:opacity-95 disabled:opacity-60"
+            className="flex h-12 w-full items-center justify-center gap-2 rounded-[var(--radius-md)] bg-accent px-4 text-sm font-semibold text-white transition-opacity hover:opacity-95 disabled:opacity-60 sm:h-11"
           >
             {pending ? (
               <HugeiconsIcon icon={Loading03Icon} size={18} className="animate-spin" />
@@ -576,16 +584,20 @@ export function ResetPasswordScreen({ token, invalidToken = false }: ResetPasswo
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     if (pending || unusable) return;
-    const parsed = ResetPasswordInputSchema.safeParse({ password, confirmPassword });
-    if (!parsed.success) {
-      setErrors(fieldErrorsFromZod(parsed.error));
+    const nextErrors: FieldErrors = {};
+    const pwErr = validatePasswordValue(password);
+    if (pwErr) nextErrors.password = pwErr;
+    if (!confirmPassword) nextErrors.confirmPassword = "Confirm your new password.";
+    else if (password !== confirmPassword) nextErrors.confirmPassword = "Passwords do not match.";
+    if (Object.keys(nextErrors).length > 0) {
+      setErrors(nextErrors);
       return;
     }
     setErrors({});
     setPending(true);
     try {
       const result = await authClient.resetPassword({
-        newPassword: parsed.data.password,
+        newPassword: password,
         token,
       });
       if (result.error) {
@@ -608,7 +620,7 @@ export function ResetPasswordScreen({ token, invalidToken = false }: ResetPasswo
     <AuthShell>
       <Link
         href="/login"
-        className="inline-flex items-center gap-1.5 py-1.5 text-xs font-medium text-ink-soft hover:text-ink"
+        className="inline-flex min-h-[44px] items-center gap-1.5 text-xs font-medium text-ink-soft hover:text-ink sm:min-h-0 sm:py-1.5"
       >
         <HugeiconsIcon icon={ArrowLeft01Icon} size={15} strokeWidth={1.8} />
         Back to sign in
@@ -709,7 +721,7 @@ export function ResetPasswordScreen({ token, invalidToken = false }: ResetPasswo
           <button
             type="submit"
             disabled={pending}
-            className="flex h-11 w-full items-center justify-center gap-2 rounded-[var(--radius-md)] bg-accent px-4 text-sm font-semibold text-white transition-opacity hover:opacity-95 disabled:opacity-60"
+            className="flex h-12 w-full items-center justify-center gap-2 rounded-[var(--radius-md)] bg-accent px-4 text-sm font-semibold text-white transition-opacity hover:opacity-95 disabled:opacity-60 sm:h-11"
           >
             {pending ? (
               <HugeiconsIcon icon={Loading03Icon} size={18} className="animate-spin" />

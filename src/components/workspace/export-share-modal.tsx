@@ -25,11 +25,21 @@ import {
   singlePagePngFileName,
   type ExportKind,
 } from "@/lib/notebooks/export-utils";
-import {
-  inviteEmailSchema,
-  type CollaboratorRole,
-  type SharePermission,
+import type {
+  CollaboratorRole,
+  SharePermission,
 } from "@/lib/notebooks/share-access";
+
+const INVITE_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function validateInviteEmail(raw: string): { ok: true; value: string } | { ok: false; error: string } {
+  const value = raw.trim();
+  if (value.length < 3 || !INVITE_EMAIL_RE.test(value)) {
+    return { ok: false, error: "Enter a valid email address." };
+  }
+  if (value.length > 254) return { ok: false, error: "Email address is too long." };
+  return { ok: true, value };
+}
 
 export interface ExportShareModalProps {
   open: boolean;
@@ -302,9 +312,9 @@ export function ExportShareModal({ open, onClose }: ExportShareModalProps) {
   async function handleInvite(event: React.FormEvent) {
     event.preventDefault();
     if (!notebookId || invitePending) return;
-    const parsed = inviteEmailSchema.safeParse(inviteEmail);
-    if (!parsed.success) {
-      setInviteError(parsed.error.issues[0]?.message ?? "Enter a valid email address.");
+    const parsed = validateInviteEmail(inviteEmail);
+    if (!parsed.ok) {
+      setInviteError(parsed.error);
       return;
     }
     setInviteError(null);
@@ -314,7 +324,7 @@ export function ExportShareModal({ open, onClose }: ExportShareModalProps) {
       const response = await fetch(`/api/notebooks/${notebookId}/share`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ emails: [parsed.data], role: inviteRole }),
+        body: JSON.stringify({ emails: [parsed.value], role: inviteRole }),
       });
       if (!response.ok) {
         const data = (await response.json().catch(() => null)) as { error?: { message?: string } } | null;
@@ -578,7 +588,7 @@ export function ExportShareModal({ open, onClose }: ExportShareModalProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/45 p-3 sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-ink/45 p-0 sm:items-center sm:p-4"
       role="presentation"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !exporting) onClose();
@@ -589,14 +599,18 @@ export function ExportShareModal({ open, onClose }: ExportShareModalProps) {
         role="dialog"
         aria-modal="true"
         aria-labelledby="export-share-title"
-        className="flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-[var(--radius-lg)] border border-line bg-surface shadow-lift"
+        className="sheet-up flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-[var(--radius-xl)] border border-line bg-surface pb-safe shadow-lift sm:rounded-[var(--radius-lg)] sm:pb-0"
       >
+        <span
+          aria-hidden="true"
+          className="mx-auto mt-2.5 h-1 w-9 shrink-0 rounded-full bg-line-strong sm:hidden"
+        />
         <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-3 sm:px-5">
           <div className="min-w-0">
             <h2 id="export-share-title" className="truncate text-sm font-semibold text-ink">
               Share &amp; export
             </h2>
-            <p lang="bn" className="truncate text-[11px] text-muted">
+            <p lang="bn" className="truncate text-xs text-muted">
               নোটবুক শেয়ার করুন বা এক্সপোর্ট করুন
             </p>
           </div>
@@ -608,7 +622,7 @@ export function ExportShareModal({ open, onClose }: ExportShareModalProps) {
               if (!exporting) onClose();
             }}
             aria-label="Close share and export dialog"
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-sm)] text-ink-soft hover:bg-paper-deep focus-visible:outline-2 focus-visible:outline-accent"
+            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-sm)] text-ink-soft hover:bg-paper-deep focus-visible:outline-2 focus-visible:outline-accent sm:h-9 sm:w-9"
           >
             <HugeiconsIcon icon={Cancel01Icon} size={18} strokeWidth={1.8} />
           </button>
@@ -797,7 +811,7 @@ export function ExportShareModal({ open, onClose }: ExportShareModalProps) {
                           placeholder="name@example.com"
                           aria-invalid={Boolean(inviteError)}
                           aria-describedby={inviteError ? "invite-email-error" : undefined}
-                          className="h-9 min-w-0 flex-1 rounded-[var(--radius-sm)] border border-line-strong bg-paper px-3 text-xs text-ink placeholder:text-muted focus:border-accent focus:outline-none"
+                          className="h-11 min-w-0 flex-1 rounded-[var(--radius-sm)] border border-line-strong bg-paper px-3 text-base text-ink placeholder:text-muted focus:border-accent focus:outline-none sm:h-9 sm:text-xs"
                         />
                         <label htmlFor="invite-role" className="sr-only">
                           Invite role
@@ -806,7 +820,7 @@ export function ExportShareModal({ open, onClose }: ExportShareModalProps) {
                           id="invite-role"
                           value={inviteRole}
                           onChange={(event) => setInviteRole(event.target.value as CollaboratorRole)}
-                          className="h-9 rounded-[var(--radius-sm)] border border-line-strong bg-paper px-2 text-xs text-ink focus:border-accent focus:outline-none"
+                          className="h-11 rounded-[var(--radius-sm)] border border-line-strong bg-paper px-2.5 text-base text-ink focus:border-accent focus:outline-none sm:h-9 sm:px-2 sm:text-xs"
                         >
                           <option value="view">Can view</option>
                           <option value="edit">Can edit</option>
@@ -814,7 +828,7 @@ export function ExportShareModal({ open, onClose }: ExportShareModalProps) {
                         <button
                           type="submit"
                           disabled={invitePending || !inviteEmail.trim()}
-                          className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-[var(--radius-sm)] bg-accent px-3 text-xs font-semibold text-white hover:opacity-95 disabled:opacity-60"
+                          className="inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-[var(--radius-sm)] bg-accent px-3 text-xs font-semibold text-white hover:opacity-95 disabled:opacity-60 sm:h-9"
                         >
                           <HugeiconsIcon
                             icon={invitePending ? Loading03Icon : UserAdd01Icon}

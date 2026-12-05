@@ -19,12 +19,8 @@ export interface PageShellProps {
   actions?: React.ReactNode;
   /** Extra content rendered under the large title (chips, meters …). */
   intro?: React.ReactNode;
-  /** Rendered only on desktop, next to the title in the header bar. */
-  headerAside?: React.ReactNode;
-  /** Content max width. Defaults to the standard app column. */
+  /** Content max width for the header bar and the page body. */
   maxWidth?: string;
-  /** Bottom tab bar for mobile. Defaults to on. */
-  showTabBar?: boolean;
   children: React.ReactNode;
 }
 
@@ -42,9 +38,7 @@ export function PageShell({
   backLabel = "Go back",
   actions,
   intro,
-  headerAside,
   maxWidth = "max-w-5xl",
-  showTabBar = true,
   children,
 }: PageShellProps) {
   // Native pattern: the compact nav-bar title only appears once the large
@@ -61,12 +55,12 @@ export function PageShell({
   return (
     <div className="flex min-h-app flex-col bg-paper text-ink">
       <header className="sticky top-0 z-30 border-b border-line bg-surface/90 pt-safe backdrop-blur-md supports-[backdrop-filter]:bg-surface/80">
-        <div className={`mx-auto flex h-12 max-w-full items-center gap-2 px-3 sm:h-14 sm:px-6 ${maxWidth}`}>
+        <div className={`mx-auto flex h-14 w-full items-center gap-2 px-3 sm:px-6 ${maxWidth}`}>
           {backHref ? (
             <Link
               href={backHref}
               aria-label={backLabel}
-              className="-ml-1 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-md)] text-ink-soft transition-colors hover:bg-paper-deep hover:text-ink"
+              className="-ml-1.5 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-md)] text-ink-soft transition-colors hover:bg-paper-deep hover:text-ink sm:-ml-1 sm:h-9 sm:w-9"
             >
               <HugeiconsIcon icon={ArrowLeft01Icon} size={20} strokeWidth={1.8} />
             </Link>
@@ -83,18 +77,16 @@ export function PageShell({
             </p>
           </div>
 
-          {headerAside ? <div className="hidden lg:block">{headerAside}</div> : null}
-
           {actions ? (
             <div className="flex shrink-0 items-center gap-1.5">{actions}</div>
           ) : null}
         </div>
       </header>
 
-      <main className={`mx-auto w-full max-w-full flex-1 px-4 pb-28 pt-4 sm:px-6 sm:pb-12 sm:pt-6 ${maxWidth}`}>
+      <main className={`mx-auto w-full flex-1 px-4 pb-28 pt-4 sm:px-6 sm:pb-12 sm:pt-6 ${maxWidth}`}>
         {/* The one H1 for the screen. On phones it reads as an iOS large
             title; on desktop it is the page heading of a desktop app. */}
-        <h1 className="text-app-3xl font-semibold tracking-tight text-ink sm:text-app-2xl">
+        <h1 className="text-app-3xl font-semibold tracking-tight text-ink">
           {title}
         </h1>
         {subtitleBn ? (
@@ -107,7 +99,7 @@ export function PageShell({
         <div className="mt-5 sm:mt-6">{children}</div>
       </main>
 
-      {showTabBar ? <MobileAppNav /> : null}
+      <MobileAppNav />
     </div>
   );
 }

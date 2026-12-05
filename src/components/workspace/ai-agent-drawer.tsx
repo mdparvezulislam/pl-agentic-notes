@@ -952,7 +952,7 @@ export function AiAgentDrawer() {
           </span>
           <div>
             <h2 className="text-sm font-semibold text-ink">AI Agent</h2>
-            <p lang="bn" className="text-[11px] text-muted">
+            <p lang="bn" className="text-xs text-muted">
               নোট, ডায়াগ্রাম, PDF ও ক্লাউড ব্রাউজার
             </p>
           </div>
@@ -964,7 +964,7 @@ export function AiAgentDrawer() {
             setAiDrawerOpen(false);
           }}
           aria-label="Close AI Agent"
-          className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--radius-sm)] text-ink-soft hover:bg-paper-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ai/50"
+          className="inline-flex h-10 w-10 items-center justify-center rounded-[var(--radius-sm)] text-ink-soft hover:bg-paper-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ai/50 sm:h-8 sm:w-8"
         >
           <HugeiconsIcon icon={Cancel01Icon} size={18} />
         </button>
@@ -975,7 +975,7 @@ export function AiAgentDrawer() {
         <div
           role="group"
           aria-label="Agent mode"
-          className="flex rounded-[var(--radius-sm)] border border-line bg-surface p-0.5 text-[11px]"
+          className="flex rounded-[var(--radius-sm)] border border-line bg-surface p-0.5 text-xs"
         >
           {(
             [
@@ -1312,11 +1312,11 @@ export function AiAgentDrawer() {
           event.preventDefault();
           void sendPrompt(input);
         }}
-        className="flex items-end gap-2 border-t border-line p-3"
+        className="flex items-end gap-2 border-t border-line p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
       >
         <label
           title="Attach PDF / TXT / MD (max 5 MB)"
-          className={`inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-[var(--radius-md)] border border-line bg-paper text-ink-soft hover:bg-paper-deep ${
+          className={`inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-[var(--radius-md)] border border-line bg-paper text-ink-soft hover:bg-paper-deep sm:h-10 sm:w-10 ${
             uploading ? "opacity-60" : ""
           }`}
         >
@@ -1347,7 +1347,7 @@ export function AiAgentDrawer() {
             aria-pressed={aiSpeech.listening}
             aria-label={aiSpeech.listening ? "Stop voice dictation" : "Voice dictate (Bangla / English)"}
             title={aiSpeech.listening ? "Stop voice dictation" : "Voice dictate (Bangla / English)"}
-            className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[var(--radius-md)] border transition-colors ${
+            className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-md)] border transition-colors sm:h-10 sm:w-10 ${
               aiSpeech.listening
                 ? "animate-pulse border-danger bg-danger/10 text-danger"
                 : "border-line bg-paper text-ink-soft hover:bg-paper-deep"
@@ -1383,7 +1383,7 @@ export function AiAgentDrawer() {
                 : "Ask about your notes or PDF…"
           }
           aria-label="Message the AI agent"
-          className="flex-1 resize-none rounded-[var(--radius-md)] border border-line-strong bg-paper px-3 py-2 text-sm text-ink placeholder:text-muted focus:border-ai focus:outline-none"
+          className="flex-1 resize-none rounded-[var(--radius-md)] border border-line-strong bg-paper px-3 py-2 text-base text-ink placeholder:text-muted focus:border-ai focus:outline-none sm:text-sm"
         />
 
         {streaming ? (
@@ -1391,7 +1391,7 @@ export function AiAgentDrawer() {
             type="button"
             onClick={abortStreaming}
             aria-label="Stop generating"
-            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[var(--radius-md)] border border-danger/40 bg-danger/10 text-danger hover:bg-danger/15"
+            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-md)] border border-danger/40 bg-danger/10 text-danger hover:bg-danger/15 sm:h-10 sm:w-10"
           >
             <HugeiconsIcon icon={Cancel01Icon} size={18} />
           </button>
@@ -1400,7 +1400,7 @@ export function AiAgentDrawer() {
             type="submit"
             disabled={!input.trim()}
             aria-label="Send message"
-            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[var(--radius-md)] bg-ai text-white hover:opacity-95 disabled:opacity-50"
+            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-md)] bg-ai text-white hover:opacity-95 disabled:opacity-50 sm:h-10 sm:w-10"
           >
             <HugeiconsIcon icon={SentIcon} size={18} />
           </button>

@@ -24,18 +24,21 @@ const galada = Galada({
   weight: "400",
   variable: "--font-galada",
   display: "swap",
+  preload: false,
 });
 
 const caveat = Caveat({
   subsets: ["latin"],
   variable: "--font-caveat",
   display: "swap",
+  preload: false,
 });
 
 const jetbrainsMono = JetBrains_Mono({
   subsets: ["latin"],
   variable: "--font-jetbrains-mono",
   display: "swap",
+  preload: false,
 });
 
 const title = "PL Agentic Notebook — Bangla-first AI paper notebook";

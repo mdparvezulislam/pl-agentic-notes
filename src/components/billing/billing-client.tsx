@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
@@ -12,7 +13,11 @@ import {
   ReceiptTextIcon,
 } from "@hugeicons/core-free-icons";
 import { PlanCards } from "@/components/billing/pricing-plans";
-import { BkashPaymentModal } from "@/components/billing/bkash-payment-modal";
+
+const BkashPaymentModal = dynamic(
+  () => import("@/components/billing/bkash-payment-modal").then((m) => m.BkashPaymentModal),
+  { ssr: false },
+);
 import {
   PRICING_FAQ,
   formatBdt,
@@ -84,7 +89,7 @@ function Meter({
     <div>
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-medium text-ink">{label}</span>
-        <span className="text-xs text-muted">
+        <span className="tnum text-xs text-muted">
           {toBanglaDigits(used)} / {toBanglaDigits(limit)}
         </span>
       </div>
@@ -101,7 +106,7 @@ function Meter({
           style={{ width: `${percent}%` }}
         />
       </div>
-      <p lang="bn" className="mt-1 text-[11px] text-muted">
+      <p lang="bn" className="mt-1 text-xs text-muted">
         {labelBn}
       </p>
     </div>
@@ -145,7 +150,7 @@ export function BillingClient({
   function actionFor(plan: PlanCard) {
     if (plan.id === "free") {
       return (
-        <span className="flex h-10 items-center justify-center rounded-[var(--radius-md)] border border-line bg-paper text-xs font-medium text-muted">
+        <span className="flex h-11 items-center justify-center rounded-[var(--radius-md)] border border-line bg-paper text-xs font-medium text-muted sm:h-10">
           {currentPlan === "free" ? "Your current plan" : "Free forever"}
         </span>
       );
@@ -155,7 +160,7 @@ export function BillingClient({
     const isCurrent = currentPlan === planId;
     if (isCurrent) {
       return (
-        <span className="flex h-10 items-center justify-center rounded-[var(--radius-md)] border border-line bg-paper text-xs font-medium text-ink">
+        <span className="flex h-11 items-center justify-center rounded-[var(--radius-md)] border border-line bg-paper text-xs font-medium text-ink sm:h-10">
           Active plan
         </span>
       );
@@ -164,7 +169,7 @@ export function BillingClient({
       <button
         type="button"
         onClick={() => setBkashPlan(planId)}
-        className="flex h-10 w-full items-center justify-center gap-1.5 rounded-[var(--radius-md)] bg-accent px-3 text-xs font-semibold text-white transition-opacity hover:opacity-95"
+        className="flex h-11 w-full items-center justify-center gap-1.5 rounded-[var(--radius-md)] bg-accent px-3 text-xs font-semibold text-white transition-opacity hover:opacity-95 sm:h-10"
       >
         <HugeiconsIcon icon={BankIcon} size={14} />
         <span>
@@ -218,7 +223,7 @@ export function BillingClient({
                   : `Active until ${formatDate(renewalDate)}`}
             </p>
             {usage.byo ? (
-              <p className="mt-2 inline-flex items-center gap-1 rounded-full bg-success/10 px-2.5 py-0.5 text-[11px] font-medium text-success">
+              <p className="mt-2 inline-flex items-center gap-1 rounded-full bg-success/10 px-2.5 py-0.5 text-xs font-medium text-success">
                 CloudHike backend connected — platform limits bypassed
               </p>
             ) : null}
@@ -257,7 +262,7 @@ export function BillingClient({
             </p>
             <Link
               href="#plans"
-              className="inline-flex h-9 items-center gap-1.5 rounded-[var(--radius-md)] bg-accent px-3 text-xs font-medium text-white"
+              className="inline-flex h-11 items-center gap-1.5 rounded-[var(--radius-md)] bg-accent px-3.5 text-xs font-medium text-white sm:h-9 sm:px-3"
             >
               Compare plans
               <HugeiconsIcon icon={ArrowRight01Icon} size={13} />
@@ -274,7 +279,7 @@ export function BillingClient({
               বিকাশে Send Money করে Transaction ID সাবমিট করুন — অ্যাডমিন যাচাই করে প্ল্যান চালু করে দেবেন।
             </p>
           </div>
-          <p className="text-[11px] text-muted">Prices in USD · bKash in BDT</p>
+          <p className="text-xs text-muted">Prices in USD · bKash in BDT</p>
         </div>
         <PlanCards plans={plans} currentPlan={currentPlan} renderAction={actionFor} />
       </section>
@@ -289,7 +294,7 @@ export function BillingClient({
               <HugeiconsIcon icon={BankIcon} size={18} className="text-muted" />
               Pay with bKash (Bangladesh)
             </span>
-            <span className="text-[11px] font-normal text-muted">Fallback option</span>
+            <span className="text-xs font-normal text-muted">Fallback option</span>
           </summary>
           <div className="mt-3 space-y-2 text-xs leading-relaxed text-ink-soft">
             <p>
@@ -312,14 +317,14 @@ export function BillingClient({
               <button
                 type="button"
                 onClick={() => setBkashPlan("monthly")}
-                className="inline-flex h-9 items-center gap-1.5 rounded-[var(--radius-md)] border border-line px-3 text-xs font-medium text-ink-soft hover:bg-paper-deep"
+                className="inline-flex h-11 items-center gap-1.5 rounded-[var(--radius-md)] border border-line px-3.5 text-xs font-medium text-ink-soft hover:bg-paper-deep sm:h-9 sm:px-3"
               >
                 Submit monthly bKash
               </button>
               <button
                 type="button"
                 onClick={() => setBkashPlan("yearly")}
-                className="inline-flex h-9 items-center gap-1.5 rounded-[var(--radius-md)] border border-line px-3 text-xs font-medium text-ink-soft hover:bg-paper-deep"
+                className="inline-flex h-11 items-center gap-1.5 rounded-[var(--radius-md)] border border-line px-3.5 text-xs font-medium text-ink-soft hover:bg-paper-deep sm:h-9 sm:px-3"
               >
                 Submit yearly bKash
               </button>
@@ -373,7 +378,7 @@ export function BillingClient({
                     <td className="py-2 pr-4">{formatDate(payment.createdAt)}</td>
                     <td className="py-2">
                       <span
-                        className={`rounded-full px-2 py-0.5 text-[11px] font-medium capitalize ${
+                        className={`rounded-full px-2 py-0.5 text-xs font-medium capitalize ${
                           payment.status === "approved"
                             ? "bg-success/15 text-success"
                             : payment.status === "rejected"
@@ -400,7 +405,7 @@ export function BillingClient({
         <div className="mt-3 divide-y divide-line rounded-[var(--radius-lg)] border border-line bg-surface">
           {PRICING_FAQ.map((item) => (
             <details key={item.q} className="group px-4 py-3">
-              <summary className="cursor-pointer text-sm font-medium text-ink">{item.q}</summary>
+              <summary className="flex min-h-[44px] cursor-pointer items-center text-sm font-medium text-ink sm:min-h-0">{item.q}</summary>
               <p className="mt-1.5 text-xs leading-relaxed text-ink-soft">{item.a}</p>
               <p lang="bn" className="mt-1 text-xs leading-relaxed text-muted">
                 {item.qBn} — {item.aBn}

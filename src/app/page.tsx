@@ -163,7 +163,7 @@ function TemplateThumb({ template }: { template: PageTemplateDef }) {
           <div className="absolute inset-0 opacity-80" style={templatePatternStyle(template.pattern)} />
         </div>
         <p className="mt-2 truncate text-xs font-medium text-ink">{template.name}</p>
-        <p lang="bn" className="truncate text-[11px] text-muted">
+        <p lang="bn" className="truncate text-xs text-muted">
           {template.nameBn}
         </p>
       </div>
@@ -185,12 +185,12 @@ function HeroMockup() {
       <div className="relative rounded-[var(--radius-lg)] border border-line bg-surface p-4 shadow-lift sm:rotate-[-1deg] sm:p-5">
         <div className="flex items-center justify-between gap-2 border-b border-line pb-2.5">
           <div className="flex items-center gap-2">
-            <span className="inline-flex h-6 w-6 items-center justify-center rounded-[var(--radius-sm)] bg-accent text-[11px] font-bold text-white">
+            <span className="inline-flex h-6 w-6 items-center justify-center rounded-[var(--radius-sm)] bg-accent text-xs font-bold text-white">
               PL
             </span>
             <span className="truncate text-xs font-semibold text-ink">Biology · Lecture 04</span>
           </div>
-          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-ai-tint px-2 py-0.5 text-[11px] font-semibold text-ai">
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-ai-tint px-2.5 py-0.5 text-xs font-semibold text-ai">
             <span aria-hidden="true" className="pan-pulse h-1.5 w-1.5 rounded-full bg-ai" />
             Agent writing
           </span>
@@ -206,21 +206,21 @@ function HeroMockup() {
 
           <div className="flex gap-2.5">
             <div className="flex-1 rounded-[var(--radius-sm)] border border-line bg-paper p-2.5">
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Equation</p>
-              <p className="mt-1 font-mono text-[11px] text-ink">6CO₂ + 12H₂O → C₆H₁₂O₆</p>
+              <p className="text-xs font-semibold text-muted">Equation</p>
+              <p className="mt-1 font-mono text-xs text-ink">6CO₂ + 12H₂O → C₆H₁₂O₆</p>
             </div>
-            <div className="w-24 rounded-[var(--radius-sm)] bg-[var(--sticky-yellow)] p-2.5 text-[var(--sticky-yellow-ink)] shadow-paper">
-              <p className="text-[11px] font-semibold">Remember</p>
-              <p className="mt-1 text-[11px] leading-snug">ক্লোরোফিল ছাড়া হয় না।</p>
+            <div className="w-28 rounded-[var(--radius-sm)] bg-[var(--sticky-yellow)] p-2.5 text-[var(--sticky-yellow-ink)] shadow-paper">
+              <p className="text-xs font-semibold">Remember</p>
+              <p className="mt-1 text-xs leading-snug">ক্লোরোফিল ছাড়া হয় না।</p>
             </div>
           </div>
 
           <div className="rounded-[var(--radius-sm)] border border-ai/40 bg-ai-tint/40 p-2.5">
-            <p className="flex items-center gap-1.5 text-[11px] font-medium text-ai">
-              <HugeiconsIcon icon={SparklesIcon} size={12} strokeWidth={2} />
+            <p className="flex items-center gap-1.5 text-xs font-medium text-ai">
+              <HugeiconsIcon icon={SparklesIcon} size={13} strokeWidth={2} />
               AI agent
             </p>
-            <p lang="bn" className="mt-1 text-[11px] text-ink-soft">
+            <p lang="bn" className="mt-1 text-xs text-ink-soft">
               ডায়াগ্রাম যোগ করেছি · ফাঁকা জায়গা যাচাই করা হয়েছে
             </p>
           </div>
@@ -238,14 +238,14 @@ function HeroMockup() {
       </div>
 
       <div className="absolute -bottom-4 -left-2 hidden rotate-[2deg] rounded-[var(--radius-md)] border border-line bg-surface px-3 py-2 shadow-paper sm:block">
-        <p className="text-[11px] font-semibold text-ink">Voice note</p>
-        <p lang="bn" className="text-[11px] text-muted">
+        <p className="text-xs font-semibold text-ink">Voice note</p>
+        <p lang="bn" className="text-xs text-muted">
           “বাংলায় লিখে ফেলো”
         </p>
       </div>
-      <div className="absolute -right-2 -top-3 hidden rotate-[2deg] rounded-[var(--radius-md)] border border-line bg-surface px-3 py-2 shadow-paper sm:block">
-        <p className="text-[11px] font-semibold text-ink">17 templates</p>
-        <p className="text-[11px] text-muted">Lined · Grid · CQ</p>
+      <div className="absolute -bottom-5 -right-3 hidden rotate-[2deg] rounded-[var(--radius-md)] border border-line bg-surface px-3 py-2 shadow-paper sm:block">
+        <p className="text-xs font-semibold text-ink">17 templates</p>
+        <p className="text-xs text-muted">Lined · Grid · CQ</p>
       </div>
     </div>
   );
@@ -266,9 +266,9 @@ export default function HomePage() {
         Skip to content
       </a>
 
-      <header className="sticky top-0 z-40 border-b border-line bg-surface/85 backdrop-blur-md">
-        <div className="mx-auto flex h-12 max-w-6xl items-center justify-between gap-2 px-4 sm:h-14 sm:gap-3 sm:px-6">
-          <Link href="/" className="flex min-w-0 items-center gap-2" aria-label="PL Agentic Notebook home">
+      <header className="sticky top-0 z-40 border-b border-line bg-surface/85 pt-safe backdrop-blur-md">
+        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-2 px-4 sm:gap-3 sm:px-6">
+          <Link href="/" className="flex min-h-[44px] min-w-0 items-center gap-2 sm:min-h-0" aria-label="PL Agentic Notebook home">
             <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-sm)] bg-accent text-sm font-bold text-white">
               PL
             </span>
@@ -313,7 +313,7 @@ export default function HomePage() {
             </Link>
             <Link
               href="/register"
-              className="inline-flex h-9 items-center gap-1.5 rounded-[var(--radius-md)] bg-accent px-3.5 text-sm font-semibold text-white transition-opacity hover:opacity-95 sm:px-4"
+              className="inline-flex h-11 items-center gap-1.5 rounded-[var(--radius-md)] bg-accent px-3.5 text-sm font-semibold text-white transition-opacity hover:opacity-95 sm:h-9 sm:px-4"
             >
               <span className="hidden sm:inline">Get started</span>
               <span className="sm:hidden">Start free</span>
@@ -336,18 +336,18 @@ export default function HomePage() {
           />
           <div className="relative mx-auto grid max-w-6xl grid-cols-1 items-center gap-8 px-4 py-8 sm:gap-10 sm:px-6 sm:py-16 lg:grid-cols-[1.05fr_0.95fr] lg:gap-14 lg:py-20">
             <div className="min-w-0">
-              <p className="inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 text-[11px] font-medium text-ink-soft sm:text-xs">
+              <p className="inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 text-xs font-medium text-ink-soft">
                 <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-ai" />
                 Bangla-first · Agentic notebook
               </p>
-              <h1 className="mt-3 text-[1.85rem] font-semibold leading-[1.14] tracking-tight text-ink sm:mt-4 sm:text-5xl">
+              <h1 className="mt-3 text-[2rem] font-semibold leading-[1.12] tracking-tight text-ink sm:mt-4 sm:text-5xl">
                 The paper notebook that <span className="text-accent">thinks with you</span>.
               </h1>
-              <p lang="bn" className="mt-2.5 max-w-xl text-sm leading-[1.75] text-ink-soft sm:mt-3 sm:text-lg sm:leading-[1.8]">
+              <p lang="bn" className="mt-3 max-w-xl text-app-lg leading-[1.75] text-ink-soft sm:text-lg sm:leading-[1.8]">
                 লেকচার নোট, হাতে আঁকা ডায়াগ্রাম, PDF প্রশ্নোত্তর আর লাইভ ওয়েব রিসার্চ — সবকিছু এক
                 ডিজিটাল নোটবুকে, বাংলা ও ইংরেজি মিশিয়ে।
               </p>
-              <p className="mt-2 hidden max-w-xl text-sm text-ink-soft sm:block">
+              <p className="mt-2 hidden max-w-xl text-app-base text-ink-soft sm:block">
                 An AI agent writes into free space, a real canvas keeps your handwriting, and every
                 template is print-ready.
               </p>
@@ -362,7 +362,7 @@ export default function HomePage() {
                 </Link>
                 <Link
                   href="/login"
-                  className="inline-flex h-11 items-center justify-center rounded-[var(--radius-md)] border border-line-strong bg-surface px-4 text-sm font-medium text-ink transition-colors hover:bg-paper-deep sm:px-5"
+                  className="inline-flex h-11 min-w-[44px] items-center justify-center rounded-[var(--radius-md)] border border-line-strong bg-surface px-4 text-sm font-medium text-ink transition-colors hover:bg-paper-deep sm:px-5"
                 >
                   Sign in
                 </Link>
@@ -376,15 +376,15 @@ export default function HomePage() {
 
               <dl className="mt-6 grid grid-cols-3 gap-2 border-t border-line pt-4 text-xs sm:mt-8 sm:flex sm:flex-wrap sm:gap-x-8 sm:gap-y-3 sm:pt-5 sm:text-sm">
                 <div>
-                  <dt className="text-[11px] text-muted sm:text-xs">Layouts</dt>
+                  <dt className="text-xs text-muted">Layouts</dt>
                   <dd className="font-semibold text-ink">{INSERT_LAYOUT_PRESETS.length} ready</dd>
                 </div>
                 <div>
-                  <dt className="text-[11px] text-muted sm:text-xs">Languages</dt>
+                  <dt className="text-xs text-muted">Languages</dt>
                   <dd className="font-semibold text-ink">Bangla + EN</dd>
                 </div>
                 <div>
-                  <dt className="text-[11px] text-muted sm:text-xs">Share &amp; Export</dt>
+                  <dt className="text-xs text-muted">Share &amp; Export</dt>
                   <dd className="font-semibold text-ink">Link · PDF · PNG</dd>
                 </div>
               </dl>
@@ -398,11 +398,10 @@ export default function HomePage() {
         <section id="features" aria-labelledby="features-heading" className="border-b border-line">
           <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-20">
             <div className="max-w-2xl">
-              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-accent">Everything in one page</p>
-              <h2 id="features-heading" className="mt-2 text-app-2xl font-semibold tracking-tight sm:text-app-3xl">
+              <h2 id="features-heading" className="text-app-2xl font-semibold tracking-tight sm:text-app-3xl">
                 Built for studying, planning and research
               </h2>
-              <p lang="bn" className="mt-2 text-sm leading-[1.8] text-ink-soft sm:text-base">
+              <p lang="bn" className="mt-2 text-app-lg leading-[1.8] text-ink-soft">
                 পড়াশোনা, প্রজেক্ট পরিকল্পনা আর রিসার্চ — সব একসাথে, একটি নোটবুকে।
               </p>
             </div>
@@ -432,17 +431,16 @@ export default function HomePage() {
           <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-20">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
               <div className="max-w-2xl">
-                <p className="text-xs font-semibold uppercase tracking-[0.14em] text-accent">Paper &amp; ink</p>
-                <h2 id="templates-heading" className="mt-2 text-app-2xl font-semibold tracking-tight sm:text-app-3xl">
+                <h2 id="templates-heading" className="text-app-2xl font-semibold tracking-tight sm:text-app-3xl">
                   Templates that feel like real paper
                 </h2>
-                <p lang="bn" className="mt-2 text-sm leading-[1.8] text-ink-soft">
+                <p lang="bn" className="mt-2 text-app-base leading-[1.8] text-ink-soft">
                   রুল করা পেজ, গ্রিড, কর্নেল নোটস, সৃজনশীল (CQ) শিট, প্ল্যানার — সব টেমপ্লেট প্রিন্ট-রেডি।
                 </p>
               </div>
               <Link
                 href="/register"
-                className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-[var(--radius-md)] border border-line bg-surface px-4 text-sm font-medium text-ink hover:bg-paper-deep"
+                className="inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-[var(--radius-md)] border border-line bg-surface px-4 text-sm font-medium text-ink hover:bg-paper-deep sm:h-10"
               >
                 <HugeiconsIcon icon={Grid02Icon} size={16} strokeWidth={1.8} />
                 Browse all 17
@@ -480,11 +478,11 @@ export default function HomePage() {
                   >
                     <div className="flex items-center justify-between gap-1">
                       <span className="truncate text-xs font-semibold text-ink">{preset.name}</span>
-                      <span className="shrink-0 rounded bg-paper-deep px-1.5 py-0.5 text-[11px] font-medium text-muted">
+                      <span className="shrink-0 rounded bg-paper-deep px-1.5 py-0.5 text-xs font-medium text-muted">
                         {preset.badge}
                       </span>
                     </div>
-                    <p lang="bn" className="mt-1 truncate text-[11px] font-medium text-ink-soft">
+                    <p lang="bn" className="mt-1 truncate text-xs font-medium text-ink-soft">
                       {preset.nameBn}
                     </p>
                   </div>
@@ -498,11 +496,10 @@ export default function HomePage() {
         <section id="pricing" aria-labelledby="pricing-heading" className="border-b border-line">
           <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-20">
             <div className="max-w-2xl">
-              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-accent">Pricing</p>
-              <h2 id="pricing-heading" className="mt-2 text-app-2xl font-semibold tracking-tight sm:text-app-3xl">
+              <h2 id="pricing-heading" className="text-app-2xl font-semibold tracking-tight sm:text-app-3xl">
                 Start free, upgrade when the agent saves you time
               </h2>
-              <p lang="bn" className="mt-2 text-sm leading-[1.8] text-ink-soft">
+              <p lang="bn" className="mt-2 text-app-base leading-[1.8] text-ink-soft">
                 সাধারণ নোট ও ড্রয়িং সবসময় ফ্রি। বেশি AI, PDF ও ব্রাউজার রিসার্চের জন্য Pro নিন।
               </p>
             </div>
@@ -533,7 +530,7 @@ export default function HomePage() {
                 </ul>
                 <Link
                   href="/register"
-                  className="mt-5 inline-flex h-10 items-center justify-center rounded-[var(--radius-md)] border border-line bg-paper text-sm font-medium text-ink hover:bg-paper-deep"
+                  className="mt-5 inline-flex h-11 items-center justify-center rounded-[var(--radius-md)] border border-line bg-paper text-sm font-medium text-ink hover:bg-paper-deep sm:h-10"
                 >
                   Start free
                 </Link>
@@ -542,7 +539,7 @@ export default function HomePage() {
               <div className="flex flex-col rounded-[var(--radius-lg)] border border-line bg-surface p-5 shadow-paper">
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="text-base font-semibold text-ink">Pro Monthly</h3>
-                  <span className="rounded-full bg-paper-deep px-2.5 py-0.5 text-[11px] font-medium text-muted">
+                  <span className="rounded-full bg-paper-deep px-2.5 py-0.5 text-xs font-medium text-muted">
                     Flexible
                   </span>
                 </div>
@@ -571,14 +568,14 @@ export default function HomePage() {
                 </ul>
                 <Link
                   href="/register"
-                  className="mt-5 inline-flex h-10 items-center justify-center rounded-[var(--radius-md)] border border-line bg-paper text-sm font-medium text-ink hover:bg-paper-deep"
+                  className="mt-5 inline-flex h-11 items-center justify-center rounded-[var(--radius-md)] border border-line bg-paper text-sm font-medium text-ink hover:bg-paper-deep sm:h-10"
                 >
                   Choose monthly
                 </Link>
               </div>
 
               <div className="relative flex flex-col rounded-[var(--radius-lg)] border-2 border-ai bg-surface p-5 shadow-paper">
-                <span className="absolute -top-3 right-4 rounded-full bg-ai px-3 py-0.5 text-[11px] font-semibold text-white">
+                <span className="absolute -top-3 right-4 rounded-full bg-ai px-3 py-0.5 text-xs font-semibold text-white">
                   Best value · ৪৪% সাশ্রয়
                 </span>
                 <h3 className="text-base font-semibold text-ink">Pro Yearly</h3>
@@ -607,7 +604,7 @@ export default function HomePage() {
                 </ul>
                 <Link
                   href="/register"
-                  className="mt-5 inline-flex h-10 items-center justify-center rounded-[var(--radius-md)] bg-ai text-sm font-semibold text-white hover:opacity-95"
+                  className="mt-5 inline-flex h-11 items-center justify-center rounded-[var(--radius-md)] bg-ai text-sm font-semibold text-white hover:opacity-95 sm:h-10"
                 >
                   Get best value
                 </Link>
@@ -619,7 +616,7 @@ export default function HomePage() {
                 Prices in BDT for Bangladesh; local bKash and card checkout when billing is enabled.
                 Plans and limits are enforced server-side.
               </span>
-              <Link href="/pricing" className="inline-flex py-1.5 font-medium text-accent hover:underline">
+              <Link href="/pricing" className="inline-flex min-h-[44px] items-center font-medium text-accent hover:underline sm:min-h-0 sm:py-1.5">
                 Compare all plans
               </Link>
             </p>
@@ -638,7 +635,7 @@ export default function HomePage() {
             <div className="mt-6 divide-y divide-line overflow-hidden rounded-[var(--radius-lg)] border border-line bg-surface">
               {FAQ.map((item) => (
                 <details key={item.q} className="group px-4 py-3.5 sm:px-5">
-                  <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-sm font-semibold text-ink marker:hidden">
+                  <summary className="flex min-h-[44px] cursor-pointer list-none items-center justify-between gap-3 text-sm font-semibold text-ink marker:hidden sm:min-h-0">
                     {item.q}
                     <span
                       aria-hidden="true"

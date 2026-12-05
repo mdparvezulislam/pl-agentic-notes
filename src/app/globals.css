@@ -69,6 +69,18 @@ html {
   scroll-behavior: smooth;
   /* Mobile: never let a rubber-band pull the whole app chrome around. */
   overscroll-behavior-y: none;
+  /* Keep keyboard-focused controls clear of bottom navigation bars. */
+  scroll-padding-bottom: calc(4.5rem + env(safe-area-inset-bottom, 0px));
+}
+
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+
+p {
+  text-wrap: pretty;
 }
 
 html,
@@ -126,12 +138,16 @@ textarea {
   background-color: var(--muted);
 }
 
-/* Hide the scrollbar entirely on chip rails and tab strips. */
-@utility no-scrollbar {
-  scrollbar-width: none;
-  &::-webkit-scrollbar {
-    display: none;
-  }
+/* Hide the scrollbar entirely on chip rails and tab strips (must follow global scrollbar rules). */
+.no-scrollbar {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
 }
 
 /* Tabular figures for meters, prices, usage counts. */
@@ -175,8 +191,8 @@ textarea {
   background-size: 24px 24px;
 }
 
-/* ── Notebook page surface ─────────────────────────────────────────────── */
-/* Notebook page: light parchment in light mode, dark parchment in dark mode.
+/* ── Notebook page surface ───────────────────────────────────────────────
+   Light parchment in light mode, dark parchment in dark mode.
    Templates set --page-tint inline; we blend it into the active surface so a
    vibrant template can never produce an unreadable (or blank white) page. */
 .page-tint {
@@ -208,22 +224,6 @@ body.is-exporting [data-page-surface] {
 
 .pan-pulse {
   animation: pan-pulse 1.6s ease-in-out infinite;
-}
-
-/* Entrance motion: content settles in instead of popping. */
-@keyframes app-rise {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-.app-rise {
-  animation: app-rise 220ms ease-out both;
 }
 
 @keyframes sheet-up {

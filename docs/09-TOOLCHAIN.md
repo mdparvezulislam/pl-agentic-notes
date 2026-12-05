@@ -147,3 +147,31 @@ Future: expose a curated read-only subset as an MCP server so power users can dr
 | Fri | Update roadmap checkboxes + one-line changelog |
 
 Keep a `docs/10-CHANGELOG.md` (create when the first feature ships) with date, phase, what changed, and any migration note. Agents read it to avoid redoing work.
+
+---
+
+## 7. UI audit — `pnpm ui:audit`
+
+`scripts/ui-audit.mjs` is the closed-loop check for anything typecheck cannot see. It signs in
+once (reusing the cookies), then walks every route at eight viewports —
+320 / 360 / 390 / 430 / 768 / 1024 / 1440 / 1920 — and reports:
+
+| Check | Threshold |
+| --- | --- |
+| Horizontal overflow | `scrollWidth > clientWidth + 1`, ignoring children of scroll rails |
+| Touch targets | below 24 × 24 (WCAG 2.1 AA, 2.5.8) |
+| Rendered text | below 11 px |
+| Accessible name | icon-only controls with no `aria-label`/`title`/text |
+| Colour contrast | below 4.5:1 normal / 3:1 large text |
+| Images | missing `alt` |
+| Console + page errors | excluding the 404 route's own document status |
+
+It needs Playwright with a Chrome/Chromium binary:
+
+```bash
+npx playwright install chromium   # once
+pnpm ui:audit                     # or: node scripts/ui-audit.mjs http://127.0.0.1:3000
+```
+
+Requires a seeded account; override with `AUDIT_EMAIL` / `AUDIT_PASSWORD`. Run it after any
+layout, token or typography change — the pass condition is an empty "Detailed findings" section.

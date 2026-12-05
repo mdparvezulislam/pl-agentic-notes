@@ -40,7 +40,7 @@ export function MobileAppNav() {
               key={item.href}
               href={item.href}
               aria-current={active ? "page" : undefined}
-              className={`relative flex min-h-[52px] flex-col items-center justify-center gap-1 rounded-[var(--radius-md)] px-1 py-1.5 text-app-2xs font-medium transition-all duration-150 active:scale-95 ${
+              className={`relative flex min-h-[52px] flex-col items-center justify-center gap-1 rounded-[var(--radius-md)] px-1 py-1.5 text-xs font-medium transition-all duration-150 active:scale-[0.97] ${
                 active
                   ? "bg-accent-tint text-accent-ink"
                   : "text-muted hover:bg-paper-deep hover:text-ink-soft"

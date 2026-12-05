@@ -52,8 +52,7 @@ export default async function BillingPage({ searchParams }: BillingPageProps) {
       actions={<ThemeToggle />}
       intro={
         <div className="mb-6">
-          <p className="text-app-xs font-medium uppercase tracking-[0.14em] text-ai">Plans &amp; upgrade</p>
-          <h2 className="mt-1 text-app-2xl font-semibold tracking-tight sm:text-app-3xl">
+          <h2 className="text-app-xl font-semibold tracking-tight sm:text-app-2xl">
             Choose the plan for your notebook
           </h2>
           <p lang="bn" className="mt-1 max-w-2xl text-app-base leading-[1.7] text-ink-soft">

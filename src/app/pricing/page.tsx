@@ -47,7 +47,7 @@ export default async function PricingPage() {
         <Link
           key={`${plan.id}-action`}
           href={primaryHref}
-          className="flex h-10 items-center justify-center rounded-[var(--radius-md)] border border-line bg-paper text-xs font-medium text-ink transition-colors hover:bg-paper-deep"
+          className="flex h-11 items-center justify-center rounded-[var(--radius-md)] border border-line bg-paper text-sm font-medium text-ink transition-colors hover:bg-paper-deep sm:h-10 sm:text-xs"
         >
           {primaryLabel}
         </Link>
@@ -55,7 +55,7 @@ export default async function PricingPage() {
         <Link
           key={`${plan.id}-action`}
           href={ctx ? "/dashboard/billing" : `/register?plan=${plan.id}`}
-          className={`flex h-10 items-center justify-center gap-1.5 rounded-[var(--radius-md)] text-sm font-medium text-white transition-opacity hover:opacity-95 ${
+          className={`flex h-11 items-center justify-center gap-1.5 rounded-[var(--radius-md)] text-sm font-medium text-white transition-opacity hover:opacity-95 sm:h-10 ${
             plan.highlighted ? "bg-ai" : "bg-accent"
           }`}
         >
@@ -69,8 +69,8 @@ export default async function PricingPage() {
   return (
     <div className="flex min-h-app flex-col bg-paper text-ink">
       <header className="sticky top-0 z-30 border-b border-line bg-surface/85 pt-safe backdrop-blur-md supports-[backdrop-filter]:bg-surface/75">
-        <div className="mx-auto flex h-12 max-w-6xl items-center justify-between gap-2 px-4 sm:h-14 sm:px-6">
-          <Link href="/" className="flex min-w-0 items-center gap-2">
+        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-2 px-4 sm:px-6">
+          <Link href="/" className="flex min-h-[44px] min-w-0 items-center gap-2 sm:min-h-0">
             <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-sm)] bg-accent text-sm font-semibold text-white">
               PL
             </span>
@@ -88,7 +88,7 @@ export default async function PricingPage() {
             {ctx ? (
               <Link
                 href="/dashboard"
-                className="inline-flex h-9 items-center rounded-[var(--radius-md)] bg-accent px-3.5 text-app-base font-medium text-white transition-opacity hover:opacity-95"
+                className="inline-flex h-11 items-center rounded-[var(--radius-md)] bg-accent px-3.5 text-app-base font-medium text-white transition-opacity hover:opacity-95 sm:h-9"
               >
                 Dashboard
               </Link>
@@ -102,7 +102,7 @@ export default async function PricingPage() {
                 </Link>
                 <Link
                   href="/register"
-                  className="inline-flex h-9 items-center rounded-[var(--radius-md)] bg-accent px-3.5 text-app-base font-semibold text-white transition-opacity hover:opacity-95"
+                  className="inline-flex h-11 items-center rounded-[var(--radius-md)] bg-accent px-3.5 text-app-base font-semibold text-white transition-opacity hover:opacity-95 sm:h-9"
                 >
                   Start free
                 </Link>
@@ -166,7 +166,7 @@ export default async function PricingPage() {
           <div className="mt-3 divide-y divide-line rounded-[var(--radius-lg)] border border-line bg-surface">
             {PRICING_FAQ.map((item) => (
               <details key={item.q} className="px-4 py-3">
-                <summary className="cursor-pointer text-sm font-medium text-ink">{item.q}</summary>
+                <summary className="flex min-h-[44px] cursor-pointer items-center text-sm font-medium text-ink sm:min-h-0">{item.q}</summary>
                 <p className="mt-1.5 text-sm leading-relaxed text-ink-soft">{item.a}</p>
                 <p lang="bn" className="mt-1 text-xs leading-relaxed text-muted">
                   {item.aBn}
@@ -180,7 +180,7 @@ export default async function PricingPage() {
           {ctx ? (
             <>
               Signed in —{" "}
-              <Link href="/dashboard/billing" className="inline-flex py-1.5 font-medium text-accent hover:underline">
+              <Link href="/dashboard/billing" className="inline-flex min-h-[44px] items-center font-medium text-accent hover:underline sm:min-h-0 sm:py-1.5">
                 go to your billing page
               </Link>
               .
@@ -188,7 +188,7 @@ export default async function PricingPage() {
           ) : (
             <>
               New here?{" "}
-              <Link href="/register" className="inline-flex py-1.5 font-medium text-accent hover:underline">
+              <Link href="/register" className="inline-flex min-h-[44px] items-center font-medium text-accent hover:underline sm:min-h-0 sm:py-1.5">
                 Create a free account
               </Link>
               .

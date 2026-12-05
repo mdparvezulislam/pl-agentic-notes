@@ -53,13 +53,13 @@ export function PlanCards({
             aria-label={`${plan.name} plan`}
           >
             {plan.badge ? (
-              <span className="absolute -top-3 right-4 rounded-full bg-ai px-2.5 py-0.5 text-app-2xs font-semibold text-white">
+              <span className="absolute -top-3 right-4 rounded-full bg-ai px-2.5 py-0.5 text-xs font-semibold text-white">
                 {plan.badge}
                 {plan.savingsPct > 0 ? ` · Save ${plan.savingsPct}%` : ""}
               </span>
             ) : null}
             {isCurrent ? (
-              <span className="absolute -top-3 left-4 rounded-full border border-line bg-surface px-2.5 py-0.5 text-app-2xs font-semibold text-accent-ink">
+              <span className="absolute -top-3 left-4 rounded-full border border-line bg-surface px-2.5 py-0.5 text-xs font-semibold text-accent-ink">
                 Current plan
               </span>
             ) : null}
@@ -68,13 +68,13 @@ export function PlanCards({
             <p className="mt-0.5 text-app-xs text-muted">{plan.tagline}</p>
 
             <div className="mt-3 flex items-baseline gap-1">
-              <span className="text-app-3xl font-bold tracking-tight text-ink">
+              <span className="tnum text-app-3xl font-bold tracking-tight text-ink">
                 {formatUsd(plan.priceUsd)}
               </span>
               <span className="text-app-base text-muted">{intervalLabel(plan)}</span>
             </div>
             {plan.priceBdt > 0 ? (
-              <p className="mt-0.5 text-app-2xs text-muted">
+              <p className="mt-0.5 text-xs text-muted">
                 bKash: {formatBdt(plan.priceBdt)} {plan.interval === "year" ? "/ year" : "/ month"}
               </p>
             ) : null}

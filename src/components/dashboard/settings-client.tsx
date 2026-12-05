@@ -251,7 +251,7 @@ export function SettingsClient({
               aria-selected={active}
               aria-controls={`${tabId}-${tab.key}-panel`}
               onClick={() => setActiveTab(tab.key)}
-              className={`inline-flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-[var(--radius-md)] px-3 text-[11px] font-medium transition-colors ${
+              className={`inline-flex h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-[var(--radius-md)] px-3.5 text-xs font-medium transition-colors sm:h-9 ${
                 active
                   ? "bg-surface text-accent-ink shadow-paper lg:bg-accent-tint lg:shadow-none"
                   : "text-ink-soft hover:bg-paper-deep hover:text-ink"
@@ -292,7 +292,7 @@ export function SettingsClient({
               <div>
                 <p className="text-sm font-medium text-ink">{user.name}</p>
                 <p className="text-xs text-muted">{user.email}</p>
-                <p className="text-[11px] text-muted">Member since {formatDate(user.createdAt)}</p>
+                <p className="text-xs text-muted">Member since {formatDate(user.createdAt)}</p>
               </div>
             </div>
 
@@ -307,7 +307,7 @@ export function SettingsClient({
                   value={name}
                   onChange={(event) => setName(event.target.value)}
                   maxLength={80}
-                  className="mt-1.5 h-10 w-full max-w-md rounded-[var(--radius-md)] border border-line-strong bg-paper px-3 text-sm text-ink focus:border-accent focus:outline-none"
+                  className="mt-1.5 h-11 w-full max-w-md rounded-[var(--radius-md)] border border-line-strong bg-paper px-3 text-base text-ink focus:border-accent focus:outline-none sm:h-10 sm:text-sm"
                 />
               </div>
               <div>
@@ -320,7 +320,7 @@ export function SettingsClient({
                   value={user.email}
                   readOnly
                   disabled
-                  className="mt-1.5 h-10 w-full max-w-md rounded-[var(--radius-md)] border border-line bg-paper-deep px-3 text-sm text-muted"
+                  className="mt-1.5 h-11 w-full max-w-md rounded-[var(--radius-md)] border border-line bg-paper-deep px-3 text-base text-muted sm:h-10 sm:text-sm"
                 />
               </div>
               {profileMessage ? (
@@ -377,7 +377,7 @@ export function SettingsClient({
                   </span>
                 </li>
               </ul>
-              <p className="mt-3 text-[11px] text-muted">
+              <p className="mt-3 text-xs text-muted">
                 Role: <span className="capitalize">{user.role}</span> · User id:{" "}
                 <span className="font-mono">{user.id.slice(0, 8)}…</span>
               </p>
@@ -386,7 +386,7 @@ export function SettingsClient({
             <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-md)] border border-danger/30 bg-danger/5 p-3">
               <div>
                 <p className="text-xs font-semibold text-danger">Delete account</p>
-                <p lang="bn" className="text-[11px] leading-relaxed text-ink-soft">
+                <p lang="bn" className="text-xs leading-relaxed text-ink-soft">
                   অ্যাকাউন্ট ও সব ডেটা স্থায়ীভাবে মুছে ফেলুন — নিচের ডেঞ্জার জোনে নিশ্চিত করুন।
                 </p>
               </div>
@@ -443,7 +443,7 @@ export function SettingsClient({
             </fieldset>
 
             <div className="mt-5 space-y-3">
-              <label className="flex items-start gap-2.5 text-sm text-ink">
+              <label className="flex min-h-[44px] cursor-pointer items-center gap-3 text-sm text-ink">
                 <input
                   type="checkbox"
                   checked={reduceMotion}
@@ -455,17 +455,17 @@ export function SettingsClient({
                       { key: "motion", success: "মোশন সেটিংস সেভ হয়েছে।" },
                     );
                   }}
-                  className="mt-0.5 accent-[var(--accent)]"
+                  className="h-5 w-5 shrink-0 accent-[var(--accent)]"
                 />
                 <span>
                   Reduce motion
-                  <span lang="bn" className="block text-[11px] leading-relaxed text-muted">
+                  <span lang="bn" className="block text-xs leading-relaxed text-muted">
                     অ্যানিমেশন ও ট্রানজিশন কমান (prefers-reduced-motion)
                   </span>
                 </span>
               </label>
 
-              <label className="flex items-start gap-2.5 text-sm text-ink">
+              <label className="flex min-h-[44px] cursor-pointer items-center gap-3 text-sm text-ink">
                 <input
                   type="checkbox"
                   checked={banglaDigits}
@@ -477,11 +477,11 @@ export function SettingsClient({
                       { key: "digits", success: "সংখ্যা সেটিংস সেভ হয়েছে।" },
                     );
                   }}
-                  className="mt-0.5 accent-[var(--accent)]"
+                  className="h-5 w-5 shrink-0 accent-[var(--accent)]"
                 />
                 <span>
                   Bangla digits (০-৯)
-                  <span lang="bn" className="block text-[11px] leading-relaxed text-muted">
+                  <span lang="bn" className="block text-xs leading-relaxed text-muted">
                     তারিখ ও সংখ্যায় বাংলা অঙ্ক দেখান
                   </span>
                 </span>
@@ -499,7 +499,7 @@ export function SettingsClient({
                     setLocale(value);
                     void save({ locale: value }, { key: "locale", success: "ভাষা সেটিংস সেভ হয়েছে।" });
                   }}
-                  className="mt-1.5 h-10 w-full max-w-md rounded-[var(--radius-md)] border border-line-strong bg-paper px-3 text-sm text-ink focus:border-accent focus:outline-none"
+                  className="mt-1.5 h-11 w-full max-w-md rounded-[var(--radius-md)] border border-line-strong bg-paper px-3 text-base text-ink focus:border-accent focus:outline-none sm:h-10 sm:text-sm"
                 >
                   <option value="hybrid">English labels + বাংলা helper text</option>
                   <option value="en">English only</option>
@@ -530,16 +530,16 @@ export function SettingsClient({
                   ["weeklyDigest", "Weekly study digest", "সাপ্তাহিক পড়াশোনার সারসংক্ষেপ"],
                 ] as const
               ).map(([key, label, labelBn]) => (
-                <label key={key} className="flex items-start gap-2.5 text-sm text-ink">
+                <label key={key} className="flex min-h-[44px] cursor-pointer items-center gap-3 text-sm text-ink">
                   <input
                     type="checkbox"
                     checked={notifications[key]}
                     onChange={(event) => void handleNotificationToggle(key, event.target.checked)}
-                    className="mt-0.5 accent-[var(--accent)]"
+                    className="h-5 w-5 shrink-0 accent-[var(--accent)]"
                   />
                   <span>
                     {label}
-                    <span lang="bn" className="block text-[11px] leading-relaxed text-muted">
+                    <span lang="bn" className="block text-xs leading-relaxed text-muted">
                       {labelBn}
                     </span>
                   </span>
@@ -603,7 +603,7 @@ export function SettingsClient({
                   <dd className="mt-0.5 font-semibold text-ink">
                     {formatBdt(plans.find((plan) => plan.id === "monthly")?.priceBdt ?? 149)}
                   </dd>
-                  <dd className="mt-0.5 font-mono text-[11px] text-muted">{bkashNumber}</dd>
+                  <dd className="mt-0.5 font-mono text-xs text-muted">{bkashNumber}</dd>
                 </div>
               </dl>
             </div>
@@ -639,7 +639,7 @@ export function SettingsClient({
                 value={deleteText}
                 onChange={(event) => setDeleteText(event.target.value)}
                 autoComplete="off"
-                className="mt-1.5 h-10 w-full max-w-md rounded-[var(--radius-md)] border border-line-strong bg-paper px-3 text-sm text-ink focus:border-danger focus:outline-none"
+                className="mt-1.5 h-11 w-full max-w-md rounded-[var(--radius-md)] border border-line-strong bg-paper px-3 text-base text-ink focus:border-danger focus:outline-none sm:h-10 sm:text-sm"
               />
               <button
                 type="button"
@@ -650,7 +650,7 @@ export function SettingsClient({
                 <HugeiconsIcon icon={Delete02Icon} size={16} />
                 {deleting ? "Deleting…" : "Delete account permanently"}
               </button>
-              <p className="mt-2 flex items-center gap-1.5 text-[11px] text-muted">
+              <p className="mt-2 flex items-center gap-1.5 text-xs text-muted">
                 <HugeiconsIcon icon={CheckmarkCircle02Icon} size={13} />
                 You will be signed out immediately after deletion.
               </p>

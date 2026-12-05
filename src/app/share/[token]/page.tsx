@@ -155,12 +155,12 @@ export default async function SharedNotebookPage({
   return (
     <div className="flex min-h-app flex-col bg-paper text-ink">
       <header className="sticky top-0 z-30 border-b border-line bg-surface/95 pt-safe backdrop-blur-md supports-[backdrop-filter]:bg-surface/85">
-        <div className="mx-auto flex h-12 max-w-5xl items-center justify-between gap-2 px-3 sm:h-14 sm:px-6">
+        <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-2 px-3 sm:px-6">
           <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             <Link
               href="/"
               aria-label="PL Agentic Notebook home"
-              className="inline-flex shrink-0 items-center gap-2"
+              className="inline-flex min-h-[44px] shrink-0 items-center gap-2 sm:min-h-0"
             >
               <span className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--radius-sm)] bg-accent text-sm font-semibold text-white">
                 PL
@@ -171,14 +171,14 @@ export default async function SharedNotebookPage({
             </Link>
             <span className="hidden h-5 w-px bg-line sm:block" aria-hidden="true" />
             <div className="min-w-0">
-              <h1 className="max-w-[42vw] truncate text-app-base font-semibold sm:max-w-[28vw]">
+              <h1 className="max-w-[40vw] truncate text-app-base font-semibold sm:max-w-[28vw]">
                 {notebook.title}
               </h1>
-              <p className="hidden truncate text-app-2xs text-muted sm:block">
+              <p className="hidden truncate text-xs text-muted sm:block">
                 {owner ? `by ${owner.name}` : "Shared notebook"}
               </p>
             </div>
-            <span className="shrink-0 rounded-full bg-paper-deep px-2.5 py-0.5 text-app-2xs font-medium text-ink-soft">
+            <span className="shrink-0 rounded-full bg-paper-deep px-2.5 py-0.5 text-xs font-medium text-ink-soft">
               {badge.en}
             </span>
           </div>
@@ -200,7 +200,7 @@ export default async function SharedNotebookPage({
                 </Link>
                 <Link
                   href={workspaceHref}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-[var(--radius-md)] bg-accent px-3 text-xs font-semibold text-white hover:opacity-95"
+                  className="inline-flex h-11 items-center gap-1.5 rounded-[var(--radius-md)] bg-accent px-3 text-xs font-semibold text-white hover:opacity-95 sm:h-9"
                 >
                   <HugeiconsIcon icon={Share08Icon} size={16} strokeWidth={1.8} />
                   <span className="hidden sm:inline">Open in workspace</span>
@@ -210,16 +210,16 @@ export default async function SharedNotebookPage({
             ) : (
               <Link
                 href={ctx ? "/dashboard" : signInHref}
-                className="inline-flex h-9 items-center rounded-[var(--radius-md)] bg-accent px-3 text-xs font-semibold text-white hover:opacity-95"
+                className="inline-flex h-11 items-center rounded-[var(--radius-md)] bg-accent px-3 text-xs font-semibold text-white hover:opacity-95 sm:h-9"
               >
                 {ctx ? "Dashboard" : "Sign in"}
               </Link>
             )}
           </div>
         </div>
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-3 pb-2 sm:px-6 sm:hidden">
-          <CopyLinkButton url={shareUrl} label="Copy link" className="inline-flex h-8 items-center gap-1.5 rounded-[var(--radius-md)] border border-line bg-surface px-2.5 text-[11px] font-medium text-ink" />
-          <span lang="bn" className="truncate text-[11px] text-muted">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-3 pb-2 sm:hidden">
+          <CopyLinkButton url={shareUrl} label="Copy link" className="inline-flex h-10 items-center gap-1.5 rounded-[var(--radius-md)] border border-line bg-surface px-3 text-xs font-medium text-ink" />
+          <span lang="bn" className="truncate text-xs text-muted">
             {badge.bn}
           </span>
         </div>
@@ -269,12 +269,12 @@ export default async function SharedNotebookPage({
             </span>
           </p>
           <div className="flex items-center gap-3">
-            <Link href="/register" className="font-medium text-accent hover:underline">
+            <Link href="/register" className="inline-flex min-h-[44px] items-center font-medium text-accent hover:underline sm:min-h-0">
               Create your own notebook
             </Link>
             <Link
               href={canEdit ? workspaceHref : signInHref}
-              className="inline-flex items-center gap-1 hover:underline"
+              className="inline-flex min-h-[44px] items-center gap-1 hover:underline sm:min-h-0"
             >
               <HugeiconsIcon icon={ArrowLeft01Icon} size={14} strokeWidth={1.8} />
               {canEdit ? "Workspace" : "Sign in"}

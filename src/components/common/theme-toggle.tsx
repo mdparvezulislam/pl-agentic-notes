@@ -20,7 +20,7 @@ export function ThemeToggle() {
       type="button"
       onClick={() => setTheme(isDark ? "light" : "dark")}
       aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
-      className="inline-flex h-10 w-10 items-center justify-center rounded-[var(--radius-md)] border border-line bg-surface text-ink transition-colors hover:bg-paper-deep focus-visible:outline-2 focus-visible:outline-accent"
+      className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-md)] border border-line bg-surface text-ink transition-colors hover:bg-paper-deep focus-visible:outline-2 focus-visible:outline-accent sm:h-9 sm:w-9"
     >
       <HugeiconsIcon icon={isDark ? Sun03Icon : Moon02Icon} size={20} strokeWidth={1.8} />
     </button>

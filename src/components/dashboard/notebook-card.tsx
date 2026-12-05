@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   Copy01Icon,
@@ -122,7 +123,7 @@ export function NotebookCard({
         busy ? "opacity-70" : ""
       }`}
     >
-      <a
+      <Link
         href={`/notebook/${notebook.id}`}
         className="block focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         aria-label={`Open notebook ${notebook.title}`}
@@ -145,14 +146,14 @@ export function NotebookCard({
               className="pointer-events-none absolute inset-4 rounded-[var(--radius-md)] border border-white/25 bg-white/5"
             />
           )}
-          <span className="absolute left-3 top-3 rounded-full bg-black/45 px-2.5 py-0.5 text-[11px] font-medium capitalize text-white backdrop-blur-xs">
+          <span className="absolute left-3 top-3 rounded-full bg-black/50 px-2.5 py-0.5 text-xs font-medium capitalize text-white backdrop-blur-xs">
             {notebook.category}
           </span>
           <span className="relative z-10 line-clamp-2 max-w-[75%] text-sm font-semibold text-white drop-shadow-sm">
             {notebook.title}
           </span>
         </div>
-      </a>
+      </Link>
 
       <div className="flex flex-1 items-start justify-between gap-2 p-3.5">
         <div className="min-w-0 flex-1">
@@ -178,13 +179,13 @@ export function NotebookCard({
                 }}
                 maxLength={120}
                 aria-label={`Rename ${notebook.title}`}
-                className="h-8 w-full rounded-[var(--radius-sm)] border border-accent bg-paper px-2 text-sm text-ink focus:outline-none"
+                className="h-10 w-full rounded-[var(--radius-sm)] border border-accent bg-paper px-2.5 text-base text-ink focus:outline-none sm:h-8 sm:px-2 sm:text-sm"
               />
             </form>
           ) : (
-            <a href={`/notebook/${notebook.id}`} className="block py-0.5">
+            <Link href={`/notebook/${notebook.id}`} className="block py-0.5">
               <h3 className="truncate text-sm font-semibold text-ink">{notebook.title}</h3>
-            </a>
+            </Link>
           )}
           <p className="mt-1 text-xs text-muted">
             {notebook.pageCount} {notebook.pageCount === 1 ? "page" : "pages"} · {formattedDate}
@@ -199,7 +200,7 @@ export function NotebookCard({
             aria-label={`Options for ${notebook.title}`}
             aria-haspopup="menu"
             aria-expanded={menuOpen}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--radius-sm)] text-ink-soft transition-colors hover:bg-paper-deep focus-visible:outline-2 focus-visible:outline-accent"
+            className="inline-flex h-11 w-11 items-center justify-center rounded-[var(--radius-sm)] text-ink-soft transition-colors hover:bg-paper-deep focus-visible:outline-2 focus-visible:outline-accent sm:h-8 sm:w-8"
           >
             <HugeiconsIcon icon={MoreVerticalIcon} size={18} />
           </button>

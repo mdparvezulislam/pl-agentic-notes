@@ -64,14 +64,14 @@ export function PageSidebar({
 
       <aside
         aria-label="Pages"
-        className="fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r border-line bg-paper-deep/95 shadow-lift backdrop-blur-sm md:static md:z-auto md:h-full md:w-60 md:shrink-0 md:bg-paper-deep/60 md:shadow-none"
+        className="fixed inset-y-0 left-0 z-50 flex w-72 flex-col border-r border-line bg-paper-deep/95 pt-safe pb-safe shadow-lift backdrop-blur-sm md:static md:z-auto md:h-full md:w-60 md:shrink-0 md:bg-paper-deep/60 md:pt-0 md:pb-0 md:shadow-none"
       >
         <div className="flex items-center justify-between gap-2 border-b border-line px-3 py-2.5">
           <div className="min-w-0">
-            <p className="truncate text-[11px] font-semibold uppercase tracking-wider text-muted">
+            <p className="truncate text-xs font-semibold uppercase tracking-wider text-muted">
               Pages ({pages.length})
             </p>
-            <p lang="bn" className="truncate text-[11px] text-muted">
+            <p lang="bn" className="truncate text-xs text-muted">
               পেজ তালিকা ও প্রিভিউ
             </p>
           </div>
@@ -81,18 +81,18 @@ export function PageSidebar({
               onClick={() => void onAddPage()}
               aria-label="Add new page"
               title="Add page"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--radius-sm)] border border-line bg-surface text-ink hover:bg-paper-deep"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-[var(--radius-sm)] border border-line bg-surface text-ink hover:bg-paper-deep md:h-8 md:w-8"
             >
-              <HugeiconsIcon icon={Add01Icon} size={14} />
+              <HugeiconsIcon icon={Add01Icon} size={15} />
             </button>
             <button
               type="button"
               onClick={onClose}
               aria-label="Collapse pages sidebar"
               title="Collapse sidebar"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--radius-sm)] text-ink-soft hover:bg-paper-deep"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-[var(--radius-sm)] text-ink-soft hover:bg-paper-deep md:h-8 md:w-8"
             >
-              <HugeiconsIcon icon={ArrowLeft01Icon} size={14} />
+              <HugeiconsIcon icon={ArrowLeft01Icon} size={15} />
             </button>
           </div>
         </div>
@@ -129,11 +129,11 @@ export function PageSidebar({
                 </button>
 
                 <div className="mt-1 flex items-center justify-between gap-1 px-0.5">
-                  <span className={`truncate text-[11px] ${active ? "font-semibold text-ink" : "font-medium text-ink-soft"}`}>
+                  <span className={`truncate text-xs ${active ? "font-semibold text-ink" : "font-medium text-ink-soft"}`}>
                     Page {page.pageNumber}
                   </span>
                   <div className="flex shrink-0 items-center gap-1">
-                    <span className="text-[11px] text-muted">{pageElements.length}</span>
+                    <span className="tnum text-xs text-muted">{pageElements.length}</span>
                     <button
                       type="button"
                       aria-label={`Page ${page.pageNumber} options`}
@@ -142,9 +142,9 @@ export function PageSidebar({
                       onClick={() =>
                         setMenuPageId((prev) => (prev === page.id ? null : page.id))
                       }
-                      className="inline-flex h-6 w-6 items-center justify-center rounded-[var(--radius-sm)] text-ink-soft hover:bg-paper-deep"
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-[var(--radius-sm)] text-ink-soft hover:bg-paper-deep md:h-7 md:w-7"
                     >
-                      <HugeiconsIcon icon={MoreVerticalIcon} size={14} />
+                      <HugeiconsIcon icon={MoreVerticalIcon} size={15} />
                     </button>
                   </div>
                 </div>

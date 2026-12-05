@@ -504,13 +504,13 @@ export function SharedNotebookView({ pages, elements }: SharedNotebookViewProps)
 
   return (
     <div ref={rootRef} className={isFullscreen ? "bg-paper p-3 overflow-auto" : undefined}>
-      <div className="sticky top-[68px] z-20 mx-auto mb-5 flex w-fit max-w-[calc(100vw-16px)] flex-wrap items-center justify-center gap-1.5 rounded-full border border-line bg-surface/95 px-3 py-1.5 text-xs shadow-sm backdrop-blur-md">
+      <div className="sticky top-[68px] z-20 mx-auto mb-5 flex w-fit max-w-[calc(100vw-16px)] flex-wrap items-center justify-center gap-1 rounded-full border border-line bg-surface/95 px-2.5 py-1 text-xs shadow-sm backdrop-blur-md">
         <div className="flex items-center gap-1">
           <button
             type="button"
             onClick={() => setUserZoom((z) => Math.max(0.5, Number(((z ?? 1) - 0.15).toFixed(2))))}
             aria-label="Zoom out"
-            className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-line text-sm font-medium text-ink-soft hover:bg-paper-deep"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-line text-sm font-medium text-ink-soft hover:bg-paper-deep sm:h-7 sm:w-7"
           >
             −
           </button>
@@ -518,7 +518,7 @@ export function SharedNotebookView({ pages, elements }: SharedNotebookViewProps)
             type="button"
             onClick={() => setUserZoom(null)}
             title="Click to auto-fit screen width"
-            className="rounded-full px-2 py-1 text-[11px] font-semibold text-ink hover:bg-paper-deep"
+            className="tnum inline-flex h-9 items-center rounded-full px-2.5 text-xs font-semibold text-ink hover:bg-paper-deep sm:h-7 sm:px-2"
           >
             {userZoom === null ? "Fit" : `${Math.round(userZoom * 100)}%`}
           </button>
@@ -526,7 +526,7 @@ export function SharedNotebookView({ pages, elements }: SharedNotebookViewProps)
             type="button"
             onClick={() => setUserZoom((z) => Math.min(1.8, Number(((z ?? 1) + 0.15).toFixed(2))))}
             aria-label="Zoom in"
-            className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-line text-sm font-medium text-ink-soft hover:bg-paper-deep"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-line text-sm font-medium text-ink-soft hover:bg-paper-deep sm:h-7 sm:w-7"
           >
             +
           </button>
@@ -540,18 +540,18 @@ export function SharedNotebookView({ pages, elements }: SharedNotebookViewProps)
                 type="button"
                 disabled={currentPage <= 1}
                 onClick={() => jumpToPage(currentPage - 1)}
-                className="rounded-full px-2 py-1 text-[11px] font-medium text-ink-soft hover:bg-paper-deep disabled:opacity-40"
+                className="inline-flex h-9 items-center rounded-full px-2.5 text-xs font-medium text-ink-soft hover:bg-paper-deep disabled:opacity-40 sm:h-7 sm:px-2"
               >
                 Prev
               </button>
-              <span className="text-[11px] font-medium text-muted">
+              <span className="tnum text-xs font-medium text-muted">
                 {currentPage}/{pages.length}
               </span>
               <button
                 type="button"
                 disabled={currentPage >= pages.length}
                 onClick={() => jumpToPage(currentPage + 1)}
-                className="rounded-full px-2 py-1 text-[11px] font-medium text-ink-soft hover:bg-paper-deep disabled:opacity-40"
+                className="inline-flex h-9 items-center rounded-full px-2.5 text-xs font-medium text-ink-soft hover:bg-paper-deep disabled:opacity-40 sm:h-7 sm:px-2"
               >
                 Next
               </button>
@@ -563,14 +563,14 @@ export function SharedNotebookView({ pages, elements }: SharedNotebookViewProps)
         <button
           type="button"
           onClick={() => void toggleFullscreen()}
-          className="rounded-full px-2.5 py-1 text-[11px] font-medium text-ink-soft hover:bg-paper-deep"
+          className="inline-flex h-9 items-center rounded-full px-3 text-xs font-medium text-ink-soft hover:bg-paper-deep sm:h-7 sm:px-2.5"
         >
           {isFullscreen ? "Exit Full" : "Full Screen"}
         </button>
         <button
           type="button"
           onClick={() => window.print()}
-          className="hidden rounded-full px-2.5 py-1 text-[11px] font-medium text-ink-soft hover:bg-paper-deep sm:inline-flex"
+          className="hidden h-7 items-center rounded-full px-2.5 text-xs font-medium text-ink-soft hover:bg-paper-deep sm:inline-flex"
         >
           Print
         </button>
