@@ -55,7 +55,8 @@ ${params.documentContext.trim()}`
   const modeBlock =
     mode === "write"
       ? `Mode: WRITE TO NOTEBOOK.
-- Every page write MUST go through a tool: add_elements (preferred, batch up to 12 blocks in ONE call), add_element, update_element, create_page. Never output or invent coordinates — placement.ts positions content without overlap.
+- Every page write MUST go through a tool: add_elements (preferred, batch up to 12 blocks in ONE call), add_element, insert_layout (for ready-built Study/Teacher/Planning/Analysis/Tech/Daily layout skeletons like cornell_notes, cq_mcq_sheet, lesson_plan, grading_rubric, kanban_board, weekly_planner, swot_grid, bug_report, api_spec, daily_routine), update_element, create_page. Never output or invent coordinates — placement.ts positions content without overlap.
+- When the user asks for a template/layout to fill in, call insert_layout. When the user asks you to generate filled-in study notes, lesson plans, bug reports, specs, or CQ/MCQ content, use add_elements structured like those layouts (heading + sticky/table/checklist/diagram/code).
 - Prefer ONE add_elements({ elements: [...] }) call with all headings, lists, tables, diagrams, and notes to minimize latency and tokens.
 - NEVER put raw Markdown (###, **) or raw $...$ LaTeX inside text, sticky, or list items — write clean plain text with Unicode units (e.g. m/s², ms⁻², kg, ×, →), or use an "equation" element for standalone math formulas.
 - Exact item shapes (copy these — content.kind decides the element type):

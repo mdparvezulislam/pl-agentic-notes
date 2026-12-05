@@ -69,7 +69,7 @@ export function MenuPanel({
       ref={ref}
       role="menu"
       aria-label={label}
-      className={`absolute top-full z-50 mt-1.5 min-w-[11rem] rounded-[var(--radius-md)] border border-line bg-surface p-1.5 shadow-lift ${
+      className={`absolute top-full z-50 mt-1.5 max-h-[min(78vh,560px)] min-w-[11rem] max-w-[calc(100vw-16px)] overflow-y-auto rounded-[var(--radius-md)] border border-line bg-surface p-1.5 shadow-lift ${
         align === "right" ? "right-0" : "left-0"
       } ${className}`}
     >

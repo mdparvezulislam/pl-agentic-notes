@@ -1,19 +1,34 @@
 "use client";
 
 import { useState } from "react";
+import { HugeiconsIcon } from "@hugeicons/react";
 import {
   CheckListIcon,
   CodeIcon,
   FlowConnectionIcon,
+  Layout01Icon,
   Link01Icon,
   ListIcon,
   ListViewIcon,
   MathIcon,
+  Note01Icon,
   Table01Icon,
+  TextIcon,
 } from "@hugeicons/core-free-icons";
-import { MenuItem, MenuLabel, MenuPanel } from "@/components/workspace/menu-panel";
+import { MenuPanel } from "@/components/workspace/menu-panel";
+import {
+  INSERT_LAYOUT_PRESETS,
+  type LayoutCategory,
+} from "@/lib/notebooks/insert-layouts";
+import {
+  PAGE_TEMPLATES,
+  TEMPLATE_CATEGORIES,
+  type TemplateCategory,
+} from "@/lib/notebooks/templates";
 
 export type InsertKind =
+  | "text"
+  | "sticky"
   | "table"
   | "link"
   | "code"
@@ -23,10 +38,15 @@ export type InsertKind =
   | "ordered"
   | "checklist";
 
+type InsertTab = "layouts" | "blocks" | "pages";
+
 interface InsertMenuProps {
   open: boolean;
   onClose: () => void;
   onInsert: (kind: InsertKind, url?: string) => void;
+  onInsertLayout?: (layoutId: string) => void;
+  onChangePageTemplate?: (templateId: string) => void;
+  activeTemplateId?: string;
   align?: "left" | "right";
 }
 
@@ -36,17 +56,41 @@ const INSERT_ITEMS: {
   labelBn: string;
   icon: typeof Table01Icon;
 }[] = [
+  { kind: "text", label: "Text Box", labelBn: "টেক্সট বা হেডিং", icon: TextIcon },
+  { kind: "sticky", label: "Sticky Note", labelBn: "স্টিকি নোট", icon: Note01Icon },
   { kind: "table", label: "Table", labelBn: "সারি ও কলামের টেবিল", icon: Table01Icon },
-  { kind: "link", label: "Link / Video", labelBn: "লিংক কার্ড বা ভিডিও", icon: Link01Icon },
+  { kind: "diagram", label: "Diagram", labelBn: "ডায়াগ্রাম ও ফ্লোচার্ট", icon: FlowConnectionIcon },
+  { kind: "equation", label: "Equation", labelBn: "গণিতের সমীকরণ", icon: MathIcon },
   { kind: "code", label: "Code Block", labelBn: "কোড ব্লক", icon: CodeIcon },
-  { kind: "equation", label: "Equation (KaTeX)", labelBn: "গণিতের সমীকরণ", icon: MathIcon },
-  { kind: "diagram", label: "Diagram / Flowchart", labelBn: "ডায়াগ্রাম ও ফ্লোচার্ট", icon: FlowConnectionIcon },
   { kind: "bullet", label: "Bullet List", labelBn: "বুলেট তালিকা", icon: ListViewIcon },
   { kind: "ordered", label: "Ordered List", labelBn: "ক্রমিক তালিকা", icon: ListIcon },
   { kind: "checklist", label: "Checklist", labelBn: "চেকলিস্ট", icon: CheckListIcon },
+  { kind: "link", label: "Link / Video", labelBn: "লিংক বা ইউটিউব", icon: Link01Icon },
 ];
 
-export function InsertMenu({ open, onClose, onInsert, align = "right" }: InsertMenuProps) {
+const LAYOUT_CATEGORIES: ("All" | LayoutCategory)[] = [
+  "All",
+  "Study",
+  "Teacher",
+  "Planning",
+  "Analysis",
+  "Tech",
+  "Daily",
+];
+
+export function InsertMenu({
+  open,
+  onClose,
+  onInsert,
+  onInsertLayout,
+  onChangePageTemplate,
+  activeTemplateId,
+  align = "right",
+}: InsertMenuProps) {
+  const [activeTab, setActiveTab] = useState<InsertTab>("layouts");
+  const [layoutCategory, setLayoutCategory] = useState<"All" | LayoutCategory>("All");
+  const [layoutQuery, setLayoutQuery] = useState("");
+  const [templateCategory, setTemplateCategory] = useState<TemplateCategory>("Basic");
   const [linkMode, setLinkMode] = useState(false);
   const [linkUrl, setLinkUrl] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -54,6 +98,7 @@ export function InsertMenu({ open, onClose, onInsert, align = "right" }: InsertM
   function reset() {
     setLinkMode(false);
     setLinkUrl("");
+    setLayoutQuery("");
     setError(null);
   }
 
@@ -78,8 +123,31 @@ export function InsertMenu({ open, onClose, onInsert, align = "right" }: InsertM
     handleClose();
   }
 
+  const trimmedQuery = layoutQuery.trim().toLowerCase();
+  const visibleLayouts = INSERT_LAYOUT_PRESETS.filter((item) => {
+    const matchesCat = layoutCategory === "All" || item.category === layoutCategory;
+    if (!matchesCat) return false;
+    if (!trimmedQuery) return true;
+    return (
+      item.name.toLowerCase().includes(trimmedQuery) ||
+      item.nameBn.toLowerCase().includes(trimmedQuery) ||
+      item.description.toLowerCase().includes(trimmedQuery) ||
+      item.category.toLowerCase().includes(trimmedQuery)
+    );
+  });
+
+  const visiblePageTemplates = PAGE_TEMPLATES.filter(
+    (tpl) => tpl.category === templateCategory,
+  );
+
   return (
-    <MenuPanel open={open} onClose={handleClose} align={align} label="Insert block" className="w-64">
+    <MenuPanel
+      open={open}
+      onClose={handleClose}
+      align={align}
+      label="Insert layout, block, or page template"
+      className="w-[min(92vw,410px)] p-2"
+    >
       {linkMode ? (
         <form
           className="space-y-2 p-1"
@@ -133,30 +201,217 @@ export function InsertMenu({ open, onClose, onInsert, align = "right" }: InsertM
           </div>
         </form>
       ) : (
-        <>
-          <MenuLabel>Insert block</MenuLabel>
-          {INSERT_ITEMS.map((item) => (
-            <MenuItem
-              key={item.kind}
-              icon={item.icon}
-              onSelect={() => {
-                if (item.kind === "link") {
-                  setLinkMode(true);
-                  return;
-                }
-                onInsert(item.kind);
-                handleClose();
-              }}
+        <div className="space-y-2">
+          {/* Top segmented tabs */}
+          <div
+            role="tablist"
+            aria-label="Insert categories"
+            className="grid grid-cols-3 gap-1 rounded-[var(--radius-sm)] border border-line bg-paper p-0.5"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "layouts"}
+              onClick={() => setActiveTab("layouts")}
+              className={`rounded-[calc(var(--radius-sm)-2px)] px-2 py-1.5 text-[11px] font-semibold transition-colors ${
+                activeTab === "layouts"
+                  ? "bg-accent text-white shadow-xs"
+                  : "text-ink-soft hover:bg-paper-deep hover:text-ink"
+              }`}
             >
-              <span className="flex flex-col">
-                <span>{item.label}</span>
-                <span lang="bn" className="text-[10px] leading-snug text-muted">
-                  {item.labelBn}
-                </span>
-              </span>
-            </MenuItem>
-          ))}
-        </>
+              Ready Layouts
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "blocks"}
+              onClick={() => setActiveTab("blocks")}
+              className={`rounded-[calc(var(--radius-sm)-2px)] px-2 py-1.5 text-[11px] font-semibold transition-colors ${
+                activeTab === "blocks"
+                  ? "bg-accent text-white shadow-xs"
+                  : "text-ink-soft hover:bg-paper-deep hover:text-ink"
+              }`}
+            >
+              Blocks
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "pages"}
+              onClick={() => setActiveTab("pages")}
+              className={`rounded-[calc(var(--radius-sm)-2px)] px-2 py-1.5 text-[11px] font-semibold transition-colors ${
+                activeTab === "pages"
+                  ? "bg-accent text-white shadow-xs"
+                  : "text-ink-soft hover:bg-paper-deep hover:text-ink"
+              }`}
+            >
+              Page Style
+            </button>
+          </div>
+
+          {activeTab === "layouts" && (
+            <div className="space-y-2">
+              <input
+                type="search"
+                value={layoutQuery}
+                onChange={(event) => setLayoutQuery(event.target.value)}
+                placeholder="Search templates… (e.g. lesson, bug, CQ, SWOT)"
+                aria-label="Search insert layouts"
+                className="h-8 w-full rounded-[var(--radius-sm)] border border-line bg-paper px-2.5 text-xs text-ink placeholder:text-muted focus:border-accent focus:outline-none"
+              />
+              <div className="flex flex-wrap gap-1">
+                {LAYOUT_CATEGORIES.map((category) => (
+                  <button
+                    key={category}
+                    type="button"
+                    onClick={() => setLayoutCategory(category)}
+                    className={`rounded-full border px-2 py-0.5 text-[10px] font-medium transition-colors ${
+                      layoutCategory === category
+                        ? "border-accent bg-accent/15 text-accent"
+                        : "border-line bg-paper text-ink-soft hover:bg-paper-deep"
+                    }`}
+                  >
+                    {category}
+                  </button>
+                ))}
+              </div>
+
+              {visibleLayouts.length === 0 ? (
+                <p lang="bn" className="rounded-[var(--radius-sm)] border border-dashed border-line p-4 text-center text-xs text-muted">
+                  কোনো লেআউট পাওয়া যায়নি। অন্য কিছু লিখে খুঁজুন।
+                </p>
+              ) : (
+              <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                {visibleLayouts.map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      onInsertLayout?.(preset.id);
+                      handleClose();
+                    }}
+                    className="group flex flex-col items-start gap-0.5 rounded-[var(--radius-sm)] border border-line bg-paper p-2 text-left transition-colors hover:border-accent hover:bg-paper-deep focus-visible:border-accent focus-visible:outline-none"
+                  >
+                    <div className="flex w-full items-center justify-between gap-1.5">
+                      <span className="truncate text-xs font-semibold text-ink group-hover:text-accent">
+                        {preset.name}
+                      </span>
+                      <span className="shrink-0 rounded bg-surface px-1.5 py-0.5 text-[9px] font-medium text-muted">
+                        {preset.badge}
+                      </span>
+                    </div>
+                    <span lang="bn" className="text-[11px] font-medium text-ink-soft">
+                      {preset.nameBn}
+                    </span>
+                    <span className="line-clamp-1 text-[10px] text-muted">
+                      {preset.description}
+                    </span>
+                  </button>
+                ))}
+              </div>
+              )}
+              <p lang="bn" className="px-0.5 text-[10px] leading-relaxed text-muted">
+                খালি জায়গায় বসবে; পেজে জায়গা না থাকলে স্বয়ংক্রিয়ভাবে নতুন পেজে যুক্ত হবে (Ctrl+Z দিয়ে আনডু করা যাবে)।
+              </p>
+            </div>
+          )}
+
+          {activeTab === "blocks" && (
+            <div className="grid grid-cols-2 gap-1.5">
+              {INSERT_ITEMS.map((item) => (
+                <button
+                  key={item.kind}
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    if (item.kind === "link") {
+                      setLinkMode(true);
+                      return;
+                    }
+                    onInsert(item.kind);
+                    handleClose();
+                  }}
+                  className="flex items-start gap-2 rounded-[var(--radius-sm)] border border-line bg-paper p-2 text-left transition-colors hover:border-accent hover:bg-paper-deep focus-visible:border-accent focus-visible:outline-none"
+                >
+                  <HugeiconsIcon
+                    icon={item.icon}
+                    size={16}
+                    className="mt-0.5 shrink-0 text-ink-soft"
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-xs font-medium text-ink">
+                      {item.label}
+                    </span>
+                    <span lang="bn" className="block truncate text-[10px] leading-snug text-muted">
+                      {item.labelBn}
+                    </span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+
+          {activeTab === "pages" && (
+            <div className="space-y-2">
+              <div className="flex flex-wrap gap-1">
+                {TEMPLATE_CATEGORIES.map((category) => (
+                  <button
+                    key={category}
+                    type="button"
+                    onClick={() => setTemplateCategory(category)}
+                    className={`rounded-full border px-2.5 py-0.5 text-[10px] font-medium transition-colors ${
+                      templateCategory === category
+                        ? "border-accent bg-accent/15 text-accent"
+                        : "border-line bg-paper text-ink-soft hover:bg-paper-deep"
+                    }`}
+                  >
+                    {category}
+                  </button>
+                ))}
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                {visiblePageTemplates.map((tpl) => {
+                  const isActive = activeTemplateId === tpl.id;
+                  return (
+                    <button
+                      key={tpl.id}
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        onChangePageTemplate?.(tpl.id);
+                        handleClose();
+                      }}
+                      className={`flex items-center gap-2 rounded-[var(--radius-sm)] border p-2 text-left transition-colors focus-visible:outline-none ${
+                        isActive
+                          ? "border-accent bg-accent/10"
+                          : "border-line bg-paper hover:border-accent hover:bg-paper-deep"
+                      }`}
+                    >
+                      <span
+                        className="flex h-7 w-6 shrink-0 items-center justify-center rounded-[3px] border border-line-strong"
+                        style={{ backgroundColor: tpl.paperTint }}
+                      >
+                        <HugeiconsIcon icon={Layout01Icon} size={12} className="text-ink-soft" />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-xs font-medium text-ink">
+                          {tpl.name}
+                        </span>
+                        <span lang="bn" className="block truncate text-[10px] text-muted">
+                          {tpl.nameBn}
+                        </span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              <p lang="bn" className="px-0.5 text-[10px] leading-relaxed text-muted">
+                বর্তমান পেজের কাগজের ধরন ও ব্যাকগ্রাউন্ড পরিবর্তন করতে ক্লিক করুন।
+              </p>
+            </div>
+          )}
+        </div>
       )}
     </MenuPanel>
   );

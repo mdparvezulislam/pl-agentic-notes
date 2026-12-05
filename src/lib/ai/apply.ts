@@ -16,6 +16,10 @@ import { getPageOrThrow } from "@/lib/notebooks/access";
 import { placeElementsNonOverlapping } from "@/lib/notebooks/placement";
 import { PAGE_TEMPLATES } from "@/lib/notebooks/templates";
 import {
+  buildInsertLayoutElements,
+  positionLayoutInPageSpace,
+} from "@/lib/notebooks/insert-layouts";
+import {
   estimateTextHeight,
   hasBangla,
 } from "@/lib/notebooks/element-factory";
@@ -586,6 +590,118 @@ export async function applyAgentElements(params: {
     elements: applied,
     pages: createdPages,
     droppedCount,
+  };
+}
+
+/**
+ * Inserts a structured multi-element layout template on the page (in the next
+ * open vertical space, or on a newly created page if the current page is full).
+ */
+export async function applyAgentLayout(params: {
+  userId: string;
+  notebookId: string;
+  pageId: string;
+  agentRunId: string | null;
+  layoutId: string;
+  title?: string;
+  pagesAlreadyCreated?: number;
+}): Promise<ApplyAddResult> {
+  const db = getDb();
+  const page = await assertPageInNotebook(params);
+  const existing = await loadPageCanvasElements(page.id);
+  const startZIndex = (existing.at(-1)?.zIndex ?? 0) + 1;
+
+  const built = buildInsertLayoutElements(
+    params.layoutId,
+    page.id,
+    startZIndex,
+    "agent",
+    params.title,
+  );
+  const { placed, needsNewPage } = positionLayoutInPageSpace(built, existing);
+
+  const createdPages: AgentPageInfo[] = [];
+  let targetPageId = page.id;
+  let finalElements: CanvasElement[] = placed;
+
+  const pageBudget = Math.max(0, MAX_PAGES_PER_RUN - (params.pagesAlreadyCreated ?? 0));
+  if (needsNewPage && pageBudget > 0) {
+    const newPageId = crypto.randomUUID();
+    const pageNumber = await nextPageNumber(params.notebookId);
+    createdPages.push({
+      id: newPageId,
+      notebookId: params.notebookId,
+      pageNumber,
+      template: page.template,
+      version: 1,
+    });
+    targetPageId = newPageId;
+    finalElements = built.map((item, idx) => ({
+      ...item,
+      id: crypto.randomUUID(),
+      pageId: newPageId,
+      zIndex: idx + 1,
+    }));
+  }
+
+  await db.transaction(async (tx) => {
+    if (createdPages.length > 0) {
+      await tx.insert(pages).values(
+        createdPages.map((p) => ({
+          id: p.id,
+          notebookId: p.notebookId,
+          pageNumber: p.pageNumber,
+          template: p.template,
+        })),
+      );
+      await tx
+        .update(notebooks)
+        .set({
+          pageCount: sql`${notebooks.pageCount} + ${createdPages.length}`,
+          updatedAt: new Date(),
+        })
+        .where(and(eq(notebooks.id, params.notebookId), eq(notebooks.userId, params.userId)));
+    }
+
+    if (finalElements.length > 0) {
+      await tx.insert(pageElements).values(
+        finalElements.map((element) =>
+          canvasToRow(element, { userId: params.userId, agentRunId: params.agentRunId }),
+        ),
+      );
+      await tx
+        .update(notebooks)
+        .set({
+          elementCount: sql`${notebooks.elementCount} + ${finalElements.length}`,
+          updatedAt: new Date(),
+        })
+        .where(and(eq(notebooks.id, params.notebookId), eq(notebooks.userId, params.userId)));
+    }
+  });
+
+  const applied: AppliedElement[] = finalElements.map((element) => ({
+    id: element.id,
+    pageId: element.pageId,
+    type: element.type,
+    x: element.x,
+    y: element.y,
+    width: element.width,
+    height: element.height,
+    rotation: element.rotation,
+    zIndex: element.zIndex,
+    content: element.content,
+    style: element.style,
+    createdBy: "agent",
+    agentRunId: params.agentRunId,
+  }));
+
+  return {
+    ok: true,
+    kind: "elements",
+    pageId: targetPageId,
+    elements: applied,
+    pages: createdPages,
+    droppedCount: 0,
   };
 }
 

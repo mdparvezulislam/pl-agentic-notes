@@ -18,6 +18,12 @@ import { AiAgentDrawer } from "@/components/workspace/ai-agent-drawer";
 import { VoiceRecorderBar } from "@/components/workspace/voice-recorder-bar";
 import { ExportShareModal } from "@/components/workspace/export-share-modal";
 import type { InsertKind } from "@/components/workspace/insert-menu";
+import {
+  buildInsertLayoutElements,
+  findNextSpaceY,
+  positionLayoutInPageSpace,
+} from "@/lib/notebooks/insert-layouts";
+import { PAGE_HEIGHT } from "@/lib/notebooks/geometry";
 import { detectVideoProvider } from "@/components/workspace/canvas-utils";
 import { useToolSettingsPersistence } from "@/components/workspace/tool-settings-persistence";
 import { useIsDesktop } from "@/components/workspace/use-workspace-preferences";
@@ -70,6 +76,7 @@ export function NotebookWorkspace({
     updatePageTemplateLocal,
     removePageLocal,
     addElement,
+    addElementsBatch,
     setActiveTool,
     setSelectedIds,
     undo,
@@ -408,7 +415,7 @@ export function NotebookWorkspace({
     }
   }
 
-  async function handleAddPage(duplicateFromPageId?: string) {
+  async function handleAddPage(duplicateFromPageId?: string): Promise<string | null> {
     try {
       const res = await fetch(`/api/notebooks/${notebookId}/pages`, {
         method: "POST",
@@ -421,12 +428,14 @@ export function NotebookWorkspace({
       };
       if (!res.ok || !data.page) {
         toast.error("নতুন পেজ তৈরি করা যায়নি।");
-        return;
+        return null;
       }
       addPageLocal(data.page, data.elements ?? []);
       toast.success(`Page ${data.page.pageNumber} added`);
+      return data.page.id;
     } catch {
       toast.error("নতুন পেজ তৈরি করা যায়নি।");
+      return null;
     }
   }
 
@@ -541,19 +550,72 @@ export function NotebookWorkspace({
   async function handleInsertBlock(kind: InsertKind, url?: string) {
     if (!activePageId) return;
     const pageElements = elementsByPage[activePageId] ?? [];
-    const zIndex = (pageElements.at(-1)?.zIndex ?? 0) + 1;
+
+    const heightByKind: Record<InsertKind, number> = {
+      text: 84,
+      sticky: 180,
+      table: 156,
+      code: 168,
+      equation: 92,
+      diagram: 220,
+      bullet: 148,
+      ordered: 148,
+      checklist: 148,
+      link: url && detectVideoProvider(url) ? 240 : 112,
+    };
+
+    const blockHeight = heightByKind[kind];
+    let targetPageId = activePageId;
+    let nextY = findNextSpaceY(pageElements, 64, 24);
+    let zIndex = (pageElements.at(-1)?.zIndex ?? 0) + 1;
+
+    if (pageElements.length > 0 && nextY + blockHeight > PAGE_HEIGHT - 44) {
+      const newPageId = await handleAddPage();
+      if (!newPageId) return;
+      targetPageId = newPageId;
+      nextY = 64;
+      zIndex = 1;
+      toast.success("পেজে জায়গা না থাকায় নতুন পেজে যুক্ত হয়েছে");
+    }
+
     const base = {
       id: crypto.randomUUID(),
-      pageId: activePageId,
-      x: 72,
-      y: 96 + ((zIndex % 6) * 26),
+      pageId: targetPageId,
+      x: 56,
+      y: nextY,
       rotation: 0,
       zIndex,
       style: {},
       createdBy: "user" as const,
     };
 
-    if (kind === "table") {
+    if (kind === "text") {
+      addElement({
+        ...base,
+        type: "text",
+        width: 360,
+        height: 84,
+        style: { fontSize: 18, fontFamily: "bn", color: "#1B1712" },
+        content: {
+          kind: "text",
+          text: "এখানে লিখুন / Write here…",
+          lang: "bn",
+        },
+      });
+    } else if (kind === "sticky") {
+      addElement({
+        ...base,
+        type: "sticky",
+        width: 240,
+        height: 180,
+        style: { stickyColor: "yellow", fontSize: 15 },
+        content: {
+          kind: "sticky",
+          text: "গুরুত্বপূর্ণ নোট / Note…",
+          lang: "bn",
+        },
+      });
+    } else if (kind === "table") {
       addElement({
         ...base,
         type: "table",
@@ -668,6 +730,25 @@ export function NotebookWorkspace({
     setActiveTool("select");
   }
 
+  async function handleInsertLayout(layoutId: string) {
+    if (!activePageId) return;
+    const pageElements = elementsByPage[activePageId] ?? [];
+    const startZIndex = (pageElements.at(-1)?.zIndex ?? 0) + 1;
+    const built = buildInsertLayoutElements(layoutId, activePageId, startZIndex);
+    const { placed, needsNewPage } = positionLayoutInPageSpace(built, pageElements);
+
+    if (needsNewPage) {
+      const newPageId = await handleAddPage();
+      if (!newPageId) return;
+      const freshLayout = buildInsertLayoutElements(layoutId, newPageId, 1);
+      addElementsBatch(freshLayout);
+      toast.success("পেজে জায়গা না থাকায় নতুন পেজে লেআউট যুক্ত হয়েছে");
+    } else {
+      addElementsBatch(placed);
+    }
+    setActiveTool("select");
+  }
+
   async function handleDeleteNotebook() {
     try {
       const res = await fetch(`/api/notebooks/${notebookId}`, { method: "DELETE" });
@@ -703,6 +784,8 @@ export function NotebookWorkspace({
         onAddPage={handleAddPage}
         onUploadMedia={handleUploadMedia}
         onInsertBlock={handleInsertBlock}
+        onInsertLayout={handleInsertLayout}
+        onChangePageTemplate={handleChangeTemplate}
         onRetrySave={handleRetrySave}
         onDeleteNotebook={handleDeleteNotebook}
       />

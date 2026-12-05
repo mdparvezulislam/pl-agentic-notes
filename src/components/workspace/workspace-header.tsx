@@ -54,9 +54,11 @@ interface WorkspaceHeaderProps {
   onToggleVoice: () => void;
   onOpenShareExport: () => void;
   onRenameNotebook: (title: string) => Promise<void>;
-  onAddPage: (duplicateFromPageId?: string) => Promise<void>;
+  onAddPage: (duplicateFromPageId?: string) => Promise<unknown>;
   onUploadMedia: (file: File, kind: "image" | "file") => Promise<void>;
   onInsertBlock: (kind: InsertKind, url?: string) => Promise<void>;
+  onInsertLayout: (layoutId: string) => Promise<void> | void;
+  onChangePageTemplate: (pageId: string, templateId: string) => Promise<void>;
   onRetrySave: () => void;
   onDeleteNotebook: () => Promise<void>;
 }
@@ -101,11 +103,14 @@ export function WorkspaceHeader({
   onAddPage,
   onUploadMedia,
   onInsertBlock,
+  onInsertLayout,
+  onChangePageTemplate,
   onRetrySave,
   onDeleteNotebook,
 }: WorkspaceHeaderProps) {
   const {
     notebookTitle,
+    pages,
     activePageId,
     activeTool,
     setActiveTool,
@@ -122,6 +127,7 @@ export function WorkspaceHeader({
 
   const { resolvedTheme, setTheme } = useTheme();
   const isDesktop = useIsDesktop();
+  const activeTemplateId = pages.find((page) => page.id === activePageId)?.template;
 
   const [editingTitle, setEditingTitle] = useState(false);
   const [draftTitle, setDraftTitle] = useState(notebookTitle);
@@ -244,7 +250,7 @@ export function WorkspaceHeader({
 
       {/* Center: desktop tool row */}
       {isDesktop && (
-      <div className="flex max-w-[46vw] items-center gap-1 overflow-x-auto rounded-[var(--radius-md)] border border-line bg-paper px-1.5 py-1">
+      <div className="relative flex shrink-0 items-center gap-0.5 rounded-[var(--radius-md)] border border-line bg-paper px-1.5 py-1 lg:gap-1">
         {TOOL_BUTTONS.map((item) => (
           <div key={item.tool} className="relative">
             <button
@@ -361,7 +367,11 @@ export function WorkspaceHeader({
             aria-label="Insert block menu"
             aria-haspopup="menu"
             aria-expanded={insertMenuOpen}
-            className="inline-flex h-8 items-center gap-1 rounded-[var(--radius-sm)] px-2 text-xs font-medium text-ink-soft hover:bg-paper-deep"
+            className={`inline-flex h-8 items-center gap-1 rounded-[var(--radius-sm)] px-2 text-xs font-medium transition-colors ${
+              insertMenuOpen
+                ? "bg-accent text-white"
+                : "text-ink-soft hover:bg-paper-deep"
+            }`}
           >
             <HugeiconsIcon icon={Add01Icon} size={15} />
             <span>Insert</span>
@@ -370,6 +380,11 @@ export function WorkspaceHeader({
             open={insertMenuOpen}
             onClose={() => setInsertMenuOpen(false)}
             onInsert={(kind, url) => void onInsertBlock(kind, url)}
+            onInsertLayout={onInsertLayout}
+            onChangePageTemplate={(templateId) => {
+              if (activePageId) void onChangePageTemplate(activePageId, templateId);
+            }}
+            activeTemplateId={activeTemplateId}
             align="right"
           />
         </div>
@@ -446,6 +461,11 @@ export function WorkspaceHeader({
             open={insertMenuOpen}
             onClose={() => setInsertMenuOpen(false)}
             onInsert={(kind, url) => void onInsertBlock(kind, url)}
+            onInsertLayout={onInsertLayout}
+            onChangePageTemplate={(templateId) => {
+              if (activePageId) void onChangePageTemplate(activePageId, templateId);
+            }}
+            activeTemplateId={activeTemplateId}
             align="right"
           />
         </div>

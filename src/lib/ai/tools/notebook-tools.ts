@@ -7,9 +7,11 @@ import {
   AgentElementPatchSchema,
   applyAgentElementUpdate,
   applyAgentElements,
+  applyAgentLayout,
   createAgentPage,
   type AgentPageInfo,
 } from "@/lib/ai/apply";
+import { LAYOUT_IDS } from "@/lib/notebooks/insert-layouts";
 
 export interface NotebookToolContext {
   userId: string;
@@ -20,7 +22,12 @@ export interface NotebookToolContext {
   createdPages: AgentPageInfo[];
 }
 
-export type NotebookToolName = "add_elements" | "add_element" | "update_element" | "create_page";
+export type NotebookToolName =
+  | "add_elements"
+  | "add_element"
+  | "insert_layout"
+  | "update_element"
+  | "create_page";
 
 /**
  * Write-mode tools. Every mutation goes through `apply.ts`, which validates the
@@ -71,6 +78,34 @@ export function buildNotebookTools(ctx: NotebookToolContext): ToolSet {
           pagesAlreadyCreated: ctx.createdPages.length,
         });
         ctx.createdPages.push(...result.pages);
+        return { ...result, runId: ctx.agentRunId };
+      },
+    }),
+
+    insert_layout: tool({
+      description:
+        "Insert a ready-built multi-element layout template (e.g. cornell_notes, cq_mcq_sheet, formula_sheet, exam_revision, lab_report, lesson_plan, grading_rubric, assignment_sheet, kanban_board, weekly_planner, meeting_summary, goal_okr, swot_grid, comparison_matrix, mind_map, tech_architecture, bug_report, api_spec, daily_routine, book_notes) in the next open space or a new page if full. " +
+        "Use this when the user asks for a template/layout skeleton to fill in themselves; use add_elements when the user asks you to write filled-in notes/questions.",
+      inputSchema: z.object({
+        layoutId: z.enum(LAYOUT_IDS),
+        title: z.string().min(1).max(160).optional(),
+        pageId: z.string().min(1).optional(),
+      }),
+      execute: async ({ layoutId, title, pageId }) => {
+        const targetPageId = pageId ?? ctx.pageId;
+        const result = await applyAgentLayout({
+          userId: ctx.userId,
+          notebookId: ctx.notebookId,
+          pageId: targetPageId,
+          agentRunId: ctx.agentRunId,
+          layoutId,
+          title,
+          pagesAlreadyCreated: ctx.createdPages.length,
+        });
+        ctx.createdPages.push(...result.pages);
+        if (result.pages.length > 0) {
+          ctx.pageId = result.pageId;
+        }
         return { ...result, runId: ctx.agentRunId };
       },
     }),

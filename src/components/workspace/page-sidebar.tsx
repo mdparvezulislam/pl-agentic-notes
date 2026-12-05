@@ -18,7 +18,7 @@ import { useIsDesktop } from "@/components/workspace/use-workspace-preferences";
 interface PageSidebarProps {
   open: boolean;
   onClose: () => void;
-  onAddPage: (duplicateFromPageId?: string) => Promise<void>;
+  onAddPage: (duplicateFromPageId?: string) => Promise<unknown>;
   onDeletePage: (pageId: string) => Promise<void>;
   onChangeTemplate: (pageId: string, template: string) => Promise<void>;
 }
