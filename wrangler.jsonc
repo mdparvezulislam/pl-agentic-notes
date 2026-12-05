@@ -4,6 +4,12 @@
   "compatibility_date": "2026-12-04",
   "compatibility_flags": ["nodejs_compat", "nodejs_compat_populate_process_env"],
   "main": "./src/cf-worker.ts",
+  "routes": [
+    {
+      "pattern": "pan.projuktilabs.tech",
+      "custom_domain": true
+    }
+  ],
   "assets": {
     "not_found_handling": "none",
     "binding": "ASSETS"

@@ -233,8 +233,8 @@ export default async function SharedNotebookPage({
         />
       )}
 
-      <main className="mx-auto w-full max-w-5xl px-3 py-6 sm:px-6 sm:py-10">
-        <div className="mb-6 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+      <main className="mx-auto w-full max-w-7xl px-0 py-4 sm:px-6 sm:py-8">
+        <div className="mb-4 flex flex-col gap-2 px-3 sm:mb-6 sm:flex-row sm:items-end sm:justify-between sm:px-0">
           <div>
             <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">{notebook.title}</h2>
             <p lang="bn" className="mt-1 text-sm text-ink-soft">
@@ -264,7 +264,9 @@ export default async function SharedNotebookPage({
             <span className="inline-flex h-6 w-6 items-center justify-center rounded-[var(--radius-sm)] bg-accent text-[11px] font-semibold text-white">
               PL
             </span>
-            Made with PL Agentic Notebook
+            <span>
+              PL Agentic Notebook · <strong className="font-semibold text-ink">by - Projukti Labs</strong>
+            </span>
           </p>
           <div className="flex items-center gap-3">
             <Link href="/register" className="font-medium text-accent hover:underline">

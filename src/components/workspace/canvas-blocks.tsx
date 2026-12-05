@@ -32,6 +32,7 @@ export interface BlockProps {
   onPatchContent: (content: ElementContent, recordHistory?: boolean) => void;
   onBeginEdit: () => void;
   onEndEdit: () => void;
+  onResize?: (width: number, height: number) => void;
 }
 
 const CHROME = { "data-editor-chrome": "1" } as const;
@@ -88,28 +89,41 @@ export function TextBlock({ el, onPatchContent, onBeginEdit, onEndEdit }: BlockP
 
 /* ───────────────────────────── sticky ───────────────────────────── */
 
-export function StickyBlock({ el, onPatchContent, onBeginEdit, onEndEdit }: BlockProps) {
+export function StickyBlock({ el, onPatchContent, onBeginEdit, onEndEdit, onResize }: BlockProps) {
   const content = el.content.kind === "sticky" ? el.content : null;
   const colorName = el.style.stickyColor ?? "yellow";
   const bg = `var(--sticky-${colorName})`;
   const fg = `var(--sticky-${colorName}-ink)`;
+  const text = content?.text ?? "";
+
+  function syncHeight(textarea: HTMLTextAreaElement) {
+    if (!onResize) return;
+    const prev = textarea.style.height;
+    textarea.style.height = "auto";
+    const needed = Math.max(56, Math.min(420, textarea.scrollHeight + 20));
+    textarea.style.height = prev;
+    if (Math.abs(needed - el.height) > 6) {
+      onResize(el.width, needed);
+    }
+  }
 
   return (
     <div
-      className="flex h-full w-full flex-col rounded-[var(--radius-md)] p-2.5 shadow-paper"
+      className="flex h-full w-full flex-col rounded-[var(--radius-md)] px-3 py-2.5 shadow-paper"
       style={{ backgroundColor: bg, color: fg }}
     >
       <textarea
         data-no-drag="1"
-        lang={content?.lang ?? "bn"}
-        value={content?.text ?? ""}
-        onChange={(event) =>
+        lang={hasBanglaText(text) ? "bn" : (content?.lang ?? "en")}
+        value={text}
+        onChange={(event) => {
           onPatchContent({
             kind: "sticky",
             text: event.target.value,
-            lang: content?.lang ?? "bn",
-          })
-        }
+            lang: hasBanglaText(event.target.value) ? "bn" : (content?.lang ?? "en"),
+          });
+          syncHeight(event.currentTarget);
+        }}
         onFocus={onBeginEdit}
         onBlur={onEndEdit}
         onKeyDown={(event) => {
@@ -120,8 +134,11 @@ export function StickyBlock({ el, onPatchContent, onBeginEdit, onEndEdit }: Bloc
         }}
         placeholder="স্টিকি নোট লিখুন... / Write a note…"
         aria-label="Sticky note text"
-        className="h-full w-full resize-none bg-transparent text-sm leading-relaxed placeholder:text-current/50 focus:outline-none"
-        style={{ color: fg }}
+        className="h-full w-full resize-none overflow-hidden bg-transparent text-sm leading-relaxed placeholder:text-current/50 focus:outline-none"
+        style={{
+          color: fg,
+          fontFamily: hasBanglaText(text) ? "var(--font-bn)" : "var(--font-sans)",
+        }}
       />
     </div>
   );

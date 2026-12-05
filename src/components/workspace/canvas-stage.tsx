@@ -549,7 +549,7 @@ export function CanvasStage() {
         x,
         y,
         width: isText ? 280 : 200,
-        height: isText ? 88 : 180,
+        height: isText ? 88 : 68,
         rotation: 0,
         zIndex: maxZIndex + 1,
         content: isText
@@ -1017,7 +1017,12 @@ export function CanvasStage() {
       case "text":
         return <TextBlock {...props} />;
       case "sticky":
-        return <StickyBlock {...props} />;
+        return (
+          <StickyBlock
+            {...props}
+            onResize={(width, height) => updateElement(el.id, { width, height }, false)}
+          />
+        );
       case "table":
         return <TableBlock {...props} />;
       case "list":

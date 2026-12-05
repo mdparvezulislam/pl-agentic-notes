@@ -189,6 +189,39 @@ function unescapeText(text: string): string {
   return text.replace(/\\r\\n/g, "\n").replace(/\\n/g, "\n").replace(/\\t/g, "  ");
 }
 
+function cleanInlineMath(expr: string): string {
+  return expr
+    .replace(/\\[,;:!]/g, " ")
+    .replace(/\\text\{([^}]*)\}/g, "$1")
+    .replace(/\\mathrm\{([^}]*)\}/g, "$1")
+    .replace(/\\times/g, "×")
+    .replace(/\\cdot/g, "·")
+    .replace(/\\div/g, "÷")
+    .replace(/\\pm/g, "±")
+    .replace(/\\approx/g, "≈")
+    .replace(/\\le/g, "≤")
+    .replace(/\\ge/g, "≥")
+    .replace(/\\(?:rightarrow|to)/g, "→")
+    .replace(/\^\{?-1\}?/g, "⁻¹")
+    .replace(/\^\{?-2\}?/g, "⁻²")
+    .replace(/\^\{?-3\}?/g, "⁻³")
+    .replace(/\^\{?2\}?/g, "²")
+    .replace(/\^\{?3\}?/g, "³")
+    .replace(/[{}]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** Normalizes escapes and strips raw markdown/LaTeX markers from plain canvas text. */
+export function cleanNotebookText(raw: string): string {
+  return unescapeText(raw)
+    .replace(/^#{1,6}\s+/gm, "")
+    .replace(/\*\*(.+?)\*\*/g, "$1")
+    .replace(/__(.+?)__/g, "$1")
+    .replace(/\$([^$\n]+)\$/g, (_, expr: string) => cleanInlineMath(expr))
+    .replace(/`([^`\n]+)`/g, "$1");
+}
+
 function measureContent(content: AgentContentInput): {
   type: ElementType;
   content: ElementContent;
@@ -201,7 +234,7 @@ function measureContent(content: AgentContentInput): {
       return { type: "diagram", ...laidOut };
     }
     case "text": {
-      const normalizedText = unescapeText(content.text);
+      const normalizedText = cleanNotebookText(content.text);
       const lang = content.lang ?? (hasBangla(normalizedText) ? "bn" : "en");
       const fontSize = 17;
       const charsPerLine = Math.max(24, Math.floor(640 / (fontSize * 0.55)));
@@ -213,20 +246,20 @@ function measureContent(content: AgentContentInput): {
       };
     }
     case "sticky": {
-      const normalizedText = unescapeText(content.text);
+      const normalizedText = cleanNotebookText(content.text);
       const lang = content.lang ?? (hasBangla(normalizedText) ? "bn" : "en");
-      const lines = normalizedText.split("\n").length;
+      const lines = Math.max(1, normalizedText.split("\n").length);
       return {
         type: "sticky",
         content: ElementContentSchema.parse({ ...content, text: normalizedText, lang }),
-        width: 240,
-        height: Math.max(150, Math.min(360, lines * 30 + 60)),
+        width: 220,
+        height: Math.max(68, Math.min(360, lines * 26 + 28)),
       };
     }
     case "list": {
       const normalizedItems = content.items.map((item) => ({
         ...item,
-        text: unescapeText(item.text),
+        text: cleanNotebookText(item.text),
       }));
       const totalLines = normalizedItems.reduce((sum, item) => {
         const segments = item.text.split("\n");

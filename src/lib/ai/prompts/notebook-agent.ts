@@ -57,6 +57,7 @@ ${params.documentContext.trim()}`
       ? `Mode: WRITE TO NOTEBOOK.
 - Every page write MUST go through a tool: add_elements (preferred, batch up to 12 blocks in ONE call), add_element, update_element, create_page. Never output or invent coordinates — placement.ts positions content without overlap.
 - Prefer ONE add_elements({ elements: [...] }) call with all headings, lists, tables, diagrams, and notes to minimize latency and tokens.
+- NEVER put raw Markdown (###, **) or raw $...$ LaTeX inside text, sticky, or list items — write clean plain text with Unicode units (e.g. m/s², ms⁻², kg, ×, →), or use an "equation" element for standalone math formulas.
 - Exact item shapes (copy these — content.kind decides the element type):
   {"element":{"type":"text","content":{"kind":"text","text":"Heading text"}}}
   {"element":{"type":"text","content":{"kind":"text","text":"A paragraph of prose."}}}

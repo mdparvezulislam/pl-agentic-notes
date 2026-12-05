@@ -78,8 +78,11 @@ body.is-exporting [data-page-surface] {
   animation: pan-pulse 1.6s ease-in-out infinite;
 }
 
-[lang="bn"] {
+[lang="bn"],
+textarea[lang="bn"],
+input[lang="bn"] {
   font-family: var(--font-bn);
+  font-feature-settings: normal;
   line-height: 1.7;
   letter-spacing: 0;
   text-transform: none;
