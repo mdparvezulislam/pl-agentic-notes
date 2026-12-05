@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   Copy01Icon,
@@ -123,9 +122,8 @@ export function NotebookCard({
         busy ? "opacity-70" : ""
       }`}
     >
-      <Link
+      <a
         href={`/notebook/${notebook.id}`}
-        prefetch={false}
         className="block focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         aria-label={`Open notebook ${notebook.title}`}
       >
@@ -154,7 +152,7 @@ export function NotebookCard({
             {notebook.title}
           </span>
         </div>
-      </Link>
+      </a>
 
       <div className="flex flex-1 items-start justify-between gap-2 p-3.5">
         <div className="min-w-0 flex-1">
@@ -184,9 +182,9 @@ export function NotebookCard({
               />
             </form>
           ) : (
-            <Link href={`/notebook/${notebook.id}`} prefetch={false} className="block">
+            <a href={`/notebook/${notebook.id}`} className="block">
               <h3 className="truncate text-sm font-semibold text-ink">{notebook.title}</h3>
-            </Link>
+            </a>
           )}
           <p className="mt-1 text-xs text-muted">
             {notebook.pageCount} {notebook.pageCount === 1 ? "page" : "pages"} · {formattedDate}

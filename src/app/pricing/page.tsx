@@ -68,12 +68,13 @@ export default async function PricingPage() {
   return (
     <div className="min-h-screen bg-paper text-ink">
       <header className="border-b border-line bg-surface/80 backdrop-blur-sm">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
-          <Link href="/" className="flex items-center gap-2.5">
-            <span className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--radius-sm)] bg-accent text-sm font-semibold text-white">
+        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-2 px-4 sm:h-16 sm:px-6">
+          <Link href="/" className="flex min-w-0 items-center gap-2">
+            <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-sm)] bg-accent text-sm font-semibold text-white">
               PL
             </span>
-            <span className="text-base font-semibold tracking-tight">PL Agentic Notebook</span>
+            <span className="truncate text-sm font-semibold tracking-tight sm:hidden">PL Notebook</span>
+            <span className="hidden truncate text-base font-semibold tracking-tight sm:inline">PL Agentic Notebook</span>
           </Link>
           <div className="flex items-center gap-2 sm:gap-3">
             <Link
@@ -94,13 +95,13 @@ export default async function PricingPage() {
               <>
                 <Link
                   href="/login"
-                  className="rounded-[var(--radius-md)] border border-line bg-surface px-3.5 py-2 text-sm font-medium text-ink-soft hover:bg-paper-deep"
+                  className="hidden rounded-[var(--radius-md)] border border-line bg-surface px-3.5 py-2 text-sm font-medium text-ink-soft hover:bg-paper-deep sm:inline-flex"
                 >
                   Sign in
                 </Link>
                 <Link
                   href="/register"
-                  className="rounded-[var(--radius-md)] bg-accent px-3.5 py-2 text-sm font-medium text-white transition-opacity hover:opacity-95"
+                  className="rounded-[var(--radius-md)] bg-accent px-3.5 py-2 text-sm font-semibold text-white transition-opacity hover:opacity-95"
                 >
                   Start free
                 </Link>

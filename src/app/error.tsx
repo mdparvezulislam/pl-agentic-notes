@@ -2,6 +2,20 @@
 
 import { useEffect } from "react";
 
+const RELOAD_KEY = "pl_chunk_auto_reload_ts";
+
+function isRecoverableClientLoadError(error: Error): boolean {
+  const msg = `${error.name} ${error.message}`.toLowerCase();
+  return (
+    msg.includes("chunkloaderror") ||
+    msg.includes("loading chunk") ||
+    msg.includes("dynamically imported module") ||
+    msg.includes("importing a module script failed") ||
+    msg.includes("failed to fetch") ||
+    msg.includes("load failed")
+  );
+}
+
 export default function GlobalError({
   error,
   reset,
@@ -10,7 +24,18 @@ export default function GlobalError({
   reset: () => void;
 }) {
   useEffect(() => {
-    // Intentionally minimal client boundary; server errors are logged via lib/log.ts
+    if (typeof window === "undefined") return;
+    if (!isRecoverableClientLoadError(error)) return;
+    try {
+      const last = Number(sessionStorage.getItem(RELOAD_KEY) ?? "0");
+      const now = Date.now();
+      if (now - last > 10_000) {
+        sessionStorage.setItem(RELOAD_KEY, String(now));
+        window.location.reload();
+      }
+    } catch {
+      // Ignore sessionStorage errors in restricted contexts
+    }
   }, [error]);
 
   return (

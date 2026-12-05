@@ -184,7 +184,7 @@ function HeroMockup() {
             "radial-gradient(60% 60% at 30% 20%, var(--accent-tint) 0%, transparent 70%), radial-gradient(60% 60% at 80% 80%, var(--ai-tint) 0%, transparent 72%)",
         }}
       />
-      <div className="relative rotate-[-1.5deg] rounded-[var(--radius-lg)] border border-line bg-surface p-4 shadow-lift sm:p-5">
+      <div className="relative rounded-[var(--radius-lg)] border border-line bg-surface p-4 shadow-lift sm:rotate-[-1deg] sm:p-5">
         <div className="flex items-center justify-between gap-2 border-b border-line pb-2.5">
           <div className="flex items-center gap-2">
             <span className="inline-flex h-6 w-6 items-center justify-center rounded-[var(--radius-sm)] bg-accent text-[10px] font-bold text-white">
@@ -269,12 +269,13 @@ export default function HomePage() {
       </a>
 
       <header className="sticky top-0 z-40 border-b border-line bg-surface/85 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
-          <Link href="/" className="flex min-w-0 items-center gap-2.5" aria-label="PL Agentic Notebook home">
+        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-2 px-4 sm:h-16 sm:gap-3 sm:px-6">
+          <Link href="/" className="flex min-w-0 items-center gap-2" aria-label="PL Agentic Notebook home">
             <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-sm)] bg-accent text-sm font-bold text-white">
               PL
             </span>
-            <span className="truncate text-base font-semibold tracking-tight">PL Agentic Notebook</span>
+            <span className="truncate text-sm font-semibold tracking-tight sm:hidden">PL Notebook</span>
+            <span className="hidden truncate text-base font-semibold tracking-tight sm:inline">PL Agentic Notebook</span>
           </Link>
 
           <nav aria-label="Primary" className="hidden items-center gap-1 md:flex">
@@ -308,16 +309,16 @@ export default function HomePage() {
             <ThemeToggle />
             <Link
               href="/login"
-              className="inline-flex h-9 items-center rounded-[var(--radius-md)] px-2.5 text-sm font-medium text-ink-soft hover:bg-paper-deep hover:text-ink sm:px-3.5"
+              className="hidden h-9 items-center rounded-[var(--radius-md)] px-3.5 text-sm font-medium text-ink-soft hover:bg-paper-deep hover:text-ink sm:inline-flex"
             >
               Sign in
             </Link>
             <Link
               href="/register"
-              className="inline-flex h-9 items-center gap-1.5 rounded-[var(--radius-md)] bg-accent px-3 text-sm font-semibold text-white transition-opacity hover:opacity-95 sm:px-4"
+              className="inline-flex h-9 items-center gap-1.5 rounded-[var(--radius-md)] bg-accent px-3.5 text-sm font-semibold text-white transition-opacity hover:opacity-95 sm:px-4"
             >
               <span className="hidden sm:inline">Get started</span>
-              <span className="sm:hidden">Start</span>
+              <span className="sm:hidden">Start free</span>
               <HugeiconsIcon icon={ArrowRight01Icon} size={16} strokeWidth={1.8} />
             </Link>
           </div>
@@ -335,58 +336,58 @@ export default function HomePage() {
                 "radial-gradient(55% 45% at 12% 8%, var(--accent-tint) 0%, transparent 68%), radial-gradient(50% 45% at 92% 70%, var(--ai-tint) 0%, transparent 70%)",
             }}
           />
-          <div className="relative mx-auto grid max-w-6xl grid-cols-1 items-center gap-10 px-4 py-12 sm:px-6 sm:py-16 lg:grid-cols-[1.05fr_0.95fr] lg:gap-14 lg:py-20">
+          <div className="relative mx-auto grid max-w-6xl grid-cols-1 items-center gap-8 px-4 py-8 sm:gap-10 sm:px-6 sm:py-16 lg:grid-cols-[1.05fr_0.95fr] lg:gap-14 lg:py-20">
             <div className="min-w-0">
-              <p className="inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 text-xs font-medium text-ink-soft">
+              <p className="inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 text-[11px] font-medium text-ink-soft sm:text-xs">
                 <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-ai" />
                 Bangla-first · Agentic notebook
               </p>
-              <h1 className="mt-4 text-[2rem] font-semibold leading-[1.15] tracking-tight text-ink sm:text-5xl">
+              <h1 className="mt-3 text-[1.85rem] font-semibold leading-[1.14] tracking-tight text-ink sm:mt-4 sm:text-5xl">
                 The paper notebook that <span className="text-accent">thinks with you</span>.
               </h1>
-              <p lang="bn" className="mt-3 max-w-xl text-base leading-[1.8] text-ink-soft sm:text-lg">
+              <p lang="bn" className="mt-2.5 max-w-xl text-sm leading-[1.75] text-ink-soft sm:mt-3 sm:text-lg sm:leading-[1.8]">
                 লেকচার নোট, হাতে আঁকা ডায়াগ্রাম, PDF প্রশ্নোত্তর আর লাইভ ওয়েব রিসার্চ — সবকিছু এক
                 ডিজিটাল নোটবুকে, বাংলা ও ইংরেজি মিশিয়ে।
               </p>
-              <p className="mt-2 max-w-xl text-sm text-ink-soft">
+              <p className="mt-2 hidden max-w-xl text-sm text-ink-soft sm:block">
                 An AI agent writes into free space, a real canvas keeps your handwriting, and every
                 template is print-ready.
               </p>
 
-              <div className="mt-6 flex flex-wrap items-center gap-3">
+              <div className="mt-5 grid grid-cols-2 gap-2.5 sm:mt-6 sm:flex sm:flex-wrap sm:items-center sm:gap-3">
                 <Link
                   href="/register"
-                  className="inline-flex h-11 items-center gap-2 rounded-[var(--radius-md)] bg-accent px-5 text-sm font-semibold text-white shadow-sm transition-opacity hover:opacity-95"
+                  className="inline-flex h-11 items-center justify-center gap-2 rounded-[var(--radius-md)] bg-accent px-4 text-sm font-semibold text-white shadow-sm transition-opacity hover:opacity-95 sm:px-5"
                 >
                   Start free
                   <HugeiconsIcon icon={ArrowRight01Icon} size={18} strokeWidth={1.8} />
                 </Link>
                 <Link
                   href="/login"
-                  className="inline-flex h-11 items-center rounded-[var(--radius-md)] border border-line-strong bg-surface px-5 text-sm font-medium text-ink transition-colors hover:bg-paper-deep"
+                  className="inline-flex h-11 items-center justify-center rounded-[var(--radius-md)] border border-line-strong bg-surface px-4 text-sm font-medium text-ink transition-colors hover:bg-paper-deep sm:px-5"
                 >
                   Sign in
                 </Link>
                 <a
                   href="#templates"
-                  className="inline-flex h-11 items-center gap-1.5 px-2 text-sm font-medium text-ink-soft underline-offset-4 hover:text-ink hover:underline"
+                  className="hidden h-11 items-center gap-1.5 px-2 text-sm font-medium text-ink-soft underline-offset-4 hover:text-ink hover:underline sm:inline-flex"
                 >
                   See templates
                 </a>
               </div>
 
-              <dl className="mt-8 flex flex-wrap gap-x-8 gap-y-3 border-t border-line pt-5 text-sm">
+              <dl className="mt-6 grid grid-cols-3 gap-2 border-t border-line pt-4 text-xs sm:mt-8 sm:flex sm:flex-wrap sm:gap-x-8 sm:gap-y-3 sm:pt-5 sm:text-sm">
                 <div>
-                  <dt className="text-xs text-muted">Layouts &amp; Paper</dt>
-                  <dd className="font-semibold text-ink">{INSERT_LAYOUT_PRESETS.length} layouts · {PAGE_TEMPLATES.length} papers</dd>
+                  <dt className="text-[11px] text-muted sm:text-xs">Layouts</dt>
+                  <dd className="font-semibold text-ink">{INSERT_LAYOUT_PRESETS.length} ready</dd>
                 </div>
                 <div>
-                  <dt className="text-xs text-muted">Languages</dt>
-                  <dd className="font-semibold text-ink">Bangla + English</dd>
+                  <dt className="text-[11px] text-muted sm:text-xs">Languages</dt>
+                  <dd className="font-semibold text-ink">Bangla + EN</dd>
                 </div>
                 <div>
-                  <dt className="text-xs text-muted">Share &amp; Export</dt>
-                  <dd className="font-semibold text-ink">Public link · PNG · PDF · ZIP</dd>
+                  <dt className="text-[11px] text-muted sm:text-xs">Share &amp; Export</dt>
+                  <dd className="font-semibold text-ink">Link · PDF · PNG</dd>
                 </div>
               </dl>
             </div>

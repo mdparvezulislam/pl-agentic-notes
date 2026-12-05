@@ -461,11 +461,12 @@ export function DashboardClient({
   return (
     <div className="min-h-screen bg-paper text-ink">
       <header className="sticky top-0 z-30 border-b border-line bg-surface/90 backdrop-blur-sm">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 px-3 sm:px-6">
-          <Link href="/dashboard" className="flex shrink-0 items-center gap-2.5">
-            <span className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--radius-sm)] bg-accent text-sm font-semibold text-white">
+        <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-2 px-3 sm:h-16 sm:px-6">
+          <Link href="/dashboard" className="flex min-w-0 shrink-0 items-center gap-2">
+            <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-sm)] bg-accent text-sm font-semibold text-white">
               PL
             </span>
+            <span className="text-sm font-semibold tracking-tight sm:hidden">PL Notes</span>
             <span className="hidden text-base font-semibold tracking-tight sm:inline">
               {STRINGS.brandName}
             </span>
@@ -843,7 +844,7 @@ export function DashboardClient({
                 onRename={handleRename}
                 onDuplicate={handleDuplicate}
                 onRequestDelete={setDeleteTarget}
-                onShare={(id) => router.push(`/notebook/${id}?share=1`)}
+                onShare={(id) => window.location.assign(`/notebook/${id}?share=1`)}
               />
             ))}
           </div>
@@ -1020,7 +1021,7 @@ export function DashboardClient({
         onCreated={(created) => {
           setNotebooks((previous) => [created, ...previous]);
           setCreateOpen(false);
-          router.push(`/notebook/${created.id}`);
+          window.location.assign(`/notebook/${created.id}`);
         }}
       />
 
