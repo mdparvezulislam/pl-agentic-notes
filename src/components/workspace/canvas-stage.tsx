@@ -19,6 +19,7 @@ import {
   TextBlock,
   type BlockProps,
 } from "@/components/workspace/canvas-blocks";
+import { DiagramBlock } from "@/components/workspace/diagram-block";
 import {
   clampZoom,
   eraseStrokePoints,
@@ -118,6 +119,7 @@ export function CanvasStage() {
 
   const [explaining, setExplaining] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [connectingFromId, setConnectingFromId] = useState<string | null>(null);
   const [spaceHeld, setSpaceHeld] = useState(false);
   const [panning, setPanning] = useState(false);
   const [livePoints, setLivePoints] = useState<StrokePoint[]>([]);
@@ -299,10 +301,46 @@ export function CanvasStage() {
     return () => scroller.removeEventListener("wheel", onWheel);
   }, [setZoom]);
 
-  /* ── Escape: drop empty blocks, stop editing ── */
+  /* ── Escape & Ctrl+T shortcuts ── */
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || isTypingTarget(event.target)) return;
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "t") {
+        if (!activePage) return;
+        event.preventDefault();
+        const ink = readCanvasInk();
+        const id = crypto.randomUUID();
+        const nextZ = elements.reduce((m, e) => Math.max(m, e.zIndex), 0) + 1;
+        addElement({
+          id,
+          pageId: activePage.id,
+          type: "text",
+          x: 72,
+          y: 120,
+          width: 320,
+          height: 96,
+          rotation: 0,
+          zIndex: nextZ,
+          content: { kind: "text", text: "", lang: "bn" },
+          style: { fontFamily: "bn", fontSize: toolSettings.text.fontSize, color: ink },
+          createdBy: "user",
+        });
+        setActiveTool("select");
+        setSelectedIds([id]);
+        setEditingId(id);
+        window.requestAnimationFrame(() => {
+          document
+            .querySelector<HTMLTextAreaElement>(`[data-element-id="${id}"] textarea`)
+            ?.focus();
+        });
+        return;
+      }
+
+      if (event.key !== "Escape") return;
+      if (connectingFromId) {
+        setConnectingFromId(null);
+        return;
+      }
+      if (isTypingTarget(event.target)) return;
       if (!activePage) return;
       const state = useNotebookDoc.getState();
       if (state.selectedIds.length !== 1) return;
@@ -314,7 +352,16 @@ export function CanvasStage() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [activePage, elements, deleteElementById]);
+  }, [
+    activePage,
+    elements,
+    deleteElementById,
+    addElement,
+    setActiveTool,
+    setSelectedIds,
+    toolSettings.text.fontSize,
+    connectingFromId,
+  ]);
 
   if (!activePage) return null;
 
@@ -531,6 +578,42 @@ export function CanvasStage() {
   }
 
   function selectElement(el: CanvasElement, additive: boolean) {
+    if (connectingFromId && activePage) {
+      if (connectingFromId !== el.id) {
+        const from = elements.find((item) => item.id === connectingFromId);
+        if (from) {
+          const fromRight = from.x + from.width;
+          const toLeft = el.x;
+          const x1 = fromRight <= toLeft ? fromRight : from.x + from.width / 2;
+          const y1 = from.y + from.height / 2;
+          const x2 = fromRight <= toLeft ? toLeft : el.x + el.width / 2;
+          const y2 = el.y + el.height / 2;
+          const left = Math.min(x1, x2);
+          const top = Math.min(y1, y2) - 12;
+          const width = Math.max(40, Math.abs(x2 - x1));
+          const height = Math.max(24, Math.abs(y2 - y1) + 24);
+          const arrowId = crypto.randomUUID();
+          addElement({
+            id: arrowId,
+            pageId: activePage.id,
+            type: "shape",
+            x: left,
+            y: top,
+            width,
+            height,
+            rotation: 0,
+            zIndex: maxZIndex + 1,
+            content: { kind: "shape", shape: "arrow" },
+            style: { color: readCanvasInk(), strokeWidth: 2 },
+            createdBy: "user",
+          });
+          setSelectedIds([arrowId]);
+        }
+      }
+      setConnectingFromId(null);
+      return;
+    }
+
     if (additive) {
       setSelectedIds(
         selectedIds.includes(el.id)
@@ -949,112 +1032,121 @@ export function CanvasStage() {
         return <ImageBlock {...props} />;
       case "file":
         return <FileBlock {...props} />;
-      case "shape":
+      case "shape": {
+        const isClosed = el.content.shape === "rectangle" || el.content.shape === "ellipse";
+        const isEditingShape = editingId === el.id;
+        const label = el.content.label ?? "";
         return (
-          <svg className="pointer-events-none h-full w-full overflow-visible" aria-hidden="true">
-            {el.content.shape === "rectangle" && (
-              <rect
-                x={1}
-                y={1}
-                width={Math.max(4, el.width - 2)}
-                height={Math.max(4, el.height - 2)}
-                rx={4}
-                fill="none"
-                stroke={el.style.color ?? "var(--canvas-ink)"}
-                strokeWidth={el.style.strokeWidth ?? 2}
-              />
-            )}
-            {el.content.shape === "ellipse" && (
-              <ellipse
-                cx={el.width / 2}
-                cy={el.height / 2}
-                rx={Math.max(4, el.width / 2 - 1)}
-                ry={Math.max(4, el.height / 2 - 1)}
-                fill="none"
-                stroke={el.style.color ?? "var(--canvas-ink)"}
-                strokeWidth={el.style.strokeWidth ?? 2}
-              />
-            )}
-            {el.content.shape === "line" && (
-              <line
-                x1={0}
-                y1={el.height / 2}
-                x2={el.width}
-                y2={el.height / 2}
-                stroke={el.style.color ?? "var(--canvas-ink)"}
-                strokeWidth={el.style.strokeWidth ?? 2}
-              />
-            )}
-            {el.content.shape === "arrow" && (
-              <g>
+          <div
+            className="relative h-full w-full"
+            onDoubleClick={(event) => {
+              if (!isClosed) return;
+              event.stopPropagation();
+              setEditingId(el.id);
+              window.requestAnimationFrame(() => {
+                document
+                  .querySelector<HTMLTextAreaElement>(`[data-element-id="${el.id}"] textarea`)
+                  ?.focus();
+              });
+            }}
+          >
+            <svg className="pointer-events-none h-full w-full overflow-visible" aria-hidden="true">
+              {el.content.shape === "rectangle" && (
+                <rect
+                  x={1}
+                  y={1}
+                  width={Math.max(4, el.width - 2)}
+                  height={Math.max(4, el.height - 2)}
+                  rx={6}
+                  fill="none"
+                  stroke={el.style.color ?? "var(--canvas-ink)"}
+                  strokeWidth={el.style.strokeWidth ?? 2}
+                />
+              )}
+              {el.content.shape === "ellipse" && (
+                <ellipse
+                  cx={el.width / 2}
+                  cy={el.height / 2}
+                  rx={Math.max(4, el.width / 2 - 1)}
+                  ry={Math.max(4, el.height / 2 - 1)}
+                  fill="none"
+                  stroke={el.style.color ?? "var(--canvas-ink)"}
+                  strokeWidth={el.style.strokeWidth ?? 2}
+                />
+              )}
+              {el.content.shape === "line" && (
                 <line
                   x1={0}
                   y1={el.height / 2}
-                  x2={Math.max(8, el.width - 10)}
+                  x2={el.width}
                   y2={el.height / 2}
                   stroke={el.style.color ?? "var(--canvas-ink)"}
                   strokeWidth={el.style.strokeWidth ?? 2}
                 />
-                <polygon
-                  points={`${el.width},${el.height / 2} ${Math.max(2, el.width - 12)},${el.height / 2 - 6} ${Math.max(2, el.width - 12)},${el.height / 2 + 6}`}
-                  fill={el.style.color ?? "var(--canvas-ink)"}
-                />
-              </g>
+              )}
+              {el.content.shape === "arrow" && (
+                <g>
+                  <line
+                    x1={0}
+                    y1={el.height / 2}
+                    x2={Math.max(8, el.width - 10)}
+                    y2={el.height / 2}
+                    stroke={el.style.color ?? "var(--canvas-ink)"}
+                    strokeWidth={el.style.strokeWidth ?? 2}
+                  />
+                  <polygon
+                    points={`${el.width},${el.height / 2} ${Math.max(2, el.width - 12)},${el.height / 2 - 6} ${Math.max(2, el.width - 12)},${el.height / 2 + 6}`}
+                    fill={el.style.color ?? "var(--canvas-ink)"}
+                  />
+                </g>
+              )}
+            </svg>
+            {isClosed && (isEditingShape || label.length > 0) && (
+              <textarea
+                data-no-drag={isEditingShape ? "1" : undefined}
+                lang={/[\u0980-\u09FF]/.test(label) ? "bn" : "en"}
+                value={label}
+                readOnly={!isEditingShape}
+                onChange={(event) => {
+                  if (el.content.kind !== "shape") return;
+                  props.onPatchContent(
+                    { kind: "shape", shape: el.content.shape, label: event.target.value },
+                    false,
+                  );
+                }}
+                onFocus={props.onBeginEdit}
+                onBlur={() => {
+                  props.onEndEdit();
+                  setEditingId(null);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape") {
+                    event.stopPropagation();
+                    event.currentTarget.blur();
+                  }
+                }}
+                placeholder="লিখুন…"
+                aria-label="Shape text label"
+                style={{
+                  fontFamily: /[\u0980-\u09FF]/.test(label)
+                    ? "var(--font-bn)"
+                    : "var(--font-sans)",
+                  color: el.style.color ?? "var(--canvas-ink)",
+                }}
+                className={`absolute inset-2 flex resize-none items-center justify-center bg-transparent text-center text-xs leading-relaxed focus:outline-none ${
+                  isEditingShape ? "pointer-events-auto" : "pointer-events-none"
+                }`}
+              />
             )}
-          </svg>
+          </div>
         );
+      }
       case "diagram":
         return (
-          <div className="flex h-full w-full flex-col rounded-[var(--radius-md)] border border-ai/40 bg-surface p-2 shadow-sm">
-            {el.content.title && (
-              <p className="mb-1 truncate text-[10px] font-semibold text-ai">
-                {el.content.title}
-              </p>
-            )}
-            <svg className="h-full w-full flex-1 overflow-visible" aria-hidden="true">
-              {el.content.edges.map((edge, idx) => {
-                if (el.content.kind !== "diagram") return null;
-                const from = el.content.nodes.find((n) => n.id === edge.from);
-                const to = el.content.nodes.find((n) => n.id === edge.to);
-                if (!from || !to) return null;
-                return (
-                  <line
-                    key={idx}
-                    x1={from.x + from.width / 2}
-                    y1={from.y + from.height / 2}
-                    x2={to.x + to.width / 2}
-                    y2={to.y + to.height / 2}
-                    stroke="var(--ai)"
-                    strokeWidth={1.8}
-                  />
-                );
-              })}
-              {el.content.nodes.map((node) => (
-                <g key={node.id}>
-                  <rect
-                    x={node.x}
-                    y={node.y}
-                    width={node.width}
-                    height={node.height}
-                    rx={8}
-                    fill="var(--ai-tint)"
-                    stroke="var(--ai)"
-                    strokeWidth={1.5}
-                  />
-                  <text
-                    x={node.x + node.width / 2}
-                    y={node.y + node.height / 2 + 4}
-                    textAnchor="middle"
-                    fontSize="11"
-                    fontWeight="600"
-                    fill="var(--ink)"
-                  >
-                    {node.label.slice(0, 22)}
-                  </text>
-                </g>
-              ))}
-            </svg>
-          </div>
+          <DiagramBlock
+            {...props}
+            onResize={(width, height) => updateElement(el.id, { width, height }, true)}
+          />
         );
       default:
         return null;
@@ -1082,12 +1174,47 @@ export function CanvasStage() {
           ? "cursor-default"
           : "cursor-crosshair";
 
+  const activeToolHint = connectingFromId
+    ? "Connect: click another shape (Esc to cancel)"
+    : panMode
+      ? "Hand / Pan"
+      : activeTool === "pen"
+        ? `Pen · ${toolSettings.pen.strokeWidth}px`
+        : activeTool === "pencil"
+          ? `Pencil · ${toolSettings.pencil.strokeWidth}px`
+          : activeTool === "highlighter"
+            ? `Highlighter · ${Math.round(toolSettings.highlighter.opacity * 100)}%`
+            : activeTool === "eraser"
+              ? `Eraser (${eraserMode})`
+              : activeTool === "text"
+                ? "Text · click page or Ctrl+T"
+                : activeTool === "shape"
+                  ? `Shape (${shapeKind}) · drag to draw`
+                  : activeTool === "lasso"
+                    ? "Lasso select"
+                    : activeTool === "sticky"
+                      ? "Sticky note · click page"
+                      : activeTool === "ai_cursor"
+                        ? "AI Cursor · select element"
+                        : "Select (V) · Ctrl+T for text";
+
   return (
     <div
       ref={scrollRef}
       className={`relative flex-1 overflow-auto bg-paper-deep/40 p-4 pb-36 sm:p-8 sm:pb-36 ${cursorClass}`}
       data-canvas-scroller="1"
     >
+      <div
+        aria-live="polite"
+        className="pointer-events-none sticky top-0 z-20 mx-auto mb-2 flex w-fit items-center gap-1.5 rounded-full border border-line bg-surface/90 px-3 py-1 text-[11px] font-medium text-ink-soft shadow-sm backdrop-blur-sm"
+      >
+        <span
+          className={`h-2 w-2 rounded-full ${
+            connectingFromId ? "animate-pulse bg-ai" : "bg-accent"
+          }`}
+        />
+        <span>{activeToolHint}</span>
+      </div>
       <div
         className="mx-auto"
         style={{ width: PAGE_WIDTH * zoom, height: PAGE_HEIGHT * zoom }}
@@ -1350,6 +1477,35 @@ export function CanvasStage() {
                         {kind[0].toUpperCase()}
                       </button>
                     ))}
+                    {singleSelected.content.kind === "shape" &&
+                      (singleSelected.content.shape === "rectangle" ||
+                        singleSelected.content.shape === "ellipse") && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingId(singleSelected.id);
+                            window.requestAnimationFrame(() => {
+                              document
+                                .querySelector<HTMLTextAreaElement>(
+                                  `[data-element-id="${singleSelected.id}"] textarea`,
+                                )
+                                ?.focus();
+                            });
+                          }}
+                          className="h-6 rounded px-1.5 text-[10px] font-medium text-ink-soft hover:bg-paper-deep"
+                        >
+                          Text
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConnectingFromId(singleSelected.id)}
+                          className="h-6 rounded bg-ai-tint px-1.5 text-[10px] font-semibold text-ai hover:opacity-90"
+                        >
+                          Connect →
+                        </button>
+                      </>
+                    )}
                   </>
                 )}
 

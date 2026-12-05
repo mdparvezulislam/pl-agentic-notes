@@ -275,24 +275,84 @@ export function NotebookWorkspace({
         return;
       }
 
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "z") {
+      const mod = event.metaKey || event.ctrlKey;
+      const key = event.key.toLowerCase();
+
+      if (mod && key === "z") {
         event.preventDefault();
         if (event.shiftKey) redo();
         else undo();
         return;
       }
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "c") {
+      if (mod && key === "y") {
+        event.preventDefault();
+        redo();
+        return;
+      }
+      if (mod && key === "c") {
         event.preventDefault();
         copySelected();
         return;
       }
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "v") {
+      if (mod && key === "v") {
         event.preventDefault();
         pasteClipboard();
         return;
       }
+      if (mod && key === "d") {
+        event.preventDefault();
+        copySelected();
+        pasteClipboard();
+        return;
+      }
+      if (mod && key === "a") {
+        event.preventDefault();
+        const state = useNotebookDoc.getState();
+        const pageId = state.activePageId;
+        if (pageId) {
+          const ids = (state.elementsByPage[pageId] ?? []).map((el) => el.id);
+          setSelectedIds(ids);
+        }
+        return;
+      }
+      if (mod && key === "s") {
+        event.preventDefault();
+        void flushDirtyRef.current();
+        return;
+      }
+      if (mod && (key === "=" || key === "+" || key === "-" || key === "0")) {
+        event.preventDefault();
+        const state = useNotebookDoc.getState();
+        if (key === "0") state.setZoom(1);
+        else if (key === "-") state.setZoom(state.zoom - 0.15);
+        else state.setZoom(state.zoom + 0.15);
+        return;
+      }
 
-      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      if (mod || event.altKey) return;
+
+      if (
+        event.key === "ArrowUp" ||
+        event.key === "ArrowDown" ||
+        event.key === "ArrowLeft" ||
+        event.key === "ArrowRight"
+      ) {
+        const state = useNotebookDoc.getState();
+        const pageId = state.activePageId;
+        if (pageId && state.selectedIds.length > 0) {
+          event.preventDefault();
+          const step = event.shiftKey ? 10 : 2;
+          const dx = event.key === "ArrowLeft" ? -step : event.key === "ArrowRight" ? step : 0;
+          const dy = event.key === "ArrowUp" ? -step : event.key === "ArrowDown" ? step : 0;
+          state.commitHistorySnapshot();
+          const pageEls = state.elementsByPage[pageId] ?? [];
+          for (const id of state.selectedIds) {
+            const el = pageEls.find((item) => item.id === id);
+            if (el) state.updateElement(id, { x: el.x + dx, y: el.y + dy });
+          }
+        }
+        return;
+      }
 
       if (event.key === "Delete" || event.key === "Backspace") {
         deleteSelected();
@@ -305,7 +365,6 @@ export function NotebookWorkspace({
         return;
       }
 
-      const key = event.key.toLowerCase();
       if (key === "v") setActiveTool("select");
       else if (key === "g") setActiveTool("hand");
       else if (key === "l") setActiveTool("lasso");
@@ -526,6 +585,26 @@ export function NotebookWorkspace({
           kind: "equation",
           latex: "E = mc^2 + \\frac{1}{2}mv^2",
           displayMode: true,
+        },
+      });
+    } else if (kind === "diagram") {
+      addElement({
+        ...base,
+        type: "diagram",
+        width: 580,
+        height: 220,
+        content: {
+          kind: "diagram",
+          title: "Flowchart / ডায়াগ্রাম",
+          nodes: [
+            { id: "n1", label: "শুরু / Start", x: 16, y: 24, width: 156, height: 54 },
+            { id: "n2", label: "প্রক্রিয়া / Process", x: 204, y: 24, width: 156, height: 54 },
+            { id: "n3", label: "ফলাফল / Result", x: 392, y: 24, width: 156, height: 54 },
+          ],
+          edges: [
+            { from: "n1", to: "n2" },
+            { from: "n2", to: "n3" },
+          ],
         },
       });
     } else if (kind === "bullet" || kind === "ordered" || kind === "checklist") {

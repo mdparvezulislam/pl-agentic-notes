@@ -36,8 +36,13 @@ export interface BlockProps {
 
 const CHROME = { "data-editor-chrome": "1" } as const;
 
-function fontFamilyFor(el: CanvasElement): string {
-  return el.style.fontFamily === "bn" ? "var(--font-bn)" : "var(--font-sans)";
+function hasBanglaText(value: string): boolean {
+  return /[\u0980-\u09FF]/.test(value);
+}
+
+function fontFamilyFor(el: CanvasElement, text = ""): string {
+  if (el.style.fontFamily === "bn" || hasBanglaText(text)) return "var(--font-bn)";
+  return "var(--font-sans)";
 }
 
 /* ────────────────────────────── text ────────────────────────────── */
@@ -47,16 +52,18 @@ export function TextBlock({ el, onPatchContent, onBeginEdit, onEndEdit }: BlockP
   const text = content?.text ?? "";
   const textColor = el.style.color ?? "var(--canvas-ink)";
 
+  const isBn = content?.lang === "bn" || hasBanglaText(text);
+
   return (
     <textarea
       data-no-drag="1"
-      lang={content?.lang ?? "bn"}
+      lang={isBn ? "bn" : "en"}
       value={text}
       onChange={(event) =>
         onPatchContent({
           kind: "text",
           text: event.target.value,
-          lang: content?.lang ?? "bn",
+          lang: hasBanglaText(event.target.value) ? "bn" : (content?.lang ?? "en"),
         })
       }
       onFocus={onBeginEdit}
@@ -70,11 +77,11 @@ export function TextBlock({ el, onPatchContent, onBeginEdit, onEndEdit }: BlockP
       placeholder="এখানে লিখুন... / Type here…"
       aria-label="Text element"
       style={{
-        fontFamily: fontFamilyFor(el),
+        fontFamily: fontFamilyFor(el, text),
         fontSize: el.style.fontSize ?? 16,
         color: textColor,
       }}
-      className="h-full w-full resize-none rounded-[var(--radius-sm)] border border-transparent bg-transparent p-1.5 leading-relaxed focus:border-line-strong focus:bg-surface/70 focus:outline-none"
+      className="h-full w-full resize-none whitespace-pre-wrap break-words rounded-[var(--radius-sm)] border border-transparent bg-transparent p-1.5 leading-[1.7] focus:border-line-strong focus:bg-surface/70 focus:outline-none"
     />
   );
 }
@@ -225,8 +232,10 @@ export function ListBlock({ el, selected, onPatchContent }: BlockProps) {
             ) : (
               <span className="w-2 shrink-0 text-xs text-muted">•</span>
             )}
-            <input
+            <textarea
               data-no-drag="1"
+              rows={Math.max(1, item.text.split("\n").length)}
+              lang={hasBanglaText(item.text) ? "bn" : "en"}
               value={item.text}
               onChange={(event) =>
                 patch(
@@ -237,7 +246,10 @@ export function ListBlock({ el, selected, onPatchContent }: BlockProps) {
                 )
               }
               aria-label={`List item ${idx + 1}`}
-              className={`min-w-0 flex-1 bg-transparent focus:outline-none ${
+              style={{
+                fontFamily: hasBanglaText(item.text) ? "var(--font-bn)" : "var(--font-sans)",
+              }}
+              className={`min-w-0 flex-1 resize-none whitespace-pre-wrap break-words bg-transparent leading-[1.65] focus:outline-none ${
                 item.checked ? "text-muted line-through" : ""
               }`}
             />

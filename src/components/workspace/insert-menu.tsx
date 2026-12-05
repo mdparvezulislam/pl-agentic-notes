@@ -4,6 +4,7 @@ import { useState } from "react";
 import {
   CheckListIcon,
   CodeIcon,
+  FlowConnectionIcon,
   Link01Icon,
   ListIcon,
   ListViewIcon,
@@ -17,6 +18,7 @@ export type InsertKind =
   | "link"
   | "code"
   | "equation"
+  | "diagram"
   | "bullet"
   | "ordered"
   | "checklist";
@@ -38,6 +40,7 @@ const INSERT_ITEMS: {
   { kind: "link", label: "Link / Video", labelBn: "লিংক কার্ড বা ভিডিও", icon: Link01Icon },
   { kind: "code", label: "Code Block", labelBn: "কোড ব্লক", icon: CodeIcon },
   { kind: "equation", label: "Equation (KaTeX)", labelBn: "গণিতের সমীকরণ", icon: MathIcon },
+  { kind: "diagram", label: "Diagram / Flowchart", labelBn: "ডায়াগ্রাম ও ফ্লোচার্ট", icon: FlowConnectionIcon },
   { kind: "bullet", label: "Bullet List", labelBn: "বুলেট তালিকা", icon: ListViewIcon },
   { kind: "ordered", label: "Ordered List", labelBn: "ক্রমিক তালিকা", icon: ListIcon },
   { kind: "checklist", label: "Checklist", labelBn: "চেকলিস্ট", icon: CheckListIcon },

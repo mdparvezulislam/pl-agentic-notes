@@ -185,6 +185,10 @@ function layoutDiagram(content: z.infer<typeof DiagramContentSchema>): {
   };
 }
 
+function unescapeText(text: string): string {
+  return text.replace(/\\r\\n/g, "\n").replace(/\\n/g, "\n").replace(/\\t/g, "  ");
+}
+
 function measureContent(content: AgentContentInput): {
   type: ElementType;
   content: ElementContent;
@@ -197,33 +201,48 @@ function measureContent(content: AgentContentInput): {
       return { type: "diagram", ...laidOut };
     }
     case "text": {
-      const lang = content.lang ?? (hasBangla(content.text) ? "bn" : "en");
+      const normalizedText = unescapeText(content.text);
+      const lang = content.lang ?? (hasBangla(normalizedText) ? "bn" : "en");
       const fontSize = 17;
       const charsPerLine = Math.max(24, Math.floor(640 / (fontSize * 0.55)));
       return {
         type: "text",
-        content: ElementContentSchema.parse({ ...content, lang }),
+        content: ElementContentSchema.parse({ ...content, text: normalizedText, lang }),
         width: 640,
-        height: Math.max(56, estimateTextHeight(content.text, charsPerLine)),
+        height: Math.max(56, estimateTextHeight(normalizedText, charsPerLine)),
       };
     }
     case "sticky": {
-      const lang = content.lang ?? (hasBangla(content.text) ? "bn" : "en");
-      const lines = content.text.split("\n").length;
+      const normalizedText = unescapeText(content.text);
+      const lang = content.lang ?? (hasBangla(normalizedText) ? "bn" : "en");
+      const lines = normalizedText.split("\n").length;
       return {
         type: "sticky",
-        content: ElementContentSchema.parse({ ...content, lang }),
+        content: ElementContentSchema.parse({ ...content, text: normalizedText, lang }),
         width: 240,
         height: Math.max(150, Math.min(360, lines * 30 + 60)),
       };
     }
-    case "list":
+    case "list": {
+      const normalizedItems = content.items.map((item) => ({
+        ...item,
+        text: unescapeText(item.text),
+      }));
+      const totalLines = normalizedItems.reduce((sum, item) => {
+        const segments = item.text.split("\n");
+        const wrapped = segments.reduce(
+          (acc, seg) => acc + Math.max(1, Math.ceil(seg.length / 56)),
+          0,
+        );
+        return sum + wrapped;
+      }, 0);
       return {
         type: "list",
-        content: ElementContentSchema.parse(content),
-        width: 600,
-        height: Math.max(72, content.items.length * 30 + 28),
+        content: ElementContentSchema.parse({ ...content, items: normalizedItems }),
+        width: 640,
+        height: Math.max(84, totalLines * 28 + 36),
       };
+    }
     case "table": {
       return {
         type: "table",
