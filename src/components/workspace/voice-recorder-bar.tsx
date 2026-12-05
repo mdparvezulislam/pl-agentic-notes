@@ -502,7 +502,7 @@ function insertIntoFocusedEditable(text: string): boolean {
         </span>
 
         {/* Engine switch: Live (Device) vs AI Auto */}
-        <div className="flex items-center rounded-full border border-line bg-paper p-0.5 text-[10px] font-semibold">
+        <div className="flex items-center rounded-full border border-line bg-paper p-0.5 text-[11px] font-semibold">
           {liveSupported && (
             <button
               type="button"
@@ -531,7 +531,7 @@ function insertIntoFocusedEditable(text: string): boolean {
             type="button"
             onClick={() => setSpeechLang((prev) => (prev === "bn-BD" ? "en-US" : "bn-BD"))}
             title="Switch live speech language"
-            className="rounded-full border border-line bg-paper px-2 py-0.5 text-[10px] font-semibold text-ink hover:bg-paper-deep"
+            className="rounded-full border border-line bg-paper px-2 py-0.5 text-[11px] font-semibold text-ink hover:bg-paper-deep"
           >
             {speechLang === "bn-BD" ? "বাংলা+EN" : "English"}
           </button>

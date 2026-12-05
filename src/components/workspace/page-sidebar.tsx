@@ -68,10 +68,10 @@ export function PageSidebar({
       >
         <div className="flex items-center justify-between gap-2 border-b border-line px-3 py-2.5">
           <div className="min-w-0">
-            <p className="truncate text-xs font-semibold uppercase tracking-wider text-muted">
+            <p className="truncate text-[11px] font-semibold uppercase tracking-wider text-muted">
               Pages ({pages.length})
             </p>
-            <p lang="bn" className="truncate text-[10px] text-muted">
+            <p lang="bn" className="truncate text-[11px] text-muted">
               পেজ তালিকা ও প্রিভিউ
             </p>
           </div>
@@ -81,7 +81,7 @@ export function PageSidebar({
               onClick={() => void onAddPage()}
               aria-label="Add new page"
               title="Add page"
-              className="inline-flex h-7 w-7 items-center justify-center rounded-[var(--radius-sm)] border border-line bg-surface text-ink hover:bg-paper-deep"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--radius-sm)] border border-line bg-surface text-ink hover:bg-paper-deep"
             >
               <HugeiconsIcon icon={Add01Icon} size={14} />
             </button>
@@ -90,7 +90,7 @@ export function PageSidebar({
               onClick={onClose}
               aria-label="Collapse pages sidebar"
               title="Collapse sidebar"
-              className="inline-flex h-7 w-7 items-center justify-center rounded-[var(--radius-sm)] text-ink-soft hover:bg-paper-deep"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--radius-sm)] text-ink-soft hover:bg-paper-deep"
             >
               <HugeiconsIcon icon={ArrowLeft01Icon} size={14} />
             </button>
@@ -129,11 +129,11 @@ export function PageSidebar({
                 </button>
 
                 <div className="mt-1 flex items-center justify-between gap-1 px-0.5">
-                  <span className={`truncate text-xs ${active ? "font-semibold text-ink" : "font-medium text-ink-soft"}`}>
+                  <span className={`truncate text-[11px] ${active ? "font-semibold text-ink" : "font-medium text-ink-soft"}`}>
                     Page {page.pageNumber}
                   </span>
                   <div className="flex shrink-0 items-center gap-1">
-                    <span className="text-[10px] text-muted">{pageElements.length}</span>
+                    <span className="text-[11px] text-muted">{pageElements.length}</span>
                     <button
                       type="button"
                       aria-label={`Page ${page.pageNumber} options`}
@@ -180,7 +180,7 @@ export function PageSidebar({
                       Duplicate page
                     </button>
                     <div className="my-1 border-t border-line" />
-                    <label className="flex items-center gap-1.5 px-2 text-[10px] font-medium uppercase tracking-wide text-muted">
+                    <label className="flex items-center gap-1.5 px-2 text-[11px] font-medium uppercase tracking-wide text-muted">
                       <HugeiconsIcon icon={Layout01Icon} size={12} />
                       Template
                     </label>

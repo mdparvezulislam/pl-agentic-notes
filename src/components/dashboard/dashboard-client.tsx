@@ -158,7 +158,7 @@ const STATUS_TONE: Record<string, string> = {
 function StatusPill({ status }: { status: string }) {
   return (
     <span
-      className={`rounded-full px-2 py-0.5 text-[10px] font-semibold capitalize ${
+      className={`rounded-full px-2 py-0.5 text-[11px] font-semibold capitalize ${
         STATUS_TONE[status] ?? "bg-paper-deep text-muted"
       }`}
     >
@@ -205,7 +205,7 @@ function UsageMeter({
           style={{ width: `${unlimited ? 100 : percent}%` }}
         />
       </div>
-      <p lang="bn" className="mt-0.5 text-[10px] text-muted">
+      <p lang="bn" className="mt-0.5 text-[11px] text-muted">
         {labelBn}
       </p>
     </div>
@@ -672,7 +672,7 @@ export function DashboardClient({
                 <button
                   type="button"
                   onClick={() => setWhatsNewOpen(true)}
-                  className="inline-flex items-center gap-1 rounded-full bg-ai-tint px-2.5 py-0.5 text-[11px] font-medium text-ai hover:opacity-90"
+                  className="inline-flex items-center gap-1 rounded-full bg-ai-tint px-2.5 py-1.5 text-[11px] font-medium text-ai hover:opacity-90"
                 >
                   <HugeiconsIcon icon={SparklesIcon} size={12} />
                   What&apos;s new
@@ -689,7 +689,7 @@ export function DashboardClient({
                 onClick={() =>
                   usage.isPro ? router.push("/dashboard/billing") : openUpgrade(null)
                 }
-                className="text-[11px] font-semibold text-accent hover:underline"
+                className="inline-flex py-1 text-[11px] font-semibold text-accent hover:underline"
               >
                 {usage.isPro ? "Manage plan" : "Upgrade"}
               </button>
@@ -762,7 +762,7 @@ export function DashboardClient({
                   type="button"
                   onClick={() => setCategory(option)}
                   aria-pressed={category === option}
-                  className={`shrink-0 rounded-full px-3 py-1.5 text-app-xs font-medium capitalize transition-colors ${
+                  className={`shrink-0 rounded-full px-3 py-2 text-app-xs font-medium capitalize transition-colors ${
                     category === option
                       ? "bg-ink text-paper"
                       : "border border-line bg-surface text-ink-soft hover:bg-paper-deep"

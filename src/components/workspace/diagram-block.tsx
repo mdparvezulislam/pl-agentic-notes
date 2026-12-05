@@ -231,7 +231,7 @@ export function DiagramBlock({
                   e.stopPropagation();
                   setConnectingFromId(null);
                 }}
-                className="rounded bg-danger/10 px-1.5 py-0.5 text-[10px] font-medium text-danger"
+                className="rounded bg-danger/10 px-1.5 py-0.5 text-[11px] font-medium text-danger"
               >
                 Cancel connect
               </button>
@@ -243,7 +243,7 @@ export function DiagramBlock({
                     e.stopPropagation();
                     handleAddNode();
                   }}
-                  className="inline-flex items-center gap-0.5 rounded bg-ai-tint px-1.5 py-0.5 text-[10px] font-semibold text-ai hover:opacity-90"
+                  className="inline-flex items-center gap-0.5 rounded bg-ai-tint px-1.5 py-0.5 text-[11px] font-semibold text-ai hover:opacity-90"
                 >
                   <HugeiconsIcon icon={Add01Icon} size={11} />
                   Node
@@ -254,7 +254,7 @@ export function DiagramBlock({
                     e.stopPropagation();
                     handleAutoLayout();
                   }}
-                  className="rounded border border-line px-1.5 py-0.5 text-[10px] font-medium text-ink-soft hover:bg-paper-deep"
+                  className="rounded border border-line px-1.5 py-0.5 text-[11px] font-medium text-ink-soft hover:bg-paper-deep"
                 >
                   Auto
                 </button>
@@ -377,7 +377,7 @@ export function DiagramBlock({
                       e.stopPropagation();
                       setConnectingFromId(node.id);
                     }}
-                    className="rounded px-1 text-[10px] font-bold text-ai hover:bg-ai-tint"
+                    className="rounded px-1 text-[11px] font-bold text-ai hover:bg-ai-tint"
                   >
                     →
                   </button>

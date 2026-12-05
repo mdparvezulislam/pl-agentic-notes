@@ -3,18 +3,16 @@ import Link from "next/link";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   ArrowRight01Icon,
-  Books01Icon,
   BrowserIcon,
   CheckmarkCircle02Icon,
-  CloudIcon,
   File01Icon,
   Grid02Icon,
   Mic01Icon,
-  Note01Icon,
   Pen01Icon,
   SparklesIcon,
 } from "@hugeicons/core-free-icons";
 import { ThemeToggle } from "@/components/common/theme-toggle";
+import { SiteFooter } from "@/components/common/site-footer";
 import { getEnv, getPlanPricing } from "@/lib/env";
 import { PAGE_TEMPLATES, type PageTemplateDef } from "@/lib/notebooks/templates";
 import { INSERT_LAYOUT_PRESETS } from "@/lib/notebooks/insert-layouts";
@@ -187,12 +185,12 @@ function HeroMockup() {
       <div className="relative rounded-[var(--radius-lg)] border border-line bg-surface p-4 shadow-lift sm:rotate-[-1deg] sm:p-5">
         <div className="flex items-center justify-between gap-2 border-b border-line pb-2.5">
           <div className="flex items-center gap-2">
-            <span className="inline-flex h-6 w-6 items-center justify-center rounded-[var(--radius-sm)] bg-accent text-[10px] font-bold text-white">
+            <span className="inline-flex h-6 w-6 items-center justify-center rounded-[var(--radius-sm)] bg-accent text-[11px] font-bold text-white">
               PL
             </span>
             <span className="truncate text-xs font-semibold text-ink">Biology · Lecture 04</span>
           </div>
-          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-ai-tint px-2 py-0.5 text-[10px] font-semibold text-ai">
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-ai-tint px-2 py-0.5 text-[11px] font-semibold text-ai">
             <span aria-hidden="true" className="pan-pulse h-1.5 w-1.5 rounded-full bg-ai" />
             Agent writing
           </span>
@@ -208,11 +206,11 @@ function HeroMockup() {
 
           <div className="flex gap-2.5">
             <div className="flex-1 rounded-[var(--radius-sm)] border border-line bg-paper p-2.5">
-              <p className="text-[10px] font-semibold uppercase tracking-wide text-muted">Equation</p>
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Equation</p>
               <p className="mt-1 font-mono text-[11px] text-ink">6CO₂ + 12H₂O → C₆H₁₂O₆</p>
             </div>
             <div className="w-24 rounded-[var(--radius-sm)] bg-[var(--sticky-yellow)] p-2.5 text-[var(--sticky-yellow-ink)] shadow-paper">
-              <p className="text-[10px] font-semibold">Remember</p>
+              <p className="text-[11px] font-semibold">Remember</p>
               <p className="mt-1 text-[11px] leading-snug">ক্লোরোফিল ছাড়া হয় না।</p>
             </div>
           </div>
@@ -240,14 +238,14 @@ function HeroMockup() {
       </div>
 
       <div className="absolute -bottom-4 -left-2 hidden rotate-[2deg] rounded-[var(--radius-md)] border border-line bg-surface px-3 py-2 shadow-paper sm:block">
-        <p className="text-[10px] font-semibold text-ink">Voice note</p>
-        <p lang="bn" className="text-[10px] text-muted">
+        <p className="text-[11px] font-semibold text-ink">Voice note</p>
+        <p lang="bn" className="text-[11px] text-muted">
           “বাংলায় লিখে ফেলো”
         </p>
       </div>
       <div className="absolute -right-2 -top-3 hidden rotate-[2deg] rounded-[var(--radius-md)] border border-line bg-surface px-3 py-2 shadow-paper sm:block">
-        <p className="text-[10px] font-semibold text-ink">17 templates</p>
-        <p className="text-[10px] text-muted">Lined · Grid · CQ</p>
+        <p className="text-[11px] font-semibold text-ink">17 templates</p>
+        <p className="text-[11px] text-muted">Lined · Grid · CQ</p>
       </div>
     </div>
   );
@@ -482,7 +480,7 @@ export default function HomePage() {
                   >
                     <div className="flex items-center justify-between gap-1">
                       <span className="truncate text-xs font-semibold text-ink">{preset.name}</span>
-                      <span className="shrink-0 rounded bg-paper-deep px-1.5 py-0.5 text-[9px] font-medium text-muted">
+                      <span className="shrink-0 rounded bg-paper-deep px-1.5 py-0.5 text-[11px] font-medium text-muted">
                         {preset.badge}
                       </span>
                     </div>
@@ -621,7 +619,7 @@ export default function HomePage() {
                 Prices in BDT for Bangladesh; local bKash and card checkout when billing is enabled.
                 Plans and limits are enforced server-side.
               </span>
-              <Link href="/pricing" className="font-medium text-accent hover:underline">
+              <Link href="/pricing" className="inline-flex py-1.5 font-medium text-accent hover:underline">
                 Compare all plans
               </Link>
             </p>
@@ -701,100 +699,7 @@ export default function HomePage() {
         </section>
       </main>
 
-      <footer className="bg-surface">
-        <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-10 sm:px-6 md:flex-row md:items-start md:justify-between">
-          <div className="max-w-sm">
-            <div className="flex items-center gap-2.5">
-              <span className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--radius-sm)] bg-accent text-sm font-bold text-white">
-                PL
-              </span>
-              <span className="text-base font-semibold tracking-tight">PL Agentic Notebook</span>
-            </div>
-            <p lang="bn" className="mt-3 text-sm leading-[1.8] text-ink-soft">
-              প্রযুক্তি ল্যাবসের এজেন্টিক নোটবুক — বাংলা ও ইংরেজিতে স্মার্ট নোট, ড্রয়িং ও AI রিসার্চ।
-            </p>
-            <div className="mt-3 flex flex-wrap gap-2 text-[11px] text-muted">
-              <span className="inline-flex items-center gap-1 rounded-full border border-line px-2.5 py-1">
-                <HugeiconsIcon icon={CloudIcon} size={12} strokeWidth={1.8} />
-                Cloud-first
-              </span>
-              <span className="inline-flex items-center gap-1 rounded-full border border-line px-2.5 py-1">
-                <HugeiconsIcon icon={Books01Icon} size={12} strokeWidth={1.8} />
-                Paper templates
-              </span>
-              <span className="inline-flex items-center gap-1 rounded-full border border-line px-2.5 py-1">
-                <HugeiconsIcon icon={Note01Icon} size={12} strokeWidth={1.8} />
-                Agent notes
-              </span>
-            </div>
-          </div>
-
-          <nav aria-label="Footer" className="grid grid-cols-2 gap-x-10 gap-y-2 text-sm sm:grid-cols-3">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wide text-muted">Product</p>
-              <ul className="mt-2 space-y-1.5">
-                <li>
-                  <a href="#features" className="text-ink-soft hover:text-ink hover:underline">
-                    Features
-                  </a>
-                </li>
-                <li>
-                  <a href="#templates" className="text-ink-soft hover:text-ink hover:underline">
-                    Templates
-                  </a>
-                </li>
-                <li>
-                  <Link href="/pricing" className="text-ink-soft hover:text-ink hover:underline">
-                    Pricing
-                  </Link>
-                </li>
-              </ul>
-            </div>
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wide text-muted">Account</p>
-              <ul className="mt-2 space-y-1.5">
-                <li>
-                  <Link href="/login" className="text-ink-soft hover:text-ink hover:underline">
-                    Sign in
-                  </Link>
-                </li>
-                <li>
-                  <Link href="/register" className="text-ink-soft hover:text-ink hover:underline">
-                    Create account
-                  </Link>
-                </li>
-                <li>
-                  <Link href="/forgot-password" className="text-ink-soft hover:text-ink hover:underline">
-                    Forgot password
-                  </Link>
-                </li>
-              </ul>
-            </div>
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wide text-muted">Help</p>
-              <ul className="mt-2 space-y-1.5">
-                <li>
-                  <a href="#faq" className="text-ink-soft hover:text-ink hover:underline">
-                    FAQ
-                  </a>
-                </li>
-                <li>
-                  <a href="mailto:support@projuktilabs.com" className="text-ink-soft hover:text-ink hover:underline">
-                    Support
-                  </a>
-                </li>
-              </ul>
-            </div>
-          </nav>
-        </div>
-
-        <div className="border-t border-line">
-          <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-5 pb-safe text-app-xs text-muted sm:flex-row sm:items-center sm:justify-between sm:px-6">
-            <p>© {new Date().getFullYear()} PL Agentic Notebook · by Projukti Labs</p>
-            <p lang="bn">বাংলাদেশের শিক্ষার্থী, শিক্ষক ও ক্রিয়েটরদের জন্য তৈরি।</p>
-          </div>
-        </div>
-      </footer>
+      <SiteFooter />
     </div>
   );
 }

@@ -382,7 +382,7 @@ export function AuthForm({ mode, googleEnabled = false, next, notice }: AuthForm
 
         {!isRegister && (
           <div className="flex justify-end">
-            <Link href="/forgot-password" className="text-xs font-medium text-accent underline-offset-4 hover:underline">
+            <Link href="/forgot-password" className="inline-flex py-1.5 text-xs font-medium text-accent underline-offset-4 hover:underline">
               Forgot password?
             </Link>
           </div>
@@ -418,7 +418,7 @@ export function AuthForm({ mode, googleEnabled = false, next, notice }: AuthForm
         {isRegister ? "Already have an account? " : "New to PL Agentic Notebook? "}
         <Link
           href={isRegister ? "/login" : "/register"}
-          className="font-medium text-accent underline-offset-4 hover:underline"
+          className="inline-flex py-1.5 font-medium text-accent underline-offset-4 hover:underline"
         >
           {isRegister ? "Sign in" : "Create a free account"}
         </Link>
@@ -470,7 +470,7 @@ export function ForgotPasswordScreen({ emailConfigured }: ForgotPasswordScreenPr
     <AuthShell>
       <Link
         href="/login"
-        className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-soft hover:text-ink"
+        className="inline-flex items-center gap-1.5 py-1.5 text-xs font-medium text-ink-soft hover:text-ink"
       >
         <HugeiconsIcon icon={ArrowLeft01Icon} size={15} strokeWidth={1.8} />
         Back to sign in
@@ -608,7 +608,7 @@ export function ResetPasswordScreen({ token, invalidToken = false }: ResetPasswo
     <AuthShell>
       <Link
         href="/login"
-        className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-soft hover:text-ink"
+        className="inline-flex items-center gap-1.5 py-1.5 text-xs font-medium text-ink-soft hover:text-ink"
       >
         <HugeiconsIcon icon={ArrowLeft01Icon} size={15} strokeWidth={1.8} />
         Back to sign in

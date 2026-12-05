@@ -238,7 +238,7 @@ export function SettingsClient({
     <div className="mx-auto flex max-w-5xl flex-col gap-6 lg:flex-row">
       <nav
         aria-label="Settings sections"
-        className="flex shrink-0 gap-1 overflow-x-auto pb-1 lg:w-56 lg:flex-col lg:pb-0"
+        className="rail no-scrollbar -mx-4 flex shrink-0 gap-1 overflow-x-auto rounded-[var(--radius-lg)] border border-line bg-paper-deep/60 px-1 py-1 lg:mx-0 lg:w-56 lg:flex-col lg:border-0 lg:bg-transparent lg:px-0 lg:py-0"
       >
         {TABS.map((tab) => {
           const active = activeTab === tab.key;
@@ -251,10 +251,10 @@ export function SettingsClient({
               aria-selected={active}
               aria-controls={`${tabId}-${tab.key}-panel`}
               onClick={() => setActiveTab(tab.key)}
-              className={`inline-flex shrink-0 items-center gap-2 rounded-[var(--radius-md)] px-3 py-2 text-xs font-medium transition-colors ${
+              className={`inline-flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-[var(--radius-md)] px-3 text-[11px] font-medium transition-colors ${
                 active
-                  ? "bg-accent-tint text-accent-ink"
-                  : "text-ink-soft hover:bg-paper-deep"
+                  ? "bg-surface text-accent-ink shadow-paper lg:bg-accent-tint lg:shadow-none"
+                  : "text-ink-soft hover:bg-paper-deep hover:text-ink"
               } ${tab.key === "danger" ? "lg:mt-2 lg:text-danger" : ""}`}
             >
               <HugeiconsIcon icon={tab.icon} size={15} />
@@ -270,7 +270,7 @@ export function SettingsClient({
             role="tabpanel"
             id={`${tabId}-profile-panel`}
             aria-labelledby={`${tabId}-profile`}
-            className="rounded-[var(--radius-lg)] border border-line bg-surface p-5 shadow-paper"
+            className="rounded-[var(--radius-lg)] border border-line bg-surface p-4 shadow-paper sm:p-5"
           >
             <h2 className="text-base font-semibold text-ink">Profile</h2>
             <p lang="bn" className="mt-0.5 text-xs leading-relaxed text-muted">
@@ -346,7 +346,7 @@ export function SettingsClient({
             aria-labelledby={`${tabId}-account`}
             className="space-y-4"
           >
-            <div className="rounded-[var(--radius-lg)] border border-line bg-surface p-5 shadow-paper">
+            <div className="rounded-[var(--radius-lg)] border border-line bg-surface p-4 shadow-paper sm:p-5">
               <h2 className="text-base font-semibold text-ink">Account &amp; sign-in</h2>
               <p lang="bn" className="mt-0.5 text-xs leading-relaxed text-muted">
                 আপনার অ্যাকাউন্টে যে উপায়ে লগইন করা যায়।
@@ -407,7 +407,7 @@ export function SettingsClient({
             role="tabpanel"
             id={`${tabId}-appearance-panel`}
             aria-labelledby={`${tabId}-appearance`}
-            className="rounded-[var(--radius-lg)] border border-line bg-surface p-5 shadow-paper"
+            className="rounded-[var(--radius-lg)] border border-line bg-surface p-4 shadow-paper sm:p-5"
           >
             <h2 className="text-base font-semibold text-ink">Appearance</h2>
             <p lang="bn" className="mt-0.5 text-xs leading-relaxed text-muted">
@@ -514,7 +514,7 @@ export function SettingsClient({
             role="tabpanel"
             id={`${tabId}-notifications-panel`}
             aria-labelledby={`${tabId}-notifications`}
-            className="rounded-[var(--radius-lg)] border border-line bg-surface p-5 shadow-paper"
+            className="rounded-[var(--radius-lg)] border border-line bg-surface p-4 shadow-paper sm:p-5"
           >
             <h2 className="text-base font-semibold text-ink">Notifications</h2>
             <p lang="bn" className="mt-0.5 text-xs leading-relaxed text-muted">
@@ -556,7 +556,7 @@ export function SettingsClient({
             aria-labelledby={`${tabId}-billing`}
             className="space-y-4"
           >
-            <div className="rounded-[var(--radius-lg)] border border-line bg-surface p-5 shadow-paper">
+            <div className="rounded-[var(--radius-lg)] border border-line bg-surface p-4 shadow-paper sm:p-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <h2 className="text-base font-semibold text-ink">Subscription &amp; billing</h2>
@@ -603,7 +603,7 @@ export function SettingsClient({
                   <dd className="mt-0.5 font-semibold text-ink">
                     {formatBdt(plans.find((plan) => plan.id === "monthly")?.priceBdt ?? 149)}
                   </dd>
-                  <dd className="mt-0.5 font-mono text-[10px] text-muted">{bkashNumber}</dd>
+                  <dd className="mt-0.5 font-mono text-[11px] text-muted">{bkashNumber}</dd>
                 </div>
               </dl>
             </div>

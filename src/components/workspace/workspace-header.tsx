@@ -225,6 +225,7 @@ export function WorkspaceHeader({
           <HugeiconsIcon icon={PanelLeftIcon} size={18} />
         </button>
 
+        <h1 className="min-w-0">
         {editingTitle ? (
           <input
             type="text"
@@ -247,11 +248,12 @@ export function WorkspaceHeader({
             type="button"
             onClick={beginRename}
             title="Rename notebook"
-            className="max-w-[110px] truncate rounded-[var(--radius-sm)] px-1.5 py-1 text-sm font-semibold text-ink hover:bg-paper-deep sm:max-w-[210px]"
+            className="max-w-[110px] truncate rounded-[var(--radius-sm)] px-1.5 py-1.5 text-sm font-semibold text-ink hover:bg-paper-deep sm:max-w-[210px]"
           >
             {notebookTitle}
           </button>
         )}
+        </h1>
 
         <span className="flex items-center gap-2 pl-0.5 sm:pl-1">{saveIndicator}</span>
       </div>
@@ -302,7 +304,7 @@ export function WorkspaceHeader({
                     }}
                   >
                     <span className="capitalize">{kind}</span>
-                    {shapeKind === kind && <span className="text-[10px] text-accent">●</span>}
+                    {shapeKind === kind && <span className="text-[11px] text-accent">●</span>}
                   </MenuItem>
                 ))}
                 <MenuSeparator />
@@ -482,7 +484,7 @@ export function WorkspaceHeader({
 
       {/* Right: zoom, page, share, AI, more */}
       <div className="flex shrink-0 items-center gap-1">
-        <div className="hidden items-center gap-0.5 rounded-[var(--radius-sm)] border border-line bg-paper px-1 py-0.5 sm:flex">
+        <div className="hidden items-center gap-0.5 rounded-[var(--radius-sm)] border border-line bg-paper px-1 py-0.5 lg:flex">
           <button
             type="button"
             onClick={() => setZoom(stepZoom(zoom, -1))}
@@ -653,7 +655,7 @@ export function WorkspaceHeader({
                 <p className="px-1.5 text-[11px] font-medium text-danger">
                   Delete this notebook and all pages?
                 </p>
-                <p lang="bn" className="px-1.5 text-[10px] text-muted">
+                <p lang="bn" className="px-1.5 text-[11px] text-muted">
                   এটি ফিরিয়ে আনা যাবে না।
                 </p>
                 <div className="flex justify-end gap-1.5">

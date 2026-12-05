@@ -1003,7 +1003,7 @@ export function ExportShareModal({ open, onClose }: ExportShareModalProps) {
                         <HugeiconsIcon icon={Download04Icon} size={17} strokeWidth={1.8} className="shrink-0 text-accent" />
                         <span className="truncate">{EXPORT_KIND_LABEL[kind]}</span>
                       </span>
-                      <span className="shrink-0 rounded bg-surface px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted">
+                      <span className="shrink-0 rounded bg-surface px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-muted">
                         {badge}
                       </span>
                     </button>

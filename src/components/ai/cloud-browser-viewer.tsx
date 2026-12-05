@@ -309,7 +309,7 @@ export function CloudBrowserViewer({
             </div>
           </div>
           <span
-            className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium ${copy.className}`}
+            className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${copy.className}`}
           >
             <span className={`h-1.5 w-1.5 rounded-full ${copy.dot} ${status === "running" ? "animate-pulse" : ""}`} />
             {copy.label}
@@ -361,14 +361,14 @@ export function CloudBrowserViewer({
                 Continue
               </button>
             </form>
-            {resumeError && <p className="text-[10px] text-danger">{resumeError}</p>}
+            {resumeError && <p className="text-[11px] text-danger">{resumeError}</p>}
           </div>
         )}
 
         {/* Toolbar */}
         <div className="flex items-center justify-between gap-2 border-t border-line px-2.5 py-1.5">
           <div className="flex items-center gap-1.5">
-            <span className="inline-flex items-center gap-1 text-[10px] font-medium text-muted">
+            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-muted">
               <HugeiconsIcon icon={Clock01Icon} size={11} />
               {formatElapsed(elapsedMs)}
             </span>
@@ -387,7 +387,7 @@ export function CloudBrowserViewer({
             <button
               type="button"
               onClick={handleTakeControl}
-              className="inline-flex h-6 items-center gap-1 rounded-[var(--radius-sm)] border border-line bg-paper px-2 text-[10px] font-medium text-ink hover:bg-paper-deep"
+              className="inline-flex h-6 items-center gap-1 rounded-[var(--radius-sm)] border border-line bg-paper px-2 text-[11px] font-medium text-ink hover:bg-paper-deep"
             >
               <HugeiconsIcon icon={ArrowUpRight01Icon} size={11} />
               Take Control
@@ -395,7 +395,7 @@ export function CloudBrowserViewer({
             <button
               type="button"
               onClick={() => setExpanded(true)}
-              className="inline-flex h-6 items-center gap-1 rounded-[var(--radius-sm)] border border-line bg-paper px-2 text-[10px] font-medium text-ink hover:bg-paper-deep"
+              className="inline-flex h-6 items-center gap-1 rounded-[var(--radius-sm)] border border-line bg-paper px-2 text-[11px] font-medium text-ink hover:bg-paper-deep"
             >
               <HugeiconsIcon icon={MaximizeScreenIcon} size={11} />
               Expand
@@ -404,7 +404,7 @@ export function CloudBrowserViewer({
           <button
             type="button"
             onClick={() => void closeSession()}
-            className="text-[10px] font-medium text-danger hover:underline"
+            className="text-[11px] font-medium text-danger hover:underline"
           >
             Close
           </button>

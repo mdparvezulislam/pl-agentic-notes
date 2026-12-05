@@ -265,7 +265,7 @@ export function InsertMenu({
                     key={category}
                     type="button"
                     onClick={() => setLayoutCategory(category)}
-                    className={`rounded-full border px-2 py-0.5 text-[10px] font-medium transition-colors ${
+                    className={`rounded-full border px-2 py-0.5 text-[11px] font-medium transition-colors ${
                       layoutCategory === category
                         ? "border-accent bg-accent/15 text-accent"
                         : "border-line bg-paper text-ink-soft hover:bg-paper-deep"
@@ -297,21 +297,21 @@ export function InsertMenu({
                       <span className="truncate text-xs font-semibold text-ink group-hover:text-accent">
                         {preset.name}
                       </span>
-                      <span className="shrink-0 rounded bg-surface px-1.5 py-0.5 text-[9px] font-medium text-muted">
+                      <span className="shrink-0 rounded bg-surface px-1.5 py-0.5 text-[11px] font-medium text-muted">
                         {preset.badge}
                       </span>
                     </div>
                     <span lang="bn" className="text-[11px] font-medium text-ink-soft">
                       {preset.nameBn}
                     </span>
-                    <span className="line-clamp-1 text-[10px] text-muted">
+                    <span className="line-clamp-1 text-[11px] text-muted">
                       {preset.description}
                     </span>
                   </button>
                 ))}
               </div>
               )}
-              <p lang="bn" className="px-0.5 text-[10px] leading-relaxed text-muted">
+              <p lang="bn" className="px-0.5 text-[11px] leading-relaxed text-muted">
                 খালি জায়গায় বসবে; পেজে জায়গা না থাকলে স্বয়ংক্রিয়ভাবে নতুন পেজে যুক্ত হবে (Ctrl+Z দিয়ে আনডু করা যাবে)।
               </p>
             </div>
@@ -343,7 +343,7 @@ export function InsertMenu({
                     <span className="block truncate text-xs font-medium text-ink">
                       {item.label}
                     </span>
-                    <span lang="bn" className="block truncate text-[10px] leading-snug text-muted">
+                    <span lang="bn" className="block truncate text-[11px] leading-snug text-muted">
                       {item.labelBn}
                     </span>
                   </span>
@@ -360,7 +360,7 @@ export function InsertMenu({
                     key={category}
                     type="button"
                     onClick={() => setTemplateCategory(category)}
-                    className={`rounded-full border px-2.5 py-0.5 text-[10px] font-medium transition-colors ${
+                    className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
                       templateCategory === category
                         ? "border-accent bg-accent/15 text-accent"
                         : "border-line bg-paper text-ink-soft hover:bg-paper-deep"
@@ -398,7 +398,7 @@ export function InsertMenu({
                         <span className="block truncate text-xs font-medium text-ink">
                           {tpl.name}
                         </span>
-                        <span lang="bn" className="block truncate text-[10px] text-muted">
+                        <span lang="bn" className="block truncate text-[11px] text-muted">
                           {tpl.nameBn}
                         </span>
                       </span>
@@ -406,7 +406,7 @@ export function InsertMenu({
                   );
                 })}
               </div>
-              <p lang="bn" className="px-0.5 text-[10px] leading-relaxed text-muted">
+              <p lang="bn" className="px-0.5 text-[11px] leading-relaxed text-muted">
                 বর্তমান পেজের কাগজের ধরন ও ব্যাকগ্রাউন্ড পরিবর্তন করতে ক্লিক করুন।
               </p>
             </div>

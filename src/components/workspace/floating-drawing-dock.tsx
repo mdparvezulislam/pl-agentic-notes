@@ -584,7 +584,7 @@ export function FloatingDrawingDock() {
                 }}
                 aria-label={`Sticky note ${swatch.name}`}
                 aria-pressed={activeTool === "sticky" && stickyColor === swatch.name}
-                className={`h-4 w-4 rounded-full border ${
+                className={`h-6 w-6 shrink-0 rounded-full border-2 ${
                   activeTool === "sticky" && stickyColor === swatch.name
                     ? "scale-110 border-ink"
                     : "border-line-strong"
@@ -603,7 +603,7 @@ export function FloatingDrawingDock() {
           disabled={past.length === 0}
           aria-label="Undo (Cmd+Z)"
           title="Undo (⌘Z)"
-          className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--radius-sm)] text-ink-soft hover:bg-paper-deep disabled:opacity-35"
+          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-sm)] text-ink-soft hover:bg-paper-deep disabled:opacity-35"
         >
           <HugeiconsIcon icon={UndoIcon} size={17} />
         </button>
@@ -613,7 +613,7 @@ export function FloatingDrawingDock() {
           disabled={future.length === 0}
           aria-label="Redo (Shift+Cmd+Z)"
           title="Redo (⇧⌘Z)"
-          className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--radius-sm)] text-ink-soft hover:bg-paper-deep disabled:opacity-35"
+          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-sm)] text-ink-soft hover:bg-paper-deep disabled:opacity-35"
         >
           <HugeiconsIcon icon={RedoIcon} size={17} />
         </button>
@@ -626,7 +626,7 @@ export function FloatingDrawingDock() {
           }}
           title="Move dock (bottom / left / right)"
           aria-label="Move tool dock position"
-          className="hidden h-7 shrink-0 items-center rounded-[var(--radius-sm)] border border-line px-2 text-[10px] font-medium capitalize text-muted hover:bg-paper-deep sm:inline-flex"
+          className="hidden h-7 shrink-0 items-center rounded-[var(--radius-sm)] border border-line px-2 text-[11px] font-medium capitalize text-muted hover:bg-paper-deep sm:inline-flex"
         >
           {dockPosition === "bottom" ? "Dock: Bottom" : dockPosition === "left" ? "Dock: Left" : "Dock: Right"}
         </button>

@@ -37,13 +37,13 @@ export function PlanCards({
   compact = false,
 }: PlanCardsProps) {
   return (
-    <div className={`grid grid-cols-1 gap-4 ${compact ? "sm:grid-cols-3" : "md:grid-cols-3"}`}>
+    <div className={`grid grid-cols-1 gap-3 sm:gap-4 ${compact ? "sm:grid-cols-3" : "md:grid-cols-3"}`}>
       {plans.map((plan) => {
         const isCurrent = plan.id === currentPlan;
         return (
           <article
             key={plan.id}
-            className={`relative flex flex-col rounded-[var(--radius-lg)] border bg-surface p-5 shadow-paper ${
+            className={`relative flex flex-col rounded-[var(--radius-lg)] border bg-surface p-4 shadow-paper transition-shadow duration-200 hover:shadow-lift sm:p-5 ${
               plan.highlighted
                 ? "border-2 border-ai"
                 : isCurrent
@@ -53,39 +53,39 @@ export function PlanCards({
             aria-label={`${plan.name} plan`}
           >
             {plan.badge ? (
-              <span className="absolute -top-3 right-4 rounded-full bg-ai px-2.5 py-0.5 text-[11px] font-semibold text-white">
+              <span className="absolute -top-3 right-4 rounded-full bg-ai px-2.5 py-0.5 text-app-2xs font-semibold text-white">
                 {plan.badge}
                 {plan.savingsPct > 0 ? ` · Save ${plan.savingsPct}%` : ""}
               </span>
             ) : null}
             {isCurrent ? (
-              <span className="absolute -top-3 left-4 rounded-full border border-line bg-surface px-2.5 py-0.5 text-[11px] font-semibold text-accent-ink">
+              <span className="absolute -top-3 left-4 rounded-full border border-line bg-surface px-2.5 py-0.5 text-app-2xs font-semibold text-accent-ink">
                 Current plan
               </span>
             ) : null}
 
-            <h3 className="text-base font-semibold text-ink">{plan.name}</h3>
-            <p className="text-xs text-muted">{plan.tagline}</p>
+            <h3 className="text-app-lg font-semibold text-ink">{plan.name}</h3>
+            <p className="mt-0.5 text-app-xs text-muted">{plan.tagline}</p>
 
             <div className="mt-3 flex items-baseline gap-1">
-              <span className="text-3xl font-bold tracking-tight text-ink">
+              <span className="text-app-3xl font-bold tracking-tight text-ink">
                 {formatUsd(plan.priceUsd)}
               </span>
-              <span className="text-sm text-muted">{intervalLabel(plan)}</span>
+              <span className="text-app-base text-muted">{intervalLabel(plan)}</span>
             </div>
             {plan.priceBdt > 0 ? (
-              <p className="mt-0.5 text-[11px] text-muted">
+              <p className="mt-0.5 text-app-2xs text-muted">
                 bKash: {formatBdt(plan.priceBdt)} {plan.interval === "year" ? "/ year" : "/ month"}
               </p>
             ) : null}
 
-            <ul className="mt-4 flex-1 space-y-2 text-sm text-ink-soft">
+            <ul className="mt-4 flex-1 space-y-2 text-app-base text-ink-soft">
               {plan.features.map((feature, index) => (
                 <li key={feature} className="flex items-start gap-2">
                   <HugeiconsIcon
                     icon={Tick02Icon}
                     size={16}
-                    className="mt-0.5 shrink-0 text-success"
+                    className="mt-1 shrink-0 text-success"
                   />
                   <span>{feature}</span>
                   {plan.featuresBn[index] ? (
@@ -111,7 +111,7 @@ export function PlanLimitsHint({ plans }: { plans: PlanCard[] }) {
   const yearly = plans.find((plan) => plan.id === "yearly");
   if (!monthly || !yearly) return null;
   return (
-    <p lang="bn" className="text-xs leading-relaxed text-muted">
+    <p lang="bn" className="text-app-xs leading-[1.7] text-muted">
       ফ্রি: ২টি নোটবুক, মাসে ৫টি AI ব্যবহার · মাসিক: আনলিমিটেড নোটবুক, মাসে{" "}
       {toBanglaDigits(5000)} AI ও ২০টি AI পেজ · বাৎসরিক: মাসে {toBanglaDigits(8000)} AI ও ৩০টি AI
       পেজ। AI ব্যবহারের সীমা ফেয়ার-ইউজ।

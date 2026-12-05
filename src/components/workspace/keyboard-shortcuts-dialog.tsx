@@ -111,7 +111,7 @@ export function KeyboardShortcutsDialog({ open, onClose }: KeyboardShortcutsDial
             <section key={group.title}>
               <h3 className="mb-1.5 flex items-baseline gap-2 text-xs font-semibold uppercase tracking-wider text-muted">
                 {group.title}
-                <span lang="bn" className="normal-case tracking-normal text-[10px] font-normal">
+                <span lang="bn" className="normal-case tracking-normal text-[11px] font-normal">
                   {group.titleBn}
                 </span>
               </h3>
@@ -120,7 +120,7 @@ export function KeyboardShortcutsDialog({ open, onClose }: KeyboardShortcutsDial
                   <div key={keys} className="flex items-center justify-between gap-3 px-3 py-1.5">
                     <dt className="text-xs text-ink">{description}</dt>
                     <dd>
-                      <kbd className="rounded border border-line-strong bg-paper px-1.5 py-0.5 font-mono text-[10px] text-ink-soft">
+                      <kbd className="rounded border border-line-strong bg-paper px-1.5 py-0.5 font-mono text-[11px] text-ink-soft">
                         {keys}
                       </kbd>
                     </dd>

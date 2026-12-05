@@ -998,12 +998,12 @@ export function AiAgentDrawer() {
           ))}
         </div>
         {mode === "write" && (
-          <span lang="bn" className="hidden text-[10px] text-muted sm:block">
+          <span lang="bn" className="hidden text-[11px] text-muted sm:block">
             পেজে লিখবে
           </span>
         )}
         {mode === "browser" && (
-          <span lang="bn" className="hidden text-[10px] text-muted sm:block">
+          <span lang="bn" className="hidden text-[11px] text-muted sm:block">
             লাইভ ব্রাউজ
           </span>
         )}
@@ -1046,7 +1046,7 @@ export function AiAgentDrawer() {
                   >
                     <span>{chip.label}</span>
                     {chip.badge && (
-                      <span className="rounded bg-surface/80 px-1 py-0.2 text-[9px] text-ink-soft">
+                      <span className="rounded bg-surface/80 px-1 py-0.2 text-[11px] text-ink-soft">
                         {chip.badge}
                       </span>
                     )}
@@ -1069,7 +1069,7 @@ export function AiAgentDrawer() {
                   >
                     <span className="truncate font-medium">{chip.label}</span>
                     {chip.badge && (
-                      <span className="shrink-0 rounded bg-surface px-1 py-0.5 text-[9px] text-muted">
+                      <span className="shrink-0 rounded bg-surface px-1 py-0.5 text-[11px] text-muted">
                         {chip.badge}
                       </span>
                     )}
@@ -1106,7 +1106,7 @@ export function AiAgentDrawer() {
                 {message.citations.slice(0, 6).map((citation, index) => (
                   <span
                     key={`${citation.documentId ?? "doc"}-${citation.page}-${index}`}
-                    className="inline-flex items-center gap-1 rounded-full bg-ai-tint px-2 py-0.5 text-[10px] font-medium text-ai"
+                    className="inline-flex items-center gap-1 rounded-full bg-ai-tint px-2 py-0.5 text-[11px] font-medium text-ai"
                     title={citation.snippet ?? citation.title}
                   >
                     <HugeiconsIcon icon={File02Icon} size={10} />
@@ -1128,7 +1128,7 @@ export function AiAgentDrawer() {
                   <span>Add to notebook</span>
                 </button>
                 {message.citations && message.citations.length > 0 && (
-                  <span className="text-[10px] text-muted">
+                  <span className="text-[11px] text-muted">
                     {message.citations.length} citation{message.citations.length === 1 ? "" : "s"}
                   </span>
                 )}
@@ -1239,7 +1239,7 @@ export function AiAgentDrawer() {
                 <HugeiconsIcon icon={File02Icon} size={11} />
               )}
               <span className="max-w-[150px] truncate">{document.title}</span>
-              <span className="shrink-0 text-[10px] opacity-80">{statusLabel(document)}</span>
+              <span className="shrink-0 text-[11px] opacity-80">{statusLabel(document)}</span>
               {(document.status === "failed" || document.status === "extracting") && (
                 <button
                   type="button"

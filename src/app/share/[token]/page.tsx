@@ -153,9 +153,9 @@ export default async function SharedNotebookPage({
   const badge = roleLabel(viewerRole, notebook.sharePermission);
 
   return (
-    <div className="min-h-screen bg-paper text-ink">
-      <header className="sticky top-0 z-30 border-b border-line bg-surface/95 backdrop-blur-sm">
-        <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-2 px-3 sm:px-6">
+    <div className="flex min-h-app flex-col bg-paper text-ink">
+      <header className="sticky top-0 z-30 border-b border-line bg-surface/95 pt-safe backdrop-blur-md supports-[backdrop-filter]:bg-surface/85">
+        <div className="mx-auto flex h-12 max-w-5xl items-center justify-between gap-2 px-3 sm:h-14 sm:px-6">
           <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             <Link
               href="/"
@@ -171,14 +171,14 @@ export default async function SharedNotebookPage({
             </Link>
             <span className="hidden h-5 w-px bg-line sm:block" aria-hidden="true" />
             <div className="min-w-0">
-              <h1 className="max-w-[42vw] truncate text-sm font-semibold sm:max-w-[28vw]">
+              <h1 className="max-w-[42vw] truncate text-app-base font-semibold sm:max-w-[28vw]">
                 {notebook.title}
               </h1>
-              <p className="hidden truncate text-[11px] text-muted sm:block">
+              <p className="hidden truncate text-app-2xs text-muted sm:block">
                 {owner ? `by ${owner.name}` : "Shared notebook"}
               </p>
             </div>
-            <span className="shrink-0 rounded-full bg-paper-deep px-2.5 py-0.5 text-[11px] font-medium text-ink-soft">
+            <span className="shrink-0 rounded-full bg-paper-deep px-2.5 py-0.5 text-app-2xs font-medium text-ink-soft">
               {badge.en}
             </span>
           </div>
@@ -233,17 +233,17 @@ export default async function SharedNotebookPage({
         />
       )}
 
-      <main className="mx-auto w-full max-w-7xl px-0 py-4 sm:px-6 sm:py-8">
+      <main className="mx-auto w-full max-w-7xl flex-1 px-0 py-4 sm:px-6 sm:py-8">
         <div className="mb-4 flex flex-col gap-2 px-3 sm:mb-6 sm:flex-row sm:items-end sm:justify-between sm:px-0">
           <div>
-            <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">{notebook.title}</h2>
-            <p lang="bn" className="mt-1 text-sm text-ink-soft">
+            <h2 className="text-app-2xl font-semibold tracking-tight sm:text-app-3xl">{notebook.title}</h2>
+            <p lang="bn" className="mt-1 text-app-base leading-[1.7] text-ink-soft">
               {canEdit
                 ? "আপনি এই নোটবুকটি সম্পাদনা করতে পারবেন — ওয়ার্কস্পেসে খুলুন।"
                 : "এই নোটবুকটি শুধু পড়ার জন্য শেয়ার করা হয়েছে।"}
             </p>
           </div>
-          <p className="text-xs text-muted">
+          <p className="text-app-xs text-muted">
             {notebookPages.length} {notebookPages.length === 1 ? "page" : "pages"}
             {notebook.sharePermission === "edit" ? " · link allows editing" : " · link is read only"}
           </p>
@@ -258,7 +258,7 @@ export default async function SharedNotebookPage({
         <SharedNotebookView pages={sharedPages} elements={sharedElements} />
       </main>
 
-      <footer className="border-t border-line bg-surface px-3 py-6 sm:px-6">
+      <footer className="border-t border-line bg-surface px-3 py-6 pb-safe sm:px-6">
         <div className="mx-auto flex max-w-5xl flex-col items-center justify-between gap-3 text-xs text-muted sm:flex-row">
           <p className="inline-flex items-center gap-2">
             <span className="inline-flex h-6 w-6 items-center justify-center rounded-[var(--radius-sm)] bg-accent text-[11px] font-semibold text-white">

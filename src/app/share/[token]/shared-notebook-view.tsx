@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import katex from "katex";
-import "katex/dist/katex.min.css";
+import { useKatex } from "@/lib/use-katex";
 import { getStroke } from "perfect-freehand";
 import { TemplateRenderer } from "@/components/workspace/template-renderer";
 import { PAGE_HEIGHT, PAGE_WIDTH } from "@/lib/notebooks/geometry";
@@ -96,7 +95,9 @@ function StrokePath({ content, style }: { content: ElementContent; style: Elemen
 }
 
 function Equation({ latex }: { latex: string }) {
+  const katex = useKatex();
   const html = useMemo(() => {
+    if (!katex) return "";
     try {
       return katex.renderToString(latex, {
         throwOnError: false,
@@ -107,7 +108,7 @@ function Equation({ latex }: { latex: string }) {
     } catch {
       return "";
     }
-  }, [latex]);
+  }, [katex, latex]);
 
   if (!html) {
     return <p className="text-sm text-ink-soft">{latex}</p>;
@@ -232,7 +233,7 @@ function ElementBody({ content, style }: { content: ElementContent; style: Eleme
           className="flex h-full w-full items-center justify-between gap-2 rounded-[var(--radius-md)] border border-line bg-paper px-3 py-2 text-xs text-ink hover:bg-paper-deep"
         >
           <span className="truncate font-medium">{content.fileName}</span>
-          <span className="shrink-0 rounded bg-accent-tint px-2 py-0.5 text-[10px] font-semibold text-accent-ink">
+          <span className="shrink-0 rounded bg-accent-tint px-2 py-0.5 text-[11px] font-semibold text-accent-ink">
             Download
           </span>
         </a>
@@ -314,7 +315,7 @@ function ElementBody({ content, style }: { content: ElementContent; style: Eleme
                   {content.variant === "checklist" && (
                     <span
                       aria-hidden="true"
-                      className="mt-0.5 inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-[3px] border border-line-strong text-[9px] text-accent-ink"
+                      className="mt-0.5 inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-[3px] border border-line-strong text-[11px] text-accent-ink"
                     >
                       {item.checked ? "✓" : ""}
                     </span>

@@ -56,13 +56,13 @@ export function TemplateRenderer({ templateId }: TemplateRendererProps) {
       {tpl.pattern === "cornell" && (
         <div className="flex h-full flex-col">
           <div className="h-20 border-b-2 border-danger/30 px-6 pt-6">
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-muted">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">
               Topic / Date
             </span>
           </div>
           <div className="flex flex-1">
             <div className="w-1/4 border-r-2 border-danger/30 p-4">
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-muted">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">
                 Cues
               </span>
             </div>
@@ -76,7 +76,7 @@ export function TemplateRenderer({ templateId }: TemplateRendererProps) {
             />
           </div>
           <div className="h-28 border-t-2 border-line-strong bg-paper/20 p-4">
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-muted">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">
               Summary
             </span>
           </div>

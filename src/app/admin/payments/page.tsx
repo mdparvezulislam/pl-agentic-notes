@@ -52,8 +52,8 @@ export default function AdminPaymentsPage() {
   }
 
   return (
-    <div className="min-h-screen bg-paper text-ink">
-      <header className="border-b border-line bg-surface px-4 py-3 sm:px-6">
+    <div className="min-h-app bg-paper text-ink">
+      <header className="sticky top-0 z-30 border-b border-line bg-surface px-4 py-3 pt-safe backdrop-blur-md sm:px-6">
         <div className="mx-auto flex max-w-6xl items-center justify-between">
           <div className="flex items-center gap-3">
             <Link
@@ -62,13 +62,15 @@ export default function AdminPaymentsPage() {
             >
               ← Dashboard
             </Link>
-            <h1 className="text-base font-semibold">Admin · bKash Payment Verification</h1>
+            <h1 className="text-app-base font-semibold sm:text-app-lg">
+              Admin · bKash Payment Verification
+            </h1>
           </div>
           <ThemeToggle />
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+      <main className="mx-auto max-w-6xl px-4 py-6 pb-12 sm:px-6 sm:py-8">
         {error ? (
           <p className="rounded-[var(--radius-md)] border border-danger/30 bg-danger/10 p-4 text-sm text-danger">
             {error}

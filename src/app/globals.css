@@ -32,6 +32,7 @@
   --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
 
   --shadow-paper: var(--shadow-paper);
+  --shadow-sheet: var(--shadow-sheet);
   --shadow-lift: var(--shadow-lift);
   --shadow-tool: var(--shadow-tool);
 
@@ -164,6 +165,16 @@ textarea {
   }
 }
 
+/* Desk surface behind the notebook: a faint dot grid, like a cutting mat.
+   Pure CSS, no image request. */
+@utility desk-grid {
+  background-image: radial-gradient(
+    color-mix(in oklab, var(--line-strong) 60%, transparent) 1px,
+    transparent 1.2px
+  );
+  background-size: 24px 24px;
+}
+
 /* ── Notebook page surface ─────────────────────────────────────────────── */
 /* Notebook page: light parchment in light mode, dark parchment in dark mode.
    Templates set --page-tint inline; we blend it into the active surface so a
@@ -224,8 +235,11 @@ body.is-exporting [data-page-surface] {
   }
 }
 
-.sheet-up {
-  animation: sheet-up 220ms cubic-bezier(0.32, 0.72, 0, 1) both;
+/* Sheets slide up on phones only; on desktop dialogs simply fade in. */
+@media (max-width: 639px) {
+  .sheet-up {
+    animation: sheet-up 220ms cubic-bezier(0.32, 0.72, 0, 1) both;
+  }
 }
 
 [lang="bn"],

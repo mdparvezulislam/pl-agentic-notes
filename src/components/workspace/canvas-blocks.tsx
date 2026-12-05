@@ -1,8 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import katex from "katex";
-import "katex/dist/katex.min.css";
+import { escapeHtml, useKatex } from "@/lib/use-katex";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   Add01Icon,
@@ -189,14 +188,14 @@ export function TableBlock({ el, selected, onPatchContent }: BlockProps) {
           <button
             type="button"
             onClick={() => patch([...rows, Array.from({ length: columnCount }, () => "")])}
-            className="rounded px-1.5 py-0.5 text-[10px] font-medium text-ink-soft hover:bg-paper-deep"
+            className="rounded px-1.5 py-0.5 text-[11px] font-medium text-ink-soft hover:bg-paper-deep"
           >
             + Row
           </button>
           <button
             type="button"
             onClick={() => patch(rows.map((row) => [...row, ""]))}
-            className="rounded px-1.5 py-0.5 text-[10px] font-medium text-ink-soft hover:bg-paper-deep"
+            className="rounded px-1.5 py-0.5 text-[11px] font-medium text-ink-soft hover:bg-paper-deep"
           >
             + Column
           </button>
@@ -204,7 +203,7 @@ export function TableBlock({ el, selected, onPatchContent }: BlockProps) {
             <button
               type="button"
               onClick={() => patch(rows.slice(0, -1))}
-              className="rounded px-1.5 py-0.5 text-[10px] font-medium text-danger hover:bg-danger/10"
+              className="rounded px-1.5 py-0.5 text-[11px] font-medium text-danger hover:bg-danger/10"
             >
               − Row
             </button>
@@ -289,7 +288,7 @@ export function ListBlock({ el, selected, onPatchContent }: BlockProps) {
           {...CHROME}
           type="button"
           onClick={() => patch([...items, { text: "", checked: false }])}
-          className="mt-1 flex items-center gap-1 self-start rounded px-1 py-0.5 text-[10px] font-medium text-ink-soft hover:bg-paper-deep"
+          className="mt-1 flex items-center gap-1 self-start rounded px-1 py-0.5 text-[11px] font-medium text-ink-soft hover:bg-paper-deep"
         >
           <HugeiconsIcon icon={Add01Icon} size={12} />
           Add item
@@ -309,7 +308,7 @@ export function CodeBlock({ el, onPatchContent }: BlockProps) {
     <div className="flex h-full w-full flex-col overflow-hidden rounded-[var(--radius-md)] border border-line bg-[#18181B]">
       <div
         {...CHROME}
-        className="flex items-center justify-between border-b border-white/10 px-2 py-1 text-[10px] font-medium text-[#A1A1AA]"
+        className="flex items-center justify-between border-b border-white/10 px-2 py-1 text-[11px] font-medium text-[#A1A1AA]"
       >
         <span className="flex items-center gap-1">
           <HugeiconsIcon icon={CodeIcon} size={12} />
@@ -335,14 +334,21 @@ export function CodeBlock({ el, onPatchContent }: BlockProps) {
 
 export function EquationBlock({ el, selected, onPatchContent }: BlockProps) {
   const [editing, setEditing] = useState(false);
+  // KaTeX loads on demand — a notebook without equations never downloads it.
+  const katex = useKatex();
   if (el.content.kind !== "equation") return null;
   const { latex, displayMode } = el.content;
 
   let html = "";
-  try {
-    html = katex.renderToString(latex || "\\text{ }", { throwOnError: false, displayMode });
-  } catch {
-    html = latex;
+  if (katex) {
+    try {
+      html = katex.renderToString(latex || "\\text{ }", { throwOnError: false, displayMode });
+    } catch {
+      html = escapeHtml(latex);
+    }
+  } else {
+    // Still loading: show the source so the block is never blank.
+    html = escapeHtml(latex);
   }
 
   if (editing) {
@@ -375,7 +381,7 @@ export function EquationBlock({ el, selected, onPatchContent }: BlockProps) {
           aria-live="polite"
           dangerouslySetInnerHTML={{ __html: html }}
         />
-        <span className="shrink-0 text-[10px] text-muted" lang="bn">
+        <span className="shrink-0 text-[11px] text-muted" lang="bn">
           Esc চাপলে সেভ হবে
         </span>
       </div>
@@ -393,7 +399,7 @@ export function EquationBlock({ el, selected, onPatchContent }: BlockProps) {
             event.stopPropagation();
             setEditing(true);
           }}
-          className="absolute right-1 top-1 rounded bg-surface/90 px-1.5 py-0.5 text-[10px] font-medium text-ink-soft shadow-sm hover:bg-paper-deep"
+          className="absolute right-1 top-1 rounded bg-surface/90 px-1.5 py-0.5 text-[11px] font-medium text-ink-soft shadow-sm hover:bg-paper-deep"
         >
           Edit LaTeX
         </button>
@@ -478,7 +484,7 @@ export function LinkBlock({ el }: BlockProps) {
             <span className="block truncate text-xs font-semibold text-white">
               {title ?? url}
             </span>
-            <span className="mt-0.5 flex items-center gap-1 text-[10px] text-white/80">
+            <span className="mt-0.5 flex items-center gap-1 text-[11px] text-white/80">
               <HugeiconsIcon icon={ProviderIcon} size={11} />
               {hostnameOf(url)}
             </span>
@@ -515,7 +521,7 @@ export function LinkBlock({ el }: BlockProps) {
           />
         )}
         <div className="flex min-w-0 flex-1 flex-col justify-center gap-0.5 p-2.5">
-          <span className="flex items-center gap-1 text-[10px] font-medium uppercase tracking-wide text-muted">
+          <span className="flex items-center gap-1 text-[11px] font-medium uppercase tracking-wide text-muted">
             <HugeiconsIcon icon={ProviderIcon} size={11} />
             {hostnameOf(url)}
           </span>
@@ -527,7 +533,7 @@ export function LinkBlock({ el }: BlockProps) {
       </div>
       <div
         {...CHROME}
-        className="flex items-center justify-between border-t border-line px-2 py-1 text-[10px] text-muted"
+        className="flex items-center justify-between border-t border-line px-2 py-1 text-[11px] text-muted"
       >
         <span lang="bn">নতুন ট্যাবে খুলবে</span>
         <HugeiconsIcon icon={ExternalLinkIcon} size={11} />
@@ -560,7 +566,7 @@ export function FileBlock({ el }: BlockProps) {
       className="flex h-full w-full items-center justify-between gap-2 rounded-[var(--radius-md)] border border-line bg-paper px-3 py-2 text-xs text-ink hover:bg-paper-deep"
     >
       <span className="min-w-0 truncate font-medium">{el.content.fileName}</span>
-      <span className="shrink-0 rounded bg-accent-tint px-2 py-0.5 text-[10px] font-semibold text-accent-ink">
+      <span className="shrink-0 rounded bg-accent-tint px-2 py-0.5 text-[11px] font-semibold text-accent-ink">
         Download
       </span>
     </a>

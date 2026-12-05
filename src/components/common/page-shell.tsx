@@ -1,3 +1,6 @@
+"use client";
+
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { ArrowLeft01Icon } from "@hugeicons/core-free-icons";
@@ -44,6 +47,17 @@ export function PageShell({
   showTabBar = true,
   children,
 }: PageShellProps) {
+  // Native pattern: the compact nav-bar title only appears once the large
+  // title has scrolled away, so the two never compete at rest.
+  const [condensed, setCondensed] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => setCondensed(window.scrollY > 28);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
   return (
     <div className="flex min-h-app flex-col bg-paper text-ink">
       <header className="sticky top-0 z-30 border-b border-line bg-surface/90 pt-safe backdrop-blur-md supports-[backdrop-filter]:bg-surface/80">
@@ -59,12 +73,14 @@ export function PageShell({
           ) : null}
 
           <div className="min-w-0 flex-1">
-            <p className="truncate text-app-base font-semibold tracking-tight sm:text-app-lg">{title}</p>
-            {subtitleBn ? (
-              <p lang="bn" className="hidden truncate text-app-xs text-muted sm:block">
-                {subtitleBn}
-              </p>
-            ) : null}
+            {/* Compact title: mobile only, fades in as the H1 scrolls away. */}
+            <p
+              className={`truncate text-app-base font-semibold tracking-tight transition-opacity duration-150 sm:hidden ${
+                condensed ? "opacity-100" : "opacity-0"
+              }`}
+            >
+              {title}
+            </p>
           </div>
 
           {headerAside ? <div className="hidden lg:block">{headerAside}</div> : null}
@@ -76,21 +92,19 @@ export function PageShell({
       </header>
 
       <main className={`mx-auto w-full max-w-full flex-1 px-4 pb-28 pt-4 sm:px-6 sm:pb-12 sm:pt-6 ${maxWidth}`}>
-        {/* Mobile large title — scrolls away with the content, like a native app. */}
-        <div className="sm:hidden">
-          <h1 className="text-app-3xl font-semibold tracking-tight text-ink">{title}</h1>
-          {subtitleBn ? (
-            <p lang="bn" className="mt-1 text-app-base leading-[1.7] text-ink-soft">
-              {subtitleBn}
-            </p>
-          ) : null}
-          {intro ? <div className="mt-3">{intro}</div> : null}
-        </div>
+        {/* The one H1 for the screen. On phones it reads as an iOS large
+            title; on desktop it is the page heading of a desktop app. */}
+        <h1 className="text-app-3xl font-semibold tracking-tight text-ink sm:text-app-2xl">
+          {title}
+        </h1>
+        {subtitleBn ? (
+          <p lang="bn" className="mt-1 max-w-2xl text-app-base leading-[1.7] text-ink-soft">
+            {subtitleBn}
+          </p>
+        ) : null}
+        {intro ? <div className="mt-4">{intro}</div> : null}
 
-        {/* Desktop keeps the title in the toolbar, so only the intro shows. */}
-        <div className="hidden sm:block">{intro}</div>
-
-        {children}
+        <div className="mt-5 sm:mt-6">{children}</div>
       </main>
 
       {showTabBar ? <MobileAppNav /> : null}

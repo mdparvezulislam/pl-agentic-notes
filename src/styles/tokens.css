@@ -49,6 +49,8 @@
   --radius-lg: 16px;
   --radius-xl: 24px;
   --shadow-paper: 0 1px 2px rgba(27, 23, 18, 0.06), 0 8px 24px rgba(27, 23, 18, 0.08);
+  /* The notebook sheet resting on the desk — stronger than paper, lighter than lift. */
+  --shadow-sheet: 0 1px 2px rgba(27, 23, 18, 0.1), 0 14px 36px rgba(27, 23, 18, 0.14);
   --shadow-lift: 0 24px 60px rgba(27, 23, 18, 0.22);
   --shadow-tool: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 6px 10px rgba(0, 0, 0, 0.25);
 }
@@ -82,6 +84,7 @@
   --info: #38bdf8;
 
   --shadow-paper: 0 1px 2px rgba(0, 0, 0, 0.25), 0 8px 24px rgba(0, 0, 0, 0.35);
+  --shadow-sheet: 0 1px 2px rgba(0, 0, 0, 0.35), 0 16px 40px rgba(0, 0, 0, 0.45);
   --shadow-lift: 0 24px 60px rgba(0, 0, 0, 0.55);
   --shadow-tool:
     inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 8px 16px rgba(0, 0, 0, 0.5);

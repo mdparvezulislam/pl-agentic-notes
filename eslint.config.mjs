@@ -10,6 +10,7 @@ export default tseslint.config(
       ".cloudflare/**",
       "dist/**",
       "node_modules/**",
+      "scripts/**",
     ],
   },
   js.configs.recommended,

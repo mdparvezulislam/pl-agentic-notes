@@ -12,6 +12,7 @@ import { getEnv, getPlanPricing } from "@/lib/env";
 import { PRICING_FAQ, buildPlanCards } from "@/lib/billing/plans";
 import { PlanCards, PlanLimitsHint } from "@/components/billing/pricing-plans";
 import { ThemeToggle } from "@/components/common/theme-toggle";
+import { SiteFooter } from "@/components/common/site-footer";
 
 export const dynamic = "force-dynamic";
 
@@ -66,9 +67,9 @@ export default async function PricingPage() {
   );
 
   return (
-    <div className="min-h-screen bg-paper text-ink">
-      <header className="border-b border-line bg-surface/80 backdrop-blur-sm">
-        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-2 px-4 sm:h-16 sm:px-6">
+    <div className="flex min-h-app flex-col bg-paper text-ink">
+      <header className="sticky top-0 z-30 border-b border-line bg-surface/85 pt-safe backdrop-blur-md supports-[backdrop-filter]:bg-surface/75">
+        <div className="mx-auto flex h-12 max-w-6xl items-center justify-between gap-2 px-4 sm:h-14 sm:px-6">
           <Link href="/" className="flex min-w-0 items-center gap-2">
             <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-sm)] bg-accent text-sm font-semibold text-white">
               PL
@@ -87,7 +88,7 @@ export default async function PricingPage() {
             {ctx ? (
               <Link
                 href="/dashboard"
-                className="rounded-[var(--radius-md)] bg-accent px-3.5 py-2 text-sm font-medium text-white transition-opacity hover:opacity-95"
+                className="inline-flex h-9 items-center rounded-[var(--radius-md)] bg-accent px-3.5 text-app-base font-medium text-white transition-opacity hover:opacity-95"
               >
                 Dashboard
               </Link>
@@ -95,13 +96,13 @@ export default async function PricingPage() {
               <>
                 <Link
                   href="/login"
-                  className="hidden rounded-[var(--radius-md)] border border-line bg-surface px-3.5 py-2 text-sm font-medium text-ink-soft hover:bg-paper-deep sm:inline-flex"
+                  className="hidden h-9 items-center rounded-[var(--radius-md)] border border-line bg-surface px-3.5 text-app-base font-medium text-ink-soft hover:bg-paper-deep sm:inline-flex"
                 >
                   Sign in
                 </Link>
                 <Link
                   href="/register"
-                  className="rounded-[var(--radius-md)] bg-accent px-3.5 py-2 text-sm font-semibold text-white transition-opacity hover:opacity-95"
+                  className="inline-flex h-9 items-center rounded-[var(--radius-md)] bg-accent px-3.5 text-app-base font-semibold text-white transition-opacity hover:opacity-95"
                 >
                   Start free
                 </Link>
@@ -112,20 +113,20 @@ export default async function PricingPage() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 sm:py-12">
         <div className="max-w-2xl">
           <p className="inline-flex items-center gap-2 rounded-full border border-line bg-ai-tint px-3 py-1 text-xs font-medium text-ai">
             <HugeiconsIcon icon={SparklesIcon} size={14} />
             Simple, honest pricing
           </p>
-          <h1 className="mt-4 text-4xl font-semibold tracking-tight text-ink sm:text-5xl">
+          <h1 className="mt-4 text-app-3xl font-semibold tracking-tight text-ink sm:text-app-5xl">
             Pick the plan that fits your notebook.
           </h1>
-          <p lang="bn" className="mt-3 text-base leading-relaxed text-ink-soft">
+          <p lang="bn" className="mt-3 text-app-lg leading-[1.75] text-ink-soft">
             ফ্রি প্ল্যানে ২টি নোটবুক ও মাসে ৫টি AI ব্যবহার। Pro প্ল্যানে আনলিমিটেড নোটবুক, বেশি AI
             অ্যাকশন, AI-জেনারেটেড পেজ এবং অটোমেটেড রিসার্চ শিডিউল।
           </p>
-          <p className="mt-2 text-sm text-muted">
+          <p className="mt-2 text-app-base text-muted">
             Pay by card via Stripe, or bKash from Bangladesh. AI limits are fair-use, never
             advertised as unlimited.
           </p>
@@ -179,7 +180,7 @@ export default async function PricingPage() {
           {ctx ? (
             <>
               Signed in —{" "}
-              <Link href="/dashboard/billing" className="font-medium text-accent hover:underline">
+              <Link href="/dashboard/billing" className="inline-flex py-1.5 font-medium text-accent hover:underline">
                 go to your billing page
               </Link>
               .
@@ -187,7 +188,7 @@ export default async function PricingPage() {
           ) : (
             <>
               New here?{" "}
-              <Link href="/register" className="font-medium text-accent hover:underline">
+              <Link href="/register" className="inline-flex py-1.5 font-medium text-accent hover:underline">
                 Create a free account
               </Link>
               .
@@ -195,6 +196,8 @@ export default async function PricingPage() {
           )}
         </p>
       </main>
+
+      <SiteFooter />
     </div>
   );
 }

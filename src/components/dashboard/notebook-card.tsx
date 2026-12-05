@@ -182,7 +182,7 @@ export function NotebookCard({
               />
             </form>
           ) : (
-            <a href={`/notebook/${notebook.id}`} className="block">
+            <a href={`/notebook/${notebook.id}`} className="block py-0.5">
               <h3 className="truncate text-sm font-semibold text-ink">{notebook.title}</h3>
             </a>
           )}

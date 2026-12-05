@@ -107,7 +107,7 @@ export function MenuItem({
     >
       {icon && <HugeiconsIcon icon={icon} size={15} className="shrink-0" />}
       <span className="flex-1 truncate">{children}</span>
-      {shortcut && <span className="shrink-0 text-[10px] text-muted">{shortcut}</span>}
+      {shortcut && <span className="shrink-0 text-[11px] text-muted">{shortcut}</span>}
     </button>
   );
 }
@@ -118,7 +118,7 @@ export function MenuSeparator() {
 
 export function MenuLabel({ children }: { children: ReactNode }) {
   return (
-    <p className="px-2.5 pb-1 pt-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted">
+    <p className="px-2.5 pb-1 pt-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted">
       {children}
     </p>
   );

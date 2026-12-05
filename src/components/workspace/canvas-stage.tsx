@@ -1210,7 +1210,7 @@ export function CanvasStage() {
   return (
     <div
       ref={scrollRef}
-      className={`relative flex-1 overflow-auto bg-paper-deep/40 p-4 pb-36 sm:p-8 sm:pb-36 ${cursorClass}`}
+      className={`desk-grid relative flex-1 overflow-auto bg-paper-deep/40 p-4 pb-36 sm:p-8 sm:pb-36 ${cursorClass}`}
       data-canvas-scroller="1"
     >
       <div
@@ -1250,7 +1250,7 @@ export function CanvasStage() {
               height: PAGE_HEIGHT,
               backgroundColor: "var(--canvas-paper)",
             }}
-            className={`canvas-ink relative shrink-0 overflow-hidden rounded-[var(--radius-md)] border border-line shadow-paper ${pageTouchClass} ${cursorClass}`}
+            className={`canvas-ink relative shrink-0 overflow-hidden rounded-[var(--radius-sm)] border border-line shadow-paper sm:rounded-[var(--radius-md)] sm:shadow-sheet ${pageTouchClass} ${cursorClass}`}
           >
             <TemplateRenderer templateId={activePage.template} />
 
@@ -1405,7 +1405,7 @@ export function CanvasStage() {
                         })
                       }
                       aria-label="Toggle Bangla or English font"
-                      className="rounded px-1.5 py-1 text-[10px] font-medium text-ink hover:bg-paper-deep"
+                      className="rounded px-1.5 py-1 text-[11px] font-medium text-ink hover:bg-paper-deep"
                     >
                       {singleSelected.style.fontFamily === "bn" ? "বাংলা" : "English"}
                     </button>
@@ -1421,7 +1421,7 @@ export function CanvasStage() {
                         }
                         aria-label={`Font size ${size}`}
                         aria-pressed={(singleSelected.style.fontSize ?? 16) === size}
-                        className={`h-6 min-w-6 rounded px-1 text-[10px] font-medium ${
+                        className={`h-6 min-w-6 rounded px-1 text-[11px] font-medium ${
                           (singleSelected.style.fontSize ?? 16) === size
                             ? "bg-accent text-white"
                             : "text-ink-soft hover:bg-paper-deep"
@@ -1481,7 +1481,7 @@ export function CanvasStage() {
 
                 {singleSelected.content.kind === "shape" && (
                   <>
-                    <span className="text-[10px] font-medium text-muted">Shape</span>
+                    <span className="text-[11px] font-medium text-muted">Shape</span>
                     {["rectangle", "ellipse", "line", "arrow"].map((kind) => (
                       <button
                         key={kind}
@@ -1499,7 +1499,7 @@ export function CanvasStage() {
                           )
                         }
                         aria-label={`Change to ${kind}`}
-                        className={`h-6 rounded px-1.5 text-[10px] font-medium ${
+                        className={`h-6 rounded px-1.5 text-[11px] font-medium ${
                           singleSelected.content.kind === "shape" &&
                           singleSelected.content.shape === kind
                             ? "bg-accent text-white"
@@ -1525,14 +1525,14 @@ export function CanvasStage() {
                                 ?.focus();
                             });
                           }}
-                          className="h-6 rounded px-1.5 text-[10px] font-medium text-ink-soft hover:bg-paper-deep"
+                          className="h-6 rounded px-1.5 text-[11px] font-medium text-ink-soft hover:bg-paper-deep"
                         >
                           Text
                         </button>
                         <button
                           type="button"
                           onClick={() => setConnectingFromId(singleSelected.id)}
-                          className="h-6 rounded bg-ai-tint px-1.5 text-[10px] font-semibold text-ai hover:opacity-90"
+                          className="h-6 rounded bg-ai-tint px-1.5 text-[11px] font-semibold text-ai hover:opacity-90"
                         >
                           Connect →
                         </button>

@@ -230,8 +230,8 @@ export function AdminConsole({
   );
 
   return (
-    <div className="min-h-screen bg-paper text-ink">
-      <header className="sticky top-0 z-30 border-b border-line bg-surface/95 backdrop-blur-sm">
+    <div className="min-h-app bg-paper text-ink">
+      <header className="sticky top-0 z-30 border-b border-line bg-surface/95 pt-safe backdrop-blur-md supports-[backdrop-filter]:bg-surface/85">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <Link
@@ -242,10 +242,10 @@ export function AdminConsole({
               <span className="hidden sm:inline">Dashboard</span>
             </Link>
             <div className="min-w-0">
-              <h1 className="truncate text-sm font-semibold sm:text-base">
+              <h1 className="truncate text-app-base font-semibold sm:text-app-lg">
                 Admin Console · অ্যাডমিন প্যানেল
               </h1>
-              <p className="truncate text-[11px] text-muted">{adminUser.email}</p>
+              <p className="truncate text-app-2xs text-muted">{adminUser.email}</p>
             </div>
           </div>
 
@@ -266,7 +266,7 @@ export function AdminConsole({
 
         <nav
           aria-label="Admin sections"
-          className="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-4 pb-2 sm:px-6"
+          className="rail no-scrollbar mx-auto flex max-w-6xl gap-1 px-4 pb-2 sm:px-6"
         >
           {(
             [
@@ -296,7 +296,7 @@ export function AdminConsole({
                 <HugeiconsIcon icon={item.icon} size={16} />
                 <span>{item.label}</span>
                 {"badge" in item && item.badge > 0 && (
-                  <span className="rounded-full bg-danger px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                  <span className="rounded-full bg-danger px-1.5 py-0.5 text-[11px] font-semibold text-white">
                     {item.badge}
                   </span>
                 )}
@@ -621,7 +621,7 @@ export function AdminConsole({
                         {run.taskTitle ?? "Scheduled task"}
                       </span>
                       <span
-                        className={`rounded-full px-2 py-0.5 text-[10px] font-semibold capitalize ${
+                        className={`rounded-full px-2 py-0.5 text-[11px] font-semibold capitalize ${
                           run.status === "success"
                             ? "bg-success/15 text-success"
                             : run.status === "failed"

@@ -475,7 +475,7 @@ export function DashboardAgentDrawer({
                               >
                                 {notebook.title}
                               </Link>
-                              <span className="shrink-0 text-[10px] capitalize text-muted">
+                              <span className="shrink-0 text-[11px] capitalize text-muted">
                                 {notebook.category}
                               </span>
                             </li>
@@ -587,7 +587,7 @@ export function DashboardAgentDrawer({
               </button>
             )}
           </div>
-          <p className="mt-1.5 text-[10px] text-muted">
+          <p className="mt-1.5 text-[11px] text-muted">
             Enter to send · Shift+Enter for a new line · Uses one AI action per message.
           </p>
         </form>
