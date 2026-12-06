@@ -23,20 +23,20 @@ export { CHANGELOG_VERSION };
 
 export const WHATS_NEW: ChangelogEntry[] = [
   {
-    date: "5 Dec 2026",
-    title: "Pricing & Stripe, scheduled agent, CloudHike Connect",
-    titleBn: "প্রাইসিং ও Stripe, শিডিউলড এজেন্ট, CloudHike Connect",
+    date: "6 Dec 2026",
+    title: "Instant pages, mobile studio bar & smarter research",
+    titleBn: "তাৎক্ষণিক পেজ, মোবাইল অ্যাপ বার ও স্মার্ট রিসার্চ",
     items: [
-      "New Free / Monthly / Yearly plans with clear fair-use limits on the dashboard.",
-      "Scheduled agent tasks page: create, pause, run now and review full run history.",
-      "Connect your own CloudHike backend to bypass platform limits.",
-      "Dashboard AI agent can create notebooks and propose schedules for you.",
+      "Zero-wait optimistic + Page creation, smooth multi-page switching & pinch-to-zoom canvas.",
+      "Mobile quick-tool bar with 1-tap Select, Hand, Text, Voice, Insert & pinned Undo / Redo.",
+      "Smarter AI writing & web research with de-duplicated blocks, tables, diagrams & auto-overflow pages.",
+      "Upgraded Scheduled Tasks, live Run History, bKash Pro plans & CloudHike BYO connect.",
     ],
     itemsBn: [
-      "ড্যাশবোর্ডে ফ্রি / মাসিক / বাৎসরিক প্ল্যানের স্পষ্ট লিমিট দেখা যাবে।",
-      "শিডিউলড এজেন্ট পেজ: তৈরি, বিরতি, এখনই চালানো ও সম্পূর্ণ রান হিস্টোরি।",
-      "নিজের CloudHike ব্যাকএন্ড যুক্ত করলে প্ল্যাটফর্মের লিমিট প্রযোজ্য হবে না।",
-      "ড্যাশবোর্ড AI এজেন্ট নোটবুক তৈরি ও শিডিউল প্রস্তাব করতে পারে।",
+      "অপেক্ষা ছাড়াই সাথে সাথে নতুন পেজ তৈরি, স্মুথ পেজ সুইচ ও পিঞ্চ-টু-জুম পেপার ক্যানভাস।",
+      "মোবাইলের জন্য এক ট্যাপে Select, Hand, Text, Voice, Insert ও পিন করা Undo / Redo ডক।",
+      "ডুপ্লিকেশন ছাড়া উন্নত AI লেখা ও ওয়েব রিসার্চ: সাজানো হেডিং, টেবিল, ডায়াগ্রাম ও অটো নতুন পেজ।",
+      "আপগ্রেডেড শিডিউলড টাস্ক ও লাইভ রান হিস্টোরি, bKash Pro প্ল্যান এবং CloudHike সংযোগ।",
     ],
   },
 ];

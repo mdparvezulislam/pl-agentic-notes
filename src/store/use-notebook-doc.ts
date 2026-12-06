@@ -348,9 +348,11 @@ export const useNotebookDoc = create<NotebookDocState>()(
 
     addPageLocal: (page, elements = []) =>
       set((state) => {
-        state.pages.push(page);
-        state.elementsByPage[page.id] = elements;
-        state.knownIds[page.id] = elements.map((el) => el.id);
+        if (!state.pages.some((existing) => existing.id === page.id)) {
+          state.pages.push(page);
+          state.elementsByPage[page.id] = elements;
+          state.knownIds[page.id] = elements.map((el) => el.id);
+        }
         state.activePageId = page.id;
       }),
 

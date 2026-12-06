@@ -33,24 +33,68 @@ export async function runWithRequestDb(
   ctx?: { waitUntil?: (promise: Promise<unknown>) => void },
 ): Promise<Response> {
   const store: RequestDbStore = {};
-  let isStreaming = false;
-  try {
-    const response = await requestDbStorage.run(store, fn);
-    isStreaming = Boolean(
-      response.headers.get("content-type")?.includes("text/event-stream"),
-    );
-    return response;
-  } finally {
-    if (store.sql && !isStreaming) {
-      store.ended = true;
-      const cleanup = store.sql.end({ timeout: 2 }).catch(() => undefined);
-      if (ctx?.waitUntil) {
-        ctx.waitUntil(cleanup);
-      } else {
-        await cleanup;
-      }
+  const closeStore = () => {
+    if (store.ended) return Promise.resolve();
+    store.ended = true;
+    const sql = store.sql;
+    if (!sql) return Promise.resolve();
+    return sql.end({ timeout: 2 }).catch(() => undefined);
+  };
+  const scheduleClose = () => {
+    const p = closeStore();
+    if (ctx?.waitUntil) {
+      ctx.waitUntil(p);
+      return Promise.resolve();
     }
+    return p;
+  };
+
+  let response: Response;
+  try {
+    response = await requestDbStorage.run(store, fn);
+  } catch (err) {
+    await scheduleClose();
+    throw err;
   }
+
+  // Non-streaming or bodyless responses (redirects, 204, etc.) are safe to close right away.
+  // Streaming HTML/RSC/SSE responses continue executing server queries while `response.body`
+  // is consumed, so keep the request DB connection alive until the stream finishes or cancels.
+  if (!response.body) {
+    if (store.sql) await scheduleClose();
+    return response;
+  }
+
+  const reader = response.body.getReader();
+  const wrappedBody = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      try {
+        const { done, value } = await reader.read();
+        if (done) {
+          controller.close();
+          await scheduleClose();
+          return;
+        }
+        controller.enqueue(value);
+      } catch (err) {
+        controller.error(err);
+        await scheduleClose();
+      }
+    },
+    async cancel(reason) {
+      try {
+        await reader.cancel(reason);
+      } finally {
+        await scheduleClose();
+      }
+    },
+  });
+
+  return new Response(wrappedBody, {
+    status: response.status,
+    statusText: response.statusText,
+    headers: response.headers,
+  });
 }
 
 /**

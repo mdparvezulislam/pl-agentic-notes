@@ -36,6 +36,66 @@ export function boxesOverlap(a: BoxRect, b: BoxRect, padding = 6): boolean {
   );
 }
 
+function normalizeTextForSignature(value: string): string {
+  return value.toLowerCase().replace(/\s+/g, " ").trim();
+}
+
+/**
+ * Produces a normalized content signature so repeated agent/schedule writes
+ * can skip identical blocks without dropping distinct elements like dividers.
+ */
+export function elementContentSignature(
+  element: Pick<CanvasElement, "type" | "content">,
+): string | null {
+  const c = element.content;
+  let body = "";
+  if (c.kind === "text" || c.kind === "sticky") {
+    body = normalizeTextForSignature(c.text);
+  } else if (c.kind === "list") {
+    body = c.items.map((item) => normalizeTextForSignature(item.text)).filter(Boolean).join("|");
+  } else if (c.kind === "table") {
+    body = c.rows
+      .map((row) => row.map((cell) => normalizeTextForSignature(cell)).join(","))
+      .join("|");
+  } else if (c.kind === "code") {
+    body = `${normalizeTextForSignature(c.language)}:${normalizeTextForSignature(c.code)}`;
+  } else if (c.kind === "equation") {
+    body = normalizeTextForSignature(c.latex);
+  } else if (c.kind === "link") {
+    body = c.url.trim().toLowerCase();
+  } else if (c.kind === "diagram") {
+    body = `${normalizeTextForSignature(c.title ?? "")}:${c.nodes
+      .map((n) => normalizeTextForSignature(n.label))
+      .join(",")}`;
+  } else {
+    return null;
+  }
+
+  if (!body) return null;
+  return `${element.type}:${body}`;
+}
+
+export function deduplicateCanvasElements(
+  incoming: CanvasElement[],
+  existing: ReadonlyArray<Pick<CanvasElement, "type" | "content">>,
+): CanvasElement[] {
+  const seen = new Set<string>();
+  for (const el of existing) {
+    const sig = elementContentSignature(el);
+    if (sig) seen.add(sig);
+  }
+  const unique: CanvasElement[] = [];
+  for (const el of incoming) {
+    const sig = elementContentSignature(el);
+    if (sig) {
+      if (seen.has(sig)) continue;
+      seen.add(sig);
+    }
+    unique.push(el);
+  }
+  return unique;
+}
+
 export function placeElementsNonOverlapping(params: {
   existing: CanvasElement[];
   incoming: CanvasElement[];

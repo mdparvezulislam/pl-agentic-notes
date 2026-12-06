@@ -21,7 +21,10 @@ import {
   type SuggestionChip,
 } from "@/lib/ai/context";
 import { markdownToElements } from "@/lib/notebooks/element-factory";
-import { placeElementsNonOverlapping } from "@/lib/notebooks/placement";
+import {
+  deduplicateCanvasElements,
+  placeElementsNonOverlapping,
+} from "@/lib/notebooks/placement";
 import {
   CloudBrowserViewer,
   type BrowserSessionView,
@@ -46,6 +49,7 @@ interface ChatMessage {
   content: string;
   citations?: Citation[];
   status?: AssistantCallStatus;
+  wroteToPage?: boolean;
 }
 
 interface AttachedDocument {
@@ -592,6 +596,11 @@ export function AiAgentDrawer() {
         }
         case "preview": {
           handlePreviewEvent(event);
+          setMessages((previous) =>
+            previous.map((message) =>
+              message.id === assistantId ? { ...message, wroteToPage: true } : message,
+            ),
+          );
           return;
         }
         case "page_created": {
@@ -853,20 +862,28 @@ export function AiAgentDrawer() {
       const state = useNotebookDoc.getState();
       const target = state.pages.find((page) => page.id === state.activePageId) ?? state.pages[0];
       if (!target) return;
+      const existingOnPage = [...(state.elementsByPage[target.id] ?? []), ...state.previewElements];
       const { placed, overflowed } = markdownToElements({
         markdown,
         pageId: target.id,
-        existing: [...(state.elementsByPage[target.id] ?? []), ...state.previewElements],
+        existing: existingOnPage,
         template: target.template,
       });
-      const elements = placed.map((element) => ({ ...element, agentRunId: "chat" }));
+      const uniquePlaced = deduplicateCanvasElements(placed, existingOnPage);
+      const uniqueOverflowed = deduplicateCanvasElements(overflowed, [
+        ...existingOnPage,
+        ...uniquePlaced,
+      ]);
+      const elements = uniquePlaced.map((element) => ({ ...element, agentRunId: "chat" }));
       if (elements.length > 0) {
         // Fresh state read avoids the stale-previewElements closure bug.
         const latest = useNotebookDoc.getState();
         latest.setPreviewElements([...latest.previewElements, ...elements]);
       }
-      if (overflowed.length > 0) {
-        void placeOnNewPage(overflowed, target.id);
+      if (uniqueOverflowed.length > 0) {
+        void placeOnNewPage(uniqueOverflowed, target.id);
+      } else if (elements.length === 0) {
+        toast.info("এই অংশটি ইতিমধ্যে পেজে আছে। (Already on page.)");
       }
     },
     [placeOnNewPage],
@@ -1119,14 +1136,20 @@ export function AiAgentDrawer() {
 
             {message.role === "assistant" && message.content && !streaming && (
               <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-line pt-2">
-                <button
-                  type="button"
-                  onClick={() => addMarkdownAsPreview(message.content)}
-                  className="inline-flex items-center gap-1 rounded-[var(--radius-sm)] bg-ai-tint px-2 py-1 text-[11px] font-medium text-ai hover:opacity-90"
-                >
-                  <HugeiconsIcon icon={Add01Icon} size={12} />
-                  <span>Add to notebook</span>
-                </button>
+                {message.wroteToPage ? (
+                  <span className="inline-flex items-center gap-1 rounded-[var(--radius-sm)] bg-success/15 px-2 py-1 text-[11px] font-medium text-success">
+                    Added to notebook page
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => addMarkdownAsPreview(message.content)}
+                    className="inline-flex items-center gap-1 rounded-[var(--radius-sm)] bg-ai-tint px-2 py-1 text-[11px] font-medium text-ai hover:opacity-90"
+                  >
+                    <HugeiconsIcon icon={Add01Icon} size={12} />
+                    <span>Add to notebook</span>
+                  </button>
+                )}
                 {message.citations && message.citations.length > 0 && (
                   <span className="text-[11px] text-muted">
                     {message.citations.length} citation{message.citations.length === 1 ? "" : "s"}

@@ -241,7 +241,7 @@ export async function POST(req: Request) {
     const rawBody: unknown = await req.json();
     const input: AgentInput = AgentRequestSchema.parse(rawBody);
 
-    await getNotebookOrThrow(user.id, input.notebookId);
+    const notebook = await getNotebookOrThrow(user.id, input.notebookId);
     const { page } = await getPageOrThrow(user.id, input.pageId);
     if (page.notebookId !== input.notebookId) {
       throw new AppError({
@@ -323,7 +323,7 @@ export async function POST(req: Request) {
     const system = buildNotebookSystemPrompt({
       mode: input.mode,
       pageSummary: input.pageSummary,
-      notebookTitle: input.notebookId,
+      notebookTitle: notebook.title,
       pageNumber: page.pageNumber,
       documentContext: retrieval.contextText,
       citations: retrieval.citations,

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   boxesOverlap,
+  deduplicateCanvasElements,
   getFreeStartY,
   placeElementsNonOverlapping,
 } from "@/lib/notebooks/placement";
@@ -72,5 +73,36 @@ describe("agent placement engine", () => {
     ];
     const freeY = getFreeStartY(existing);
     expect(freeY).toBeGreaterThanOrEqual(500);
+  });
+
+  it("deduplicates matching blocks against existing elements and within the incoming batch", () => {
+    const existing: CanvasElement[] = [
+      {
+        ...textElement("Summary   Note", 56, 80),
+        content: { kind: "text", text: "Summary   Note", lang: "en" },
+      },
+    ];
+    const incoming: CanvasElement[] = [
+      {
+        ...textElement("dup-existing", 56, 80),
+        content: { kind: "text", text: "  summary note ", lang: "en" },
+      },
+      {
+        ...textElement("first-unique", 56, 80),
+        content: { kind: "text", text: "Key Findings", lang: "en" },
+      },
+      {
+        ...textElement("dup-in-batch", 56, 80),
+        content: { kind: "text", text: "key  findings", lang: "en" },
+      },
+      {
+        ...textElement("divider-a", 56, 12),
+        type: "divider",
+        content: { kind: "divider" },
+      },
+    ];
+
+    const filtered = deduplicateCanvasElements(incoming, existing);
+    expect(filtered.map((item) => item.id)).toEqual(["first-unique", "divider-a"]);
   });
 });

@@ -77,9 +77,10 @@ ${params.documentContext.trim()}`
 - After writing, reply with one short sentence summarising what you actually added (the UI shows the preview separately).`
       : mode === "browser"
         ? `Mode: BROWSER RESEARCH.
-- Use browse_web / browser_open to visit a site, browser_act for a step, browser_extract to pull information, and browser_click / browser_fill / browser_scroll for obvious actions.
-- If a tool returns needsTakeControl, STOP browser work and tell the user to sign in / solve the CAPTCHA in the live preview, then continue once they say it is ready.
-- Write findings to the notebook only when the user asked for notes: use add_element like write mode.`
+- Use browse_web / browser_open to visit a site, browser_act for a step, browser_extract to pull clean factual information, and browser_click / browser_fill / browser_scroll when needed.
+- If a tool returns needsTakeControl, STOP browser work immediately and tell the user to sign in or solve the challenge in the live preview, then continue once they say it is ready.
+- When writing researched findings into the notebook: synthesize first, avoid copying raw navigation chrome or repeating points, and call add_elements ONCE (up to 12 clean blocks: heading, summary note, structured bullets/table, plus a compact Sources link/list).
+- Follow the exact add_elements schema cleanly: NEVER output coordinates, NEVER output raw Markdown (###, **) inside text/sticky/list items, and NEVER re-insert blocks already present on the page.`
         : `Mode: CHAT (read-only).
 - Never write to the notebook in this mode. Answer clearly and offer a concrete next step if useful.
 - If document context is provided, answer from it first; say plainly when the answer is not in the attached documents.`;

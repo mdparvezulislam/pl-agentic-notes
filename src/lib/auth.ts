@@ -143,6 +143,20 @@ export function getAuth() {
   });
 }
 
+function isTransientConnectionError(err: unknown): boolean {
+  if (!(err instanceof Error)) return false;
+  const text = `${err.name} ${err.message}`.toLowerCase();
+  return (
+    text.includes("connection_closed") ||
+    text.includes("connection_ended") ||
+    text.includes("connect_timeout") ||
+    text.includes("econnreset") ||
+    text.includes("etimedout") ||
+    text.includes("socket") ||
+    text.includes("terminated")
+  );
+}
+
 export const getSession = cache(async () => {
   const auth = getAuth();
   const hdrs = await headers();
@@ -150,11 +164,22 @@ export const getSession = cache(async () => {
   if (!session) return null;
 
   const db = getDb();
-  const [dbUser] = await db
-    .select()
-    .from(users)
-    .where(eq(users.id, session.user.id))
-    .limit(1);
+  let dbUser: typeof users.$inferSelect | undefined;
+  try {
+    [dbUser] = await db
+      .select()
+      .from(users)
+      .where(eq(users.id, session.user.id))
+      .limit(1);
+  } catch (err) {
+    if (!isTransientConnectionError(err)) throw err;
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    [dbUser] = await db
+      .select()
+      .from(users)
+      .where(eq(users.id, session.user.id))
+      .limit(1);
+  }
 
   if (!dbUser) return null;
   return { session: session.session, user: dbUser };

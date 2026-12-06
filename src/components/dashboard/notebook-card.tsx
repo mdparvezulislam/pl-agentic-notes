@@ -119,13 +119,13 @@ export function NotebookCard({
 
   return (
     <article
-      className={`group relative flex flex-col overflow-hidden rounded-[var(--radius-lg)] border border-line bg-surface shadow-paper transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-lift motion-reduce:transform-none ${
-        busy ? "opacity-70" : ""
-      }`}
+      className={`group relative flex flex-col rounded-[var(--radius-lg)] border border-line bg-surface shadow-paper transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-lift motion-reduce:transform-none ${
+        menuOpen ? "z-30" : ""
+      } ${busy ? "opacity-70" : ""}`}
     >
       <Link
         href={`/notebook/${notebook.id}`}
-        className="block focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        className="block overflow-hidden rounded-t-[var(--radius-lg)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         aria-label={`Open notebook ${notebook.title}`}
       >
         <div
@@ -210,7 +210,7 @@ export function NotebookCard({
               ref={menuRef}
               role="menu"
               aria-label={`Actions for ${notebook.title}`}
-              className="absolute right-0 top-9 z-20 w-44 rounded-[var(--radius-md)] border border-line bg-surface p-1 shadow-lift"
+              className="absolute right-0 top-11 z-40 w-44 rounded-[var(--radius-md)] border border-line bg-surface p-1 shadow-lift sm:top-9"
             >
               <button
                 type="button"
@@ -219,7 +219,7 @@ export function NotebookCard({
                   setMenuOpen(false);
                   setRenaming(true);
                 }}
-                className="flex w-full items-center gap-2 rounded-[var(--radius-sm)] px-2.5 py-2 text-left text-xs font-medium text-ink hover:bg-paper-deep"
+                className="flex min-h-10 w-full items-center gap-2 rounded-[var(--radius-sm)] px-2.5 py-2 text-left text-xs font-medium text-ink hover:bg-paper-deep sm:min-h-0"
               >
                 <HugeiconsIcon icon={Edit02Icon} size={15} />
                 <span>Rename</span>
@@ -228,7 +228,7 @@ export function NotebookCard({
                 type="button"
                 role="menuitem"
                 onClick={() => void runMenuAction(() => onDuplicate(notebook.id))}
-                className="flex w-full items-center gap-2 rounded-[var(--radius-sm)] px-2.5 py-2 text-left text-xs font-medium text-ink hover:bg-paper-deep"
+                className="flex min-h-10 w-full items-center gap-2 rounded-[var(--radius-sm)] px-2.5 py-2 text-left text-xs font-medium text-ink hover:bg-paper-deep sm:min-h-0"
               >
                 <HugeiconsIcon icon={Copy01Icon} size={15} />
                 <span>Duplicate</span>
@@ -240,7 +240,7 @@ export function NotebookCard({
                   setMenuOpen(false);
                   onShare(notebook.id);
                 }}
-                className="flex w-full items-center gap-2 rounded-[var(--radius-sm)] px-2.5 py-2 text-left text-xs font-medium text-ink hover:bg-paper-deep"
+                className="flex min-h-10 w-full items-center gap-2 rounded-[var(--radius-sm)] px-2.5 py-2 text-left text-xs font-medium text-ink hover:bg-paper-deep sm:min-h-0"
               >
                 <HugeiconsIcon icon={Share08Icon} size={15} />
                 <span>Share</span>
@@ -252,7 +252,7 @@ export function NotebookCard({
                   setMenuOpen(false);
                   onRequestDelete(notebook);
                 }}
-                className="flex w-full items-center gap-2 rounded-[var(--radius-sm)] px-2.5 py-2 text-left text-xs font-medium text-danger hover:bg-danger/10"
+                className="flex min-h-10 w-full items-center gap-2 rounded-[var(--radius-sm)] px-2.5 py-2 text-left text-xs font-medium text-danger hover:bg-danger/10 sm:min-h-0"
               >
                 <HugeiconsIcon icon={Delete02Icon} size={15} />
                 <span>Delete</span>

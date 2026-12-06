@@ -362,8 +362,12 @@ export function SchedulesClient({
                     disabled={busyTaskId !== null}
                     className="inline-flex h-10 items-center gap-1 rounded-[var(--radius-sm)] bg-ai-tint px-3 text-xs font-medium text-ai disabled:opacity-60 sm:h-8 sm:px-2.5"
                   >
-                    <HugeiconsIcon icon={PlayIcon} size={13} />
-                    Run now
+                    <HugeiconsIcon
+                      icon={busyTaskId === `${task.id}:run_now` ? RefreshIcon : PlayIcon}
+                      size={13}
+                      className={busyTaskId === `${task.id}:run_now` ? "animate-spin" : ""}
+                    />
+                    {busyTaskId === `${task.id}:run_now` ? "Running…" : "Run now"}
                   </button>
                   <button
                     type="button"
@@ -406,57 +410,89 @@ export function SchedulesClient({
           </p>
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-[var(--radius-lg)] border border-line bg-surface">
-          <table className="w-full text-left text-xs">
-            <caption className="sr-only">Scheduled task execution history</caption>
-            <thead>
-              <tr className="border-b border-line text-muted">
-                <th scope="col" className="px-4 py-3">Task</th>
-                <th scope="col" className="px-4 py-3">Status</th>
-                <th scope="col" className="px-4 py-3">Started</th>
-                <th scope="col" className="px-4 py-3">Duration</th>
-                <th scope="col" className="px-4 py-3">Summary / error</th>
-                <th scope="col" className="px-4 py-3">Notebook</th>
-              </tr>
-            </thead>
-            <tbody>
-              {runs.map((run) => (
-                <tr key={run.id} className="border-b border-line/60 align-top">
-                  <td className="max-w-[160px] truncate px-4 py-3 text-ink">
+        <>
+          <div className="space-y-3 md:hidden">
+            {runs.map((run) => (
+              <div
+                key={run.id}
+                className="space-y-2 rounded-[var(--radius-lg)] border border-line bg-surface p-4 shadow-paper"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="truncate text-sm font-semibold text-ink">
                     {taskTitles.get(run.taskId) ?? "Deleted schedule"}
-                  </td>
-                  <td className="px-4 py-3">
-                    <StatusPill status={run.status} />
-                  </td>
-                  <td className="whitespace-nowrap px-4 py-3 text-ink-soft">
-                    {formatDateTime(run.startedAt)}
-                  </td>
-                  <td className="whitespace-nowrap px-4 py-3 text-ink-soft">
-                    {durationLabel(run)}
-                  </td>
-                  <td className="max-w-[280px] px-4 py-3">
-                    <p className={run.error ? "text-danger" : "text-ink-soft"}>
-                      {run.error ?? run.summary ?? (run.status === "running" ? "Running…" : "—")}
-                    </p>
-                  </td>
-                  <td className="px-4 py-3">
-                    {run.generatedNotebookId ? (
-                      <Link
-                        href={`/notebook/${run.generatedNotebookId}`}
-                        className="inline-flex items-center gap-1 font-medium text-accent hover:underline"
-                      >
-                        Open
-                        <HugeiconsIcon icon={Ticket01Icon} size={12} />
-                      </Link>
-                    ) : (
-                      <span className="text-muted">—</span>
-                    )}
-                  </td>
+                  </span>
+                  <StatusPill status={run.status} />
+                </div>
+                <p className="text-xs text-muted">
+                  {formatDateTime(run.startedAt)} · {durationLabel(run)}
+                </p>
+                <p className={`text-xs leading-relaxed ${run.error ? "text-danger" : "text-ink-soft"}`}>
+                  {run.error ?? run.summary ?? (run.status === "running" ? "Running…" : "No summary")}
+                </p>
+                {run.generatedNotebookId ? (
+                  <Link
+                    href={`/notebook/${run.generatedNotebookId}`}
+                    className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-[var(--radius-sm)] bg-accent px-3 text-xs font-medium text-white"
+                  >
+                    Open notebook
+                    <HugeiconsIcon icon={Ticket01Icon} size={13} />
+                  </Link>
+                ) : null}
+              </div>
+            ))}
+          </div>
+          <div className="hidden overflow-x-auto rounded-[var(--radius-lg)] border border-line bg-surface md:block">
+            <table className="w-full text-left text-xs">
+              <caption className="sr-only">Scheduled task execution history</caption>
+              <thead>
+                <tr className="border-b border-line text-muted">
+                  <th scope="col" className="px-4 py-3">Task</th>
+                  <th scope="col" className="px-4 py-3">Status</th>
+                  <th scope="col" className="px-4 py-3">Started</th>
+                  <th scope="col" className="px-4 py-3">Duration</th>
+                  <th scope="col" className="px-4 py-3">Summary / error</th>
+                  <th scope="col" className="px-4 py-3">Notebook</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {runs.map((run) => (
+                  <tr key={run.id} className="border-b border-line/60 align-top">
+                    <td className="max-w-[160px] truncate px-4 py-3 font-medium text-ink">
+                      {taskTitles.get(run.taskId) ?? "Deleted schedule"}
+                    </td>
+                    <td className="px-4 py-3">
+                      <StatusPill status={run.status} />
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 text-ink-soft">
+                      {formatDateTime(run.startedAt)}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 text-ink-soft">
+                      {durationLabel(run)}
+                    </td>
+                    <td className="max-w-[280px] px-4 py-3">
+                      <p className={run.error ? "text-danger" : "text-ink-soft"}>
+                        {run.error ?? run.summary ?? (run.status === "running" ? "Running…" : "—")}
+                      </p>
+                    </td>
+                    <td className="px-4 py-3">
+                      {run.generatedNotebookId ? (
+                        <Link
+                          href={`/notebook/${run.generatedNotebookId}`}
+                          className="inline-flex items-center gap-1 font-medium text-accent hover:underline"
+                        >
+                          Open
+                          <HugeiconsIcon icon={Ticket01Icon} size={12} />
+                        </Link>
+                      ) : (
+                        <span className="text-muted">—</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
 
       <ModalShell

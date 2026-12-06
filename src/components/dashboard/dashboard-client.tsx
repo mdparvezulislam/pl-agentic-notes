@@ -15,6 +15,7 @@ import {
   Logout01Icon,
   PauseIcon,
   PlayIcon,
+  RefreshIcon,
   Search01Icon,
   Settings02Icon,
   SparklesIcon,
@@ -334,6 +335,12 @@ export function DashboardClient({
     [notebooks],
   );
 
+  const taskTitles = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const task of tasks) map.set(task.id, task.title);
+    return map;
+  }, [tasks]);
+
   async function handleRename(id: string, title: string) {
     const response = await fetch(`/api/notebooks/${id}`, {
       method: "PATCH",
@@ -426,8 +433,11 @@ export function DashboardClient({
         toast.success(action === "pause" ? "শিডিউল বিরত করা হয়েছে।" : "শিডিউল চালু হয়েছে।");
       }
 
-      // Refetch both tasks and runs so Run Now always refreshes the history.
-      await refreshSchedules();
+      // Refetch tasks, runs, and newly created notebooks cleanly.
+      await Promise.all([
+        refreshSchedules(),
+        action === "run_now" ? refreshNotebooks() : Promise.resolve(),
+      ]);
       router.refresh();
     } finally {
       setTaskActionId(null);
@@ -524,6 +534,7 @@ export function DashboardClient({
             <button
               type="button"
               onClick={() => setAgentOpen(true)}
+              aria-label="Open AI Agent"
               className="inline-flex h-11 items-center gap-1.5 rounded-[var(--radius-md)] border border-ai/30 bg-ai-tint px-3 text-sm font-medium text-ai transition-colors hover:bg-ai-tint/70 sm:h-9"
             >
               <HugeiconsIcon icon={SparklesIcon} size={17} />
@@ -930,8 +941,12 @@ export function DashboardClient({
                       disabled={taskActionId !== null}
                       className="inline-flex h-10 items-center gap-1 rounded-[var(--radius-sm)] bg-ai-tint px-3 text-xs font-medium text-ai disabled:opacity-60 sm:h-8 sm:px-2.5"
                     >
-                      <HugeiconsIcon icon={PlayIcon} size={13} />
-                      Run now
+                      <HugeiconsIcon
+                        icon={taskActionId === `${task.id}:run_now` ? RefreshIcon : PlayIcon}
+                        size={13}
+                        className={taskActionId === `${task.id}:run_now` ? "animate-spin" : ""}
+                      />
+                      {taskActionId === `${task.id}:run_now` ? "Running…" : "Run now"}
                     </button>
                     <button
                       type="button"
@@ -971,6 +986,19 @@ export function DashboardClient({
 
         {activeTab === "history" ? (
           <div className="mt-6 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs text-muted">
+                Recent scheduled task runs and generated notebooks
+              </p>
+              <button
+                type="button"
+                onClick={() => void refreshSchedules()}
+                className="inline-flex h-9 items-center gap-1.5 rounded-[var(--radius-sm)] border border-line bg-surface px-2.5 text-xs font-medium text-ink-soft hover:bg-paper-deep sm:h-8"
+              >
+                <HugeiconsIcon icon={RefreshIcon} size={13} />
+                Refresh
+              </button>
+            </div>
             {runs.length === 0 ? (
               <div className="rounded-[var(--radius-lg)] border border-line bg-surface p-8 text-center">
                 <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-ai-tint text-ai">
@@ -982,33 +1010,37 @@ export function DashboardClient({
                 </p>
               </div>
             ) : (
-              runs.map((run) => (
-                <div
-                  key={run.id}
-                  className="flex flex-col justify-between gap-2 rounded-[var(--radius-md)] border border-line bg-surface p-4 sm:flex-row sm:items-center"
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      <StatusPill status={run.status} />
-                      <span className="text-xs text-muted">
-                        {formatDateTime(run.startedAt)} · {durationLabel(run)}
-                      </span>
+              runs.map((run) => {
+                const taskTitle = taskTitles.get(run.taskId) ?? "Scheduled task";
+                return (
+                  <div
+                    key={run.id}
+                    className="flex flex-col justify-between gap-3 rounded-[var(--radius-md)] border border-line bg-surface p-4 sm:flex-row sm:items-center"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="truncate text-sm font-semibold text-ink">{taskTitle}</span>
+                        <StatusPill status={run.status} />
+                        <span className="text-xs text-muted">
+                          {formatDateTime(run.startedAt)} · {durationLabel(run)}
+                        </span>
+                      </div>
+                      <p className={`mt-1 line-clamp-2 text-xs ${run.error ? "text-danger" : "text-ink-soft"}`}>
+                        {run.error ?? run.summary ?? (run.status === "running" ? "Running…" : "No summary")}
+                      </p>
                     </div>
-                    <p className="mt-1 line-clamp-2 text-xs text-ink-soft">
-                      {run.summary ?? run.error ?? (run.status === "running" ? "Running…" : "No summary")}
-                    </p>
+                    {run.generatedNotebookId ? (
+                      <Link
+                        href={`/notebook/${run.generatedNotebookId}`}
+                        className="inline-flex h-10 shrink-0 items-center justify-center gap-1 self-start rounded-[var(--radius-sm)] bg-accent px-3 text-xs font-medium text-white sm:h-8 sm:self-auto"
+                      >
+                        Open notebook
+                        <HugeiconsIcon icon={ArrowRight01Icon} size={13} />
+                      </Link>
+                    ) : null}
                   </div>
-                  {run.generatedNotebookId ? (
-                    <Link
-                      href={`/notebook/${run.generatedNotebookId}`}
-                      className="inline-flex h-8 shrink-0 items-center gap-1 self-start rounded-[var(--radius-sm)] bg-accent px-3 text-xs font-medium text-white sm:self-auto"
-                    >
-                      Open notebook
-                      <HugeiconsIcon icon={ArrowRight01Icon} size={13} />
-                    </Link>
-                  ) : null}
-                </div>
-              ))
+                );
+              })
             )}
           </div>
         ) : null}

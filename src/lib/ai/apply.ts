@@ -13,7 +13,10 @@ import {
   type ElementType,
 } from "@/lib/notebooks/elements";
 import { getPageOrThrow } from "@/lib/notebooks/access";
-import { placeElementsNonOverlapping } from "@/lib/notebooks/placement";
+import {
+  deduplicateCanvasElements,
+  placeElementsNonOverlapping,
+} from "@/lib/notebooks/placement";
 import { PAGE_TEMPLATES } from "@/lib/notebooks/templates";
 import {
   buildInsertLayoutElements,
@@ -491,9 +494,20 @@ export async function applyAgentElements(params: {
   const existing = await loadPageCanvasElements(page.id);
   let zIndex = (existing.at(-1)?.zIndex ?? 0) + 1;
 
-  const incoming = params.items.map((item) =>
+  const builtIncoming = params.items.map((item) =>
     buildElementFromInput(item, { pageId: page.id, zIndex: zIndex++ }),
   );
+  const incoming = deduplicateCanvasElements(builtIncoming, existing);
+  if (incoming.length === 0) {
+    return {
+      ok: true,
+      kind: "elements",
+      pageId: params.pageId,
+      elements: [],
+      pages: [],
+      droppedCount: 0,
+    };
+  }
 
   const { placed, overflowed } = placeElementsNonOverlapping({
     existing,

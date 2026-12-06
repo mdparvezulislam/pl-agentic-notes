@@ -13,7 +13,10 @@ import {
   taskRuns,
 } from "@/db/schema";
 import { getLanguageModel } from "@/lib/ai/provider";
+import { MAX_PAGES_PER_RUN } from "@/lib/ai/budget";
+import { getEnv } from "@/lib/env";
 import { markdownToElements } from "@/lib/notebooks/element-factory";
+import { deduplicateCanvasElements, placeElementsNonOverlapping } from "@/lib/notebooks/placement";
 import { COVER_PRESETS } from "@/lib/notebooks/templates";
 import { assertAndConsume, assertPlanAllows } from "@/lib/quotas";
 import { nextRunAt } from "@/lib/cron/cron-expr";
@@ -249,9 +252,12 @@ function buildSystemPrompt(language: string): string {
   return [
     "You are an autonomous research & study assistant for PL Agentic Notebook.",
     languageInstruction,
-    "Produce a well-structured markdown notebook page: a title, a 2-3 line summary, headings, bullet points and a short 'Sources / Further reading' section when research was provided.",
-    "Never invent facts that are not supported by the research context. Keep it concise (under 900 words).",
-    "Do not output raw HTML or image markdown.",
+    "Produce a cohesive, high-signal markdown notebook note:",
+    "1. One clear `# Title` heading at the top.",
+    "2. A short 2-sentence `> Executive Summary` blockquote highlighting the key takeaway.",
+    "3. Focused `##` sections with concise bullets, structured `- [ ]` action checklists when useful, or a clean Markdown table (`| ... |`) for comparisons/plans.",
+    "4. A short `## Sources / Further reading` section only when research context with real URLs was provided.",
+    "Never repeat the same heading, bullet, or paragraph twice. Never fabricate URLs, stats, or citations not present in the instruction or research context. Keep total length under 900 words and never output raw HTML or image markdown.",
   ].join("\n");
 }
 
@@ -405,7 +411,9 @@ export async function runScheduledTask(
       signal: controller.signal,
     });
 
-    const { model, modelId } = getLanguageModel("haiku");
+    const env = getEnv();
+    const hasPremiumModel = Boolean(env.AI_BASE_URL && env.AI_API_KEY) || Boolean(env.ANTHROPIC_API_KEY);
+    const { model, modelId } = getLanguageModel(hasPremiumModel ? "sonnet" : "haiku");
 
     const researchBlock = research.text
       ? `\n\nResearch context (${research.source}):\n"""\n${research.text}\n"""`
@@ -426,12 +434,15 @@ export async function runScheduledTask(
       });
     }
 
-    // Resolve the target notebook. New-notebook creation respects the plan.
+    // Resolve the target notebook. New-notebook creation respects the plan and
+    // reuses its Page 1 directly so we never leave an empty blank Page 1.
     let notebookId = task.targetNotebookId ?? null;
+    let firstPageId: string | null = null;
     if (task.createNewNotebook) {
       try {
         await assertPlanAllows(task.userId, "create_notebook");
         const createdId = crypto.randomUUID();
+        firstPageId = crypto.randomUUID();
         await db.insert(notebooks).values({
           id: createdId,
           userId: task.userId,
@@ -443,13 +454,14 @@ export async function runScheduledTask(
           pageCount: 1,
         });
         await db.insert(pages).values({
-          id: crypto.randomUUID(),
+          id: firstPageId,
           notebookId: createdId,
           pageNumber: 1,
           template: "lined",
         });
         notebookId = createdId;
       } catch (notebookErr) {
+        firstPageId = null;
         // NOTEBOOK_LIMIT: fall back to the existing target notebook if any.
         if (quotaError(notebookErr)) {
           notebookId = task.targetNotebookId ?? null;
@@ -474,29 +486,56 @@ export async function runScheduledTask(
       });
     }
 
-    // Append a new page using the placement engine (never raw coordinates).
+    const template = "lined";
     const [lastPage] = await db
       .select({ value: max(pages.pageNumber) })
       .from(pages)
       .where(eq(pages.notebookId, notebookId));
 
-    const pageId = crypto.randomUUID();
-    const pageNumber = Number(lastPage?.value ?? 0) + 1;
-    const template = "lined";
-    await db.insert(pages).values({ id: pageId, notebookId, pageNumber, template });
+    let nextNum = Number(lastPage?.value ?? 0) + 1;
+    const pageId = firstPageId ?? crypto.randomUUID();
+    let pageNumber = firstPageId ? 1 : nextNum++;
+    if (!firstPageId) {
+      await db.insert(pages).values({ id: pageId, notebookId, pageNumber, template });
+    }
 
-    const { placed } = markdownToElements({
+    const converted = markdownToElements({
       markdown,
       pageId,
       existing: [],
       template,
     });
 
-    if (placed.length > 0) {
+    const firstPageElements = deduplicateCanvasElements(converted.placed, []);
+    const allElements = [...firstPageElements];
+    let remaining = deduplicateCanvasElements(converted.overflowed, firstPageElements);
+    let pagesWritten = 1;
+
+    while (remaining.length > 0 && pagesWritten < MAX_PAGES_PER_RUN) {
+      const extraPageId = crypto.randomUUID();
+      pageNumber = nextNum++;
+      await db.insert(pages).values({ id: extraPageId, notebookId, pageNumber, template });
+
+      const moved = remaining.map((el) => ({
+        ...el,
+        id: crypto.randomUUID(),
+        pageId: extraPageId,
+      }));
+      const pageResult = placeElementsNonOverlapping({
+        existing: [],
+        incoming: moved,
+        template,
+      });
+      allElements.push(...pageResult.placed);
+      remaining = pageResult.overflowed;
+      pagesWritten++;
+    }
+
+    if (allElements.length > 0) {
       await db.insert(pageElements).values(
-        placed.map((element) => ({
+        allElements.map((element) => ({
           id: element.id,
-          pageId,
+          pageId: element.pageId,
           userId: task.userId,
           type: element.type,
           x: element.x,
@@ -521,7 +560,7 @@ export async function runScheduledTask(
       .update(notebooks)
       .set({
         pageCount: Number(pageCountRow?.value ?? pageNumber),
-        elementCount: sql`${notebooks.elementCount} + ${placed.length}`,
+        elementCount: sql`${notebooks.elementCount} + ${allElements.length}`,
         updatedAt: new Date(),
       })
       .where(eq(notebooks.id, notebookId));
@@ -542,7 +581,7 @@ export async function runScheduledTask(
       mode: "scheduled",
       model: modelId,
       status: "success",
-      pagesWritten: 1,
+      pagesWritten,
       toolCallCount: research.source === "none" ? 0 : 1,
       finishedAt: new Date(),
     });
