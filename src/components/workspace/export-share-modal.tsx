@@ -7,6 +7,7 @@ import {
   Cancel01Icon,
   Copy01Icon,
   Download04Icon,
+  File02Icon,
   Link01Icon,
   Loading03Icon,
   Mail01Icon,
@@ -16,14 +17,19 @@ import {
 } from "@hugeicons/core-free-icons";
 import { toast } from "sonner";
 import { useNotebookDoc } from "@/store/use-notebook-doc";
+import { PrintableNotebook } from "@/components/workspace/printable-notebook";
 import {
   EXPORT_KIND_LABEL,
   exportProgressPercent,
+  formatFileSize,
+  getExportProfile,
   pageImageFileName,
   pagesZipFileName,
   pdfFileName,
+  singlePageJpgFileName,
   singlePagePngFileName,
   type ExportKind,
+  type ExportPreset,
 } from "@/lib/notebooks/export-utils";
 import type {
   CollaboratorRole,
@@ -92,6 +98,32 @@ async function waitForFrames(count: number): Promise<void> {
   for (let i = 0; i < count; i++) await nextFrame();
 }
 
+async function waitForImages(root: HTMLElement, timeoutMs = 2000): Promise<void> {
+  const imgs = Array.from(root.querySelectorAll<HTMLImageElement>("img"));
+  const pending = imgs.filter((img) => !img.complete);
+  if (pending.length === 0) return;
+  await Promise.race([
+    Promise.all(
+      pending.map(
+        (img) =>
+          new Promise<void>((resolve) => {
+            const done = () => resolve();
+            img.addEventListener("load", done, { once: true });
+            img.addEventListener("error", done, { once: true });
+          }),
+      ),
+    ),
+    delay(timeoutMs),
+  ]);
+}
+
+function estimateDataUrlBytes(dataUrl: string): number {
+  const commaIdx = dataUrl.indexOf(",");
+  if (commaIdx === -1) return 0;
+  const base64 = dataUrl.slice(commaIdx + 1);
+  return Math.round((base64.length * 3) / 4);
+}
+
 function cssVar(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 }
@@ -152,7 +184,7 @@ function triggerDownload(href: string, fileName: string, revoke = false) {
 }
 
 export function ExportShareModal({ open, onClose }: ExportShareModalProps) {
-  const { notebookId, notebookTitle, pages, activePageId, setActivePage } = useNotebookDoc();
+  const { notebookId, notebookTitle, pages, elementsByPage, setActivePage } = useNotebookDoc();
 
   const [tab, setTab] = useState<"share" | "export">("share");
 
@@ -175,6 +207,9 @@ export function ExportShareModal({ open, onClose }: ExportShareModalProps) {
 
   // ── Export state ────────────────────────────────────────────────────────
   const [exporting, setExporting] = useState<ExportProgressState | null>(null);
+  const [exportPreset, setExportPreset] = useState<ExportPreset>("compact");
+  const [lightPaperForPrint, setLightPaperForPrint] = useState(true);
+  const [printingActive, setPrintingActive] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
 
   const dialogRef = useRef<HTMLDivElement | null>(null);
@@ -401,15 +436,42 @@ export function ExportShareModal({ open, onClose }: ExportShareModalProps) {
     }
   }
 
-  /**
-   * Capture the page at its natural size, independent of the workspace zoom.
-   * Editing chrome is hidden through `body.is-exporting`; the zoom transform is
-   * temporarily neutralised and always restored.
-   */
-  async function captureCurrentPage(signal: AbortSignal): Promise<string> {
-    const node = findPageSurface();
-    if (!node) throw new Error("The page is still loading. Try again in a moment.");
+  async function switchToPageAndSettle(
+    targetPageId: string,
+    signal: AbortSignal,
+  ): Promise<HTMLElement> {
+    if (useNotebookDoc.getState().activePageId !== targetPageId) {
+      setActivePage(targetPageId);
+    }
+    const deadline = performance.now() + 3000;
+    let node = findPageSurface();
+    while (node?.dataset.pageId !== targetPageId && performance.now() < deadline) {
+      if (signal.aborted) throw new DOMException("Export cancelled", "AbortError");
+      await delay(25);
+      node = findPageSurface();
+    }
+    if (!node || node.dataset.pageId !== targetPageId) {
+      throw new Error("The page took too long to render. Try again.");
+    }
+    await waitForFrames(3);
+    await waitForImages(node);
+    await waitForFrames(1);
+    return node;
+  }
 
+  /**
+   * Capture a settled page surface at its natural 794×1123 size, independent
+   * of workspace zoom, outputting an opaque JPEG (tiny A4 print PDF / JPG)
+   * or lossless PNG depending on `outputFormat`.
+   */
+  async function capturePageDataUrl(
+    node: HTMLElement,
+    outputFormat: "jpeg" | "png",
+    pixelRatio: number,
+    quality: number,
+    forceLightPaper: boolean,
+    signal: AbortSignal,
+  ): Promise<string> {
     const zoomLayer = findZoomLayer(node);
     const previousNodeTransform = node.style.transform;
     const previousNodeOrigin = node.style.transformOrigin;
@@ -418,6 +480,11 @@ export function ExportShareModal({ open, onClose }: ExportShareModalProps) {
     if (zoomLayer) zoomLayer.style.transform = "none";
     node.style.transform = "none";
     document.body.classList.add("is-exporting");
+    if (forceLightPaper) {
+      document.body.dataset.lightPaper = "1";
+    } else {
+      delete document.body.dataset.lightPaper;
+    }
 
     try {
       if (document.fonts && typeof document.fonts.ready?.then === "function") {
@@ -427,18 +494,18 @@ export function ExportShareModal({ open, onClose }: ExportShareModalProps) {
       if (signal.aborted) throw new DOMException("Export cancelled", "AbortError");
 
       const computed = getComputedStyle(node);
-      const backgroundColor =
-        computed.backgroundColor && computed.backgroundColor !== "rgba(0, 0, 0, 0)"
-          ? computed.backgroundColor
-          : cssVar("--surface") || cssVar("--canvas-paper") || "transparent";
+      const rawBg =
+        forceLightPaper
+          ? "#ffffff"
+          : computed.backgroundColor && computed.backgroundColor !== "rgba(0, 0, 0, 0)"
+            ? computed.backgroundColor
+            : cssVar("--surface") || cssVar("--canvas-paper") || "#fffdf8";
 
-      // Dynamic import: keeps the heavy capture stack out of the initial
-      // workspace bundle and out of server rendering.
-      const { toPng } = await import("html-to-image");
-      return await toPng(node, {
-        pixelRatio: 2,
+      const { toCanvas } = await import("html-to-image");
+      const captured = await toCanvas(node, {
+        pixelRatio,
         cacheBust: true,
-        backgroundColor,
+        backgroundColor: rawBg,
         style: { transform: "none", transformOrigin: "top left", boxShadow: "none" },
         filter: (domNode: HTMLElement) => {
           if (!domNode?.hasAttribute) return true;
@@ -447,24 +514,80 @@ export function ExportShareModal({ open, onClose }: ExportShareModalProps) {
           return true;
         },
       });
+
+      if (outputFormat === "png") {
+        return captured.toDataURL("image/png");
+      }
+
+      // Composite onto an opaque paper canvas before JPEG encoding so semi-transparent
+      // grid/borders never darken against an uninitialized alpha buffer.
+      const opaque = document.createElement("canvas");
+      opaque.width = captured.width;
+      opaque.height = captured.height;
+      const ctx = opaque.getContext("2d");
+      if (!ctx) return captured.toDataURL("image/jpeg", quality);
+      ctx.fillStyle = rawBg;
+      ctx.fillRect(0, 0, opaque.width, opaque.height);
+      ctx.drawImage(captured, 0, 0);
+      return opaque.toDataURL("image/jpeg", quality);
     } finally {
       document.body.classList.remove("is-exporting");
+      delete document.body.dataset.lightPaper;
       node.style.transform = previousNodeTransform;
       node.style.transformOrigin = previousNodeOrigin;
       if (zoomLayer) zoomLayer.style.transform = previousZoomTransform ?? "";
     }
   }
 
-  async function buildPdf(images: string[], fileName: string) {
+  async function buildPdf(images: string[], fileName: string): Promise<number> {
     const { jsPDF } = await import("jspdf");
-    const pdf = new jsPDF({ orientation: "portrait", unit: "pt", format: "a4" });
+    const pdf = new jsPDF({
+      orientation: "portrait",
+      unit: "pt",
+      format: "a4",
+      compress: true,
+    });
+    pdf.setProperties({
+      title: notebookTitle || "PL Agentic Notebook",
+      creator: "PL Agentic Notebook",
+    });
     const width = pdf.internal.pageSize.getWidth();
     const height = pdf.internal.pageSize.getHeight();
     images.forEach((dataUrl, index) => {
-      if (index > 0) pdf.addPage();
-      pdf.addImage(dataUrl, "PNG", 0, 0, width, height);
+      if (index > 0) pdf.addPage("a4", "portrait");
+      const imgType = dataUrl.startsWith("data:image/png") ? "PNG" : "JPEG";
+      pdf.addImage(dataUrl, imgType, 0, 0, width, height, undefined, "FAST");
     });
-    pdf.save(fileName);
+    const blob = pdf.output("blob");
+    const objectUrl = URL.createObjectURL(blob);
+    triggerDownload(objectUrl, fileName, true);
+    return blob.size;
+  }
+
+  async function handlePrintA4() {
+    if (exporting || pages.length === 0) return;
+    setPrintingActive(true);
+    try {
+      if (document.fonts && typeof document.fonts.ready?.then === "function") {
+        await document.fonts.ready;
+      }
+      await waitForFrames(3);
+      const printRoot = document.getElementById("print-notebook-root");
+      if (printRoot) await waitForImages(printRoot, 2500);
+      await waitForFrames(1);
+
+      const cleanup = () => {
+        setPrintingActive(false);
+        window.removeEventListener("afterprint", cleanup);
+      };
+      window.addEventListener("afterprint", cleanup, { once: true });
+      window.print();
+      // Fallback cleanup in case a browser does not fire `afterprint` reliably.
+      window.setTimeout(cleanup, 1500);
+    } catch {
+      setPrintingActive(false);
+      toast.error("Could not open A4 print preview.");
+    }
   }
 
   async function runExport(kind: ExportKind) {
@@ -474,13 +597,21 @@ export function ExportShareModal({ open, onClose }: ExportShareModalProps) {
       return;
     }
 
+    const orderedPages = [...pages].sort((a, b) => a.pageNumber - b.pageNumber);
     const isWholeNotebook = kind === "zip-png" || kind === "notebook-pdf";
-    const currentPage = pages.find((page) => page.id === activePageId) ?? pages[0];
-    const targets = isWholeNotebook ? pages : [currentPage];
+    const originalPageId = useNotebookDoc.getState().activePageId;
+    const currentPage =
+      orderedPages.find((page) => page.id === originalPageId) ?? orderedPages[0];
+    const targets = isWholeNotebook ? orderedPages : [currentPage];
+
+    const profile = getExportProfile(exportPreset);
+    const isPdfKind = kind === "current-pdf" || kind === "notebook-pdf";
+    const captureFormat: "jpeg" | "png" =
+      isPdfKind || profile.imageExt === "jpg" ? "jpeg" : "png";
+    const captureQuality = isPdfKind ? profile.pdfJpegQuality : profile.imageQuality;
 
     const controller = new AbortController();
     abortRef.current = controller;
-    const originalPageId = activePageId;
     const scrollSnapshot = captureScrollSnapshot();
 
     setExporting({
@@ -488,7 +619,7 @@ export function ExportShareModal({ open, onClose }: ExportShareModalProps) {
       page: 0,
       total: targets.length,
       percent: 0,
-      label: "Preparing export… / এক্সপোর্ট প্রস্তুত হচ্ছে…",
+      label: "Preparing A4 export… / এক্সপোর্ট প্রস্তুত হচ্ছে…",
     });
 
     const images: Array<{ pageNumber: number; dataUrl: string }> = [];
@@ -506,19 +637,19 @@ export function ExportShareModal({ open, onClose }: ExportShareModalProps) {
           label: `Rendering page ${index + 1} of ${targets.length}…`,
         });
 
-        if (page.id !== activePageId) {
-          setActivePage(page.id);
-          await waitForFrames(2);
-          await delay(120);
-        }
-
         try {
-          const dataUrl = await captureCurrentPage(controller.signal);
+          const settledSurface = await switchToPageAndSettle(page.id, controller.signal);
+          const dataUrl = await capturePageDataUrl(
+            settledSurface,
+            captureFormat,
+            profile.pixelRatio,
+            captureQuality,
+            lightPaperForPrint,
+            controller.signal,
+          );
           images.push({ pageNumber: index + 1, dataUrl });
         } catch (err) {
           if (isAbortError(err)) throw err;
-          // A single bad page (e.g. a cross-origin image that cannot be
-          // inlined) must not lose the rest of the export.
           failedPages.push(index + 1);
         }
 
@@ -535,35 +666,50 @@ export function ExportShareModal({ open, onClose }: ExportShareModalProps) {
       if (images.length === 0) throw new Error("No page could be captured. Try again.");
 
       let fileName: string;
+      let exportedBytes = 0;
       if (kind === "current-png") {
-        fileName = singlePagePngFileName(notebookTitle);
+        fileName =
+          captureFormat === "png"
+            ? singlePagePngFileName(notebookTitle)
+            : singlePageJpgFileName(notebookTitle);
+        exportedBytes = estimateDataUrlBytes(images[0].dataUrl);
         triggerDownload(images[0].dataUrl, fileName);
       } else if (kind === "current-pdf") {
         fileName = pdfFileName(notebookTitle, "page");
-        await buildPdf([images[0].dataUrl], fileName);
+        exportedBytes = await buildPdf([images[0].dataUrl], fileName);
       } else if (kind === "zip-png") {
         fileName = pagesZipFileName(notebookTitle);
         const JSZip = (await import("jszip")).default;
         const zip = new JSZip();
         images.forEach((image) => {
           const base64 = image.dataUrl.split(",")[1] ?? "";
-          zip.file(pageImageFileName(image.pageNumber - 1), base64, { base64: true });
+          zip.file(pageImageFileName(image.pageNumber - 1, profile.imageExt), base64, {
+            base64: true,
+          });
         });
-        const blob = await zip.generateAsync({ type: "blob" });
+        const blob = await zip.generateAsync({
+          type: "blob",
+          compression: "DEFLATE",
+          compressionOptions: { level: 9 },
+        });
+        exportedBytes = blob.size;
         const objectUrl = URL.createObjectURL(blob);
         triggerDownload(objectUrl, fileName, true);
       } else {
         fileName = pdfFileName(notebookTitle, "notebook");
-        await buildPdf(
+        exportedBytes = await buildPdf(
           images.map((image) => image.dataUrl),
           fileName,
         );
       }
 
+      const sizeNote = exportedBytes > 0 ? ` (${formatFileSize(exportedBytes)})` : "";
       if (failedPages.length > 0) {
-        toast(`Saved ${fileName}. Skipped page${failedPages.length > 1 ? "s" : ""} ${failedPages.join(", ")}.`);
+        toast(
+          `Saved ${fileName}${sizeNote}. Skipped page${failedPages.length > 1 ? "s" : ""} ${failedPages.join(", ")}.`,
+        );
       } else {
-        toast.success(`Saved ${fileName}`);
+        toast.success(`Saved ${fileName}${sizeNote}`);
       }
     } catch (err) {
       if (isAbortError(err)) {
@@ -573,9 +719,12 @@ export function ExportShareModal({ open, onClose }: ExportShareModalProps) {
       }
     } finally {
       document.body.classList.remove("is-exporting");
+      delete document.body.dataset.lightPaper;
       abortRef.current = null;
       setExporting(null);
-      if (isWholeNotebook && originalPageId) setActivePage(originalPageId);
+      if (isWholeNotebook && originalPageId && useNotebookDoc.getState().activePageId !== originalPageId) {
+        setActivePage(originalPageId);
+      }
       restoreScrollSnapshot(scrollSnapshot);
       window.requestAnimationFrame(() => restoreScrollSnapshot(scrollSnapshot));
     }
@@ -954,12 +1103,44 @@ export function ExportShareModal({ open, onClose }: ExportShareModalProps) {
               aria-labelledby="share-export-tab-export"
               className="space-y-3"
             >
-              <p className="text-xs text-ink-soft">
-                Exports render at 2× resolution and include template backgrounds.
-                <span lang="bn" className="mt-0.5 block">
-                  এক্সপোর্টে টেমপ্লেট ব্যাকগ্রাউন্ড ও সব লেখা অন্তর্ভুক্ত থাকে।
-                </span>
-              </p>
+              <div className="space-y-2 rounded-[var(--radius-md)] border border-line bg-paper p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-ink">Quality &amp; File Size</span>
+                  <div role="group" aria-label="Export quality preset" className="flex gap-1 rounded-[var(--radius-sm)] border border-line bg-surface p-0.5">
+                    {(
+                      [
+                        ["compact", "Compact (Small)"],
+                        ["hd", "Print A4 HD"],
+                      ] as const
+                    ).map(([presetKey, presetLabel]) => (
+                      <button
+                        key={presetKey}
+                        type="button"
+                        aria-pressed={exportPreset === presetKey}
+                        disabled={exportDisabled}
+                        onClick={() => setExportPreset(presetKey)}
+                        className={`rounded-[calc(var(--radius-sm)-2px)] px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                          exportPreset === presetKey
+                            ? "bg-accent text-white"
+                            : "text-ink-soft hover:bg-paper-deep"
+                        }`}
+                      >
+                        {presetLabel}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <label className="flex cursor-pointer items-center justify-between gap-2 pt-0.5 text-xs text-ink-soft">
+                  <span lang="bn">প্রিন্টের জন্য সাদা কাগজ ব্যবহার করুন (White A4 paper)</span>
+                  <input
+                    type="checkbox"
+                    checked={lightPaperForPrint}
+                    disabled={exportDisabled}
+                    onChange={(event) => setLightPaperForPrint(event.target.checked)}
+                    className="h-4 w-4 accent-[var(--accent)]"
+                  />
+                </label>
+              </div>
 
               {exporting ? (
                 <div className="space-y-3 rounded-[var(--radius-md)] border border-line bg-paper p-4">
@@ -998,12 +1179,32 @@ export function ExportShareModal({ open, onClose }: ExportShareModalProps) {
                 </div>
               ) : (
                 <div className="space-y-2">
+                  <button
+                    type="button"
+                    disabled={exportDisabled}
+                    onClick={() => void handlePrintA4()}
+                    className="flex w-full items-center justify-between gap-3 rounded-[var(--radius-md)] border border-ai/40 bg-ai-tint/40 px-4 py-3 text-left text-sm font-medium text-ink transition-colors hover:border-ai disabled:opacity-50"
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <HugeiconsIcon icon={File02Icon} size={17} strokeWidth={1.8} className="shrink-0 text-ai" />
+                      <span className="min-w-0">
+                        <span className="block truncate font-semibold">Print A4 / Save Vector PDF</span>
+                        <span lang="bn" className="block truncate text-[11px] text-ink-soft">
+                          A4 কাগজে প্রিন্ট করুন বা সিলেক্টেবল ভেক্টর PDF সেভ করুন (সব পেজ)
+                        </span>
+                      </span>
+                    </span>
+                    <span className="shrink-0 rounded bg-surface px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-ai">
+                      A4 Vector
+                    </span>
+                  </button>
+
                   {(
                     [
-                      ["current-png", "PNG"],
-                      ["current-pdf", "PDF"],
-                      ["zip-png", "ZIP"],
-                      ["notebook-pdf", "PDF"],
+                      ["notebook-pdf", "A4 PDF"],
+                      ["current-pdf", "A4 PDF"],
+                      ["zip-png", exportPreset === "compact" ? "ZIP JPG" : "ZIP PNG"],
+                      ["current-png", exportPreset === "compact" ? "JPG" : "PNG"],
                     ] as const
                   ).map(([kind, badge]) => (
                     <button
@@ -1023,8 +1224,8 @@ export function ExportShareModal({ open, onClose }: ExportShareModalProps) {
                     </button>
                   ))}
                   <p className="pt-1 text-[11px] text-muted">
-                    {pages.length} {pages.length === 1 ? "page" : "pages"} in this notebook. Whole-notebook
-                    exports use A4 portrait, one page per notebook page.
+                    {pages.length} {pages.length === 1 ? "page" : "pages"} in this notebook · Strict A4 portrait
+                    (1 notebook page = 1 A4 sheet), ordered Page 1 to Page {pages.length}.
                   </p>
                 </div>
               )}
@@ -1041,6 +1242,13 @@ export function ExportShareModal({ open, onClose }: ExportShareModalProps) {
           </p>
         </div>
       </div>
+      {printingActive && (
+        <PrintableNotebook
+          pages={pages}
+          elementsByPage={elementsByPage}
+          lightPaper={lightPaperForPrint}
+        />
+      )}
     </div>
   );
 }

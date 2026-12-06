@@ -248,6 +248,7 @@ function RichEditableSurface({
 }: RichEditableSurfaceProps) {
   const editorRef = useRef<HTMLDivElement | null>(null);
   const lastSigRef = useRef<string>("");
+  const lastReportedRef = useRef<string>("");
 
   const hasPerRunStyling = Boolean(
     runs &&
@@ -280,11 +281,28 @@ function RichEditableSurface({
     if (!root || !onTextSelectionChange) return;
     const offsets = computeSelectionOffsets(root);
     if (offsets && offsets.end > offsets.start) {
+      const key = `${elementId}:${offsets.start}:${offsets.end}`;
+      if (key === lastReportedRef.current) return;
+      lastReportedRef.current = key;
       onTextSelectionChange({ elementId, start: offsets.start, end: offsets.end });
     } else if (document.activeElement === root) {
+      if (lastReportedRef.current === "") return;
+      lastReportedRef.current = "";
       onTextSelectionChange(null);
     }
   }, [elementId, onTextSelectionChange]);
+
+  useEffect(() => {
+    const onSelectionChange = () => {
+      const root = editorRef.current;
+      if (!root) return;
+      if (document.activeElement === root) {
+        reportSelection();
+      }
+    };
+    document.addEventListener("selectionchange", onSelectionChange);
+    return () => document.removeEventListener("selectionchange", onSelectionChange);
+  }, [reportSelection]);
 
   return (
     <div className="relative h-full w-full">

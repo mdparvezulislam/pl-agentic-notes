@@ -216,6 +216,56 @@ body.is-exporting [data-page-surface] {
   box-shadow: none !important;
 }
 
+body.is-exporting[data-light-paper="1"] [data-page-surface],
+#print-notebook-root[data-light-paper="1"] .print-a4-page {
+  --canvas-paper: #ffffff;
+  --canvas-ink: #1b1712;
+  --surface: #fffdf8;
+  --paper: #f9f5ec;
+  --paper-deep: #ede6d6;
+  --ink: #1b1712;
+  --ink-soft: #4a4239;
+  --muted: #6e6459;
+  --line: rgba(27, 23, 18, 0.14);
+  --line-strong: rgba(27, 23, 18, 0.24);
+}
+
+@page {
+  size: A4 portrait;
+  margin: 0;
+}
+
+@media print {
+  html,
+  body {
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+  }
+
+  body.has-print-root > *:not(#print-notebook-root) {
+    display: none !important;
+  }
+
+  #print-notebook-root {
+    display: block !important;
+  }
+
+  .print-a4-page {
+    width: 794px !important;
+    height: 1123px !important;
+    page-break-after: always;
+    break-after: page;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .print-a4-page:last-child {
+    page-break-after: auto;
+    break-after: auto;
+  }
+}
+
 /* Animated status dots used by AI/browser surfaces. */
 @keyframes pan-pulse {
   0%, 100% { opacity: 1; }

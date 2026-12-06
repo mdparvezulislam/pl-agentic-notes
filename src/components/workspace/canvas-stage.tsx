@@ -1353,6 +1353,7 @@ export function CanvasStage() {
           <div
             id="canvas-page-stage"
             data-page-surface="1"
+            data-page-id={activePage.id}
             ref={stageRef}
             onPointerDown={handleStagePointerDown}
             onPointerMove={handlePointerMove}

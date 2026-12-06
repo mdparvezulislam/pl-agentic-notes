@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
   exportProgressPercent,
+  formatFileSize,
+  getExportProfile,
   pageImageFileName,
   pagesZipFileName,
   pdfFileName,
   sanitizeFileBaseName,
+  singlePageJpgFileName,
   singlePagePngFileName,
 } from "@/lib/notebooks/export-utils";
 
@@ -37,6 +40,19 @@ describe("export file names", () => {
     expect(pagesZipFileName("My Notebook")).toBe("My Notebook-pages.zip");
     expect(pdfFileName("My Notebook", "page")).toBe("My Notebook-page.pdf");
     expect(pdfFileName("My Notebook", "notebook")).toBe("My Notebook.pdf");
+    expect(singlePageJpgFileName("My Notebook")).toBe("My Notebook-page.jpg");
+    expect(pageImageFileName(0, "jpg")).toBe("page-001.jpg");
+  });
+
+  it("provides compact and print-hd export profiles and byte size formatting", () => {
+    const compact = getExportProfile("compact");
+    const hd = getExportProfile("hd");
+    expect(compact.pixelRatio).toBeLessThan(hd.pixelRatio);
+    expect(compact.pdfJpegQuality).toBeLessThan(hd.pdfJpegQuality);
+    expect(compact.imageExt).toBe("jpg");
+    expect(hd.imageExt).toBe("png");
+    expect(formatFileSize(145000)).toBe("142 KB");
+    expect(formatFileSize(2 * 1024 * 1024)).toBe("2.00 MB");
   });
 });
 
