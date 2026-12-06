@@ -21,6 +21,7 @@ import { PAGE_TEMPLATES } from "@/lib/notebooks/templates";
 import {
   buildInsertLayoutElements,
   positionLayoutInPageSpace,
+  splitLayoutOverflowPages,
   type LayoutSlotValues,
 } from "@/lib/notebooks/insert-layouts";
 import {
@@ -642,13 +643,14 @@ export async function applyAgentLayout(params: {
   let finalElements: CanvasElement[] = placed;
 
   const pageBudget = Math.max(0, MAX_PAGES_PER_RUN - (params.pagesAlreadyCreated ?? 0));
+  let nextPageNum = await nextPageNumber(params.notebookId);
+
   if (needsNewPage && pageBudget > 0) {
     const newPageId = crypto.randomUUID();
-    const pageNumber = await nextPageNumber(params.notebookId);
     createdPages.push({
       id: newPageId,
       notebookId: params.notebookId,
-      pageNumber,
+      pageNumber: nextPageNum++,
       template: page.template,
       version: 1,
     });
@@ -659,6 +661,37 @@ export async function applyAgentLayout(params: {
       pageId: newPageId,
       zIndex: idx + 1,
     }));
+  }
+
+  // If a filled template still overflows a single A4 page, split cleanly onto overflow page(s)
+  // rather than clipping the bottom elements at 1123 px.
+  const chunks = splitLayoutOverflowPages(finalElements);
+  if (chunks.length > 1) {
+    const remainingBudget = Math.max(0, pageBudget - createdPages.length);
+    const [firstChunk, ...extraChunks] = chunks;
+    const expanded: CanvasElement[] = [...(firstChunk ?? [])];
+    for (const chunk of extraChunks.slice(0, remainingBudget)) {
+      const overflowPageId = crypto.randomUUID();
+      createdPages.push({
+        id: overflowPageId,
+        notebookId: params.notebookId,
+        pageNumber: nextPageNum++,
+        template: page.template,
+        version: 1,
+      });
+      targetPageId = overflowPageId;
+      chunk.forEach((item, idx) => {
+        expanded.push({
+          ...item,
+          id: crypto.randomUUID(),
+          pageId: overflowPageId,
+          zIndex: idx + 1,
+        });
+      });
+    }
+    if (extraChunks.length > 0 && remainingBudget > 0) {
+      finalElements = expanded;
+    }
   }
 
   await db.transaction(async (tx) => {

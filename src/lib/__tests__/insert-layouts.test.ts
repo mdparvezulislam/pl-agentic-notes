@@ -7,6 +7,7 @@ import {
   buildInsertLayoutElements,
   findNextSpaceY,
   positionLayoutInPageSpace,
+  splitLayoutOverflowPages,
 } from "@/lib/notebooks/insert-layouts";
 import {
   LAYOUT_GUIDES,
@@ -189,5 +190,57 @@ describe("insert-layouts", () => {
     expect(prompt).toContain("texts[2]");
     expect(prompt).toContain("texts[3]");
     expect(prompt).toContain("6 December 2026");
+  });
+
+  it("reflows tall slotValues without overlap and splits overflow cleanly across A4 pages", () => {
+    const built = buildInsertLayoutElements("bd_modern_cv", "page-cv", 1, "agent", undefined, {
+      heading: "PARVEZ — Senior Digital Marketing Executive",
+      texts: [
+        "Phone: +880 1711-234567 | Email: flparvez23@gmail.com | Location: Mirpur-10, Dhaka-1216 | Portfolio: linkedin.com/in/parvez",
+        "Results-driven Digital Marketing Executive with 4+ years of experience scaling Meta Ads, Google Ads, SEO, and conversion funnels for high-growth Bangladeshi e-commerce and ed-tech brands.",
+        "TECHNICAL SKILLS: Meta Ads Manager, Google Ads (Search/Display/Video), SEO, GA4, GTM, Shopify, WordPress.\nTOOLS & SOFTWARE: Looker Studio, Canva, MS Excel, Mailchimp, Figma.\nSOFT SKILLS: Leadership, Strategic Planning, Data Analysis, Budget Optimization.\nLANGUAGES: English (Professional Proficiency), Bangla (Native).",
+        "PERSONAL DETAILS & REFERENCE\nFather: Md. Rafiqul Islam | Mother: Parvin Begum | DOB: 15 Oct 2000 | Nationality: Bangladeshi\nReference: Tariqul Islam, Senior Marketing Manager, TechVision BD Ltd.\nDate: 06 Dec 2026 | Signature: _______________",
+      ],
+      lists: [
+        {
+          items: [
+            { text: "Digital Marketing Specialist — TechVision BD Ltd. (2024–Present): Managed BDT 1.2M+ monthly Meta & Google Ads budgets, achieving 4.3x ROAS and 38% lower CPA." },
+            { text: "SEO & Social Media Associate — Creative Wave Media (2022–2024): Grew organic search traffic by 145% and launched automated lead-gen funnels." },
+            { text: "Junior Growth Marketer — E-Com Solutions BD (2021–2022): Executed A/B tested ad creatives and weekly KPI dashboards." },
+          ],
+        },
+        {
+          items: [
+            { text: "Q4 Mega Sales Campaign 2025: Scaled Meta & TikTok ad funnel driving BDT 8.5M in revenue with 4.1x ROAS within 15 days." },
+            { text: "SEO & Organic Growth Project: Boosted organic domain traffic by 120% in 6 months through technical audit and link building." },
+            { text: "App Install Campaign: Delivered 100,000+ app installs at BDT 14 CPI for a leading Bangladeshi ed-tech platform." },
+          ],
+        },
+      ],
+      tables: [
+        {
+          rows: [
+            ["Degree / Exam", "Institution / Board", "Major / Group", "Passing Year", "CGPA / Result"],
+            ["BBA (Honours)", "University of Dhaka", "Marketing", "2022", "3.68 / 4.00"],
+            ["HSC", "Dhaka College (Dhaka Board)", "Business Studies", "2018", "5.00 / 5.00"],
+            ["SSC", "Government Laboratory High School", "Business Studies", "2016", "5.00 / 5.00"],
+          ],
+        },
+      ],
+    });
+
+    for (let i = 0; i < built.length; i++) {
+      for (let j = i + 1; j < built.length; j++) {
+        expect(boxesOverlap(built[i]!, built[j]!, 2)).toBe(false);
+      }
+    }
+
+    const pages = splitLayoutOverflowPages(built);
+    expect(pages.length).toBeGreaterThanOrEqual(1);
+    for (const pageChunk of pages) {
+      for (const el of pageChunk) {
+        expect(el.y + el.height).toBeLessThanOrEqual(PAGE_HEIGHT - 32);
+      }
+    }
   });
 });
