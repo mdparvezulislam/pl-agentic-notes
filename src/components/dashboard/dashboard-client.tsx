@@ -246,6 +246,7 @@ export function DashboardClient({
   const [createOpen, setCreateOpen] = useState(false);
   const [agentOpen, setAgentOpen] = useState(false);
   const [avatarOpen, setAvatarOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const [whatsNewOpen, setWhatsNewOpen] = useState(false);
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const [upgradeReason, setUpgradeReason] = useState<string | null>(null);
@@ -262,6 +263,7 @@ export function DashboardClient({
   // clock and the visitor's clock are usually in different time zones, and a
   // server/client mismatch here would break hydration.
   useEffect(() => {
+    router.prefetch("/login");
     const hour = new Date().getHours();
     setGreeting(
       hour < 5 ? "শুভ রাত" : hour < 12 ? "শুভ সকাল" : hour < 16 ? "শুভ অপরাহ্ন" : hour < 20 ? "শুভ সন্ধ্যা" : "শুভ রাত",
@@ -473,11 +475,15 @@ export function DashboardClient({
   }
 
   async function handleSignOut() {
-    // `signOut` clears the session cookie; the login page then renders straight
-    // away. The old `router.refresh()` re-rendered the dashboard we were
-    // leaving, which added a full server pass to every sign-out.
-    await authClient.signOut();
-    router.replace("/login");
+    if (signingOut) return;
+    setSigningOut(true);
+    try {
+      await authClient.signOut().catch(() => undefined);
+    } finally {
+      setAvatarOpen(false);
+      router.replace("/login");
+      router.refresh();
+    }
   }
 
   const initials = user.name
@@ -627,11 +633,12 @@ export function DashboardClient({
                   <button
                     type="button"
                     role="menuitem"
+                    disabled={signingOut}
                     onClick={handleSignOut}
-                    className="flex w-full items-center gap-2 rounded-[var(--radius-sm)] px-2.5 py-2 text-left text-xs font-medium text-danger hover:bg-danger/10"
+                    className="flex w-full items-center gap-2 rounded-[var(--radius-sm)] px-2.5 py-2 text-left text-xs font-medium text-danger hover:bg-danger/10 disabled:opacity-60"
                   >
                     <HugeiconsIcon icon={Logout01Icon} size={15} />
-                    <span>Sign out</span>
+                    <span>{signingOut ? "Signing out…" : "Sign out"}</span>
                   </button>
                 </div>
               ) : null}

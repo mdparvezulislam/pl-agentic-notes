@@ -1,6 +1,29 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type TextareaHTMLAttributes,
+} from "react";
+
+function AutoGrowTextarea({
+  value,
+  ...props
+}: TextareaHTMLAttributes<HTMLTextAreaElement> & { value: string }) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [value]);
+
+  return <textarea ref={ref} rows={1} value={value} {...props} />;
+}
 import { escapeHtml, useKatex } from "@/lib/use-katex";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
@@ -406,7 +429,9 @@ export function TextBlock({
         fontSize: el.style.fontSize ?? 16,
         color: textColor,
       }}
-      className="h-full w-full overflow-y-auto whitespace-pre-wrap break-words rounded-[var(--radius-sm)] border border-transparent bg-transparent p-1.5 leading-[1.7] focus:border-line-strong focus:bg-surface/70 focus:outline-none"
+      className={`h-full w-full overflow-y-auto whitespace-pre-wrap break-words rounded-[var(--radius-sm)] border border-transparent bg-transparent p-1.5 ${
+        (el.style.fontSize ?? 16) >= 18 ? "leading-[1.45]" : "leading-[1.65]"
+      } focus:border-line-strong focus:bg-surface/70 focus:outline-none`}
     />
   );
 }
@@ -490,26 +515,28 @@ export function TableBlock({ el, selected, onPatchContent }: BlockProps) {
   const columnCount = Math.max(1, ...rows.map((r) => r.length));
 
   return (
-    <div className="flex h-full w-full flex-col overflow-auto rounded-[var(--radius-md)] border border-line bg-surface">
-      <table className="w-full border-collapse text-xs">
-        <tbody>
-          {rows.map((row, rIdx) => (
-            <tr key={rIdx} className={hasHeader && rIdx === 0 ? "bg-paper-deep font-semibold" : ""}>
-              {Array.from({ length: columnCount }).map((_, cIdx) => (
-                <td key={cIdx} className="border border-line p-0 align-top">
-                  <input
-                    data-no-drag="1"
-                    value={row[cIdx] ?? ""}
-                    onChange={(event) => updateCell(rIdx, cIdx, event.target.value)}
-                    aria-label={`Table row ${rIdx + 1} column ${cIdx + 1}`}
-                    className="w-full bg-transparent px-2 py-1.5 text-ink focus:bg-accent-tint/40 focus:outline-none"
-                  />
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    <div className="flex h-full w-full flex-col overflow-visible">
+      <div className="w-full overflow-hidden rounded-[var(--radius-md)] border border-line bg-surface">
+        <table className="w-full border-collapse text-xs">
+          <tbody>
+            {rows.map((row, rIdx) => (
+              <tr key={rIdx} className={hasHeader && rIdx === 0 ? "bg-paper-deep font-semibold" : ""}>
+                {Array.from({ length: columnCount }).map((_, cIdx) => (
+                  <td key={cIdx} className="border border-line p-0 align-top">
+                    <AutoGrowTextarea
+                      data-no-drag="1"
+                      value={row[cIdx] ?? ""}
+                      onChange={(event) => updateCell(rIdx, cIdx, event.target.value)}
+                      aria-label={`Table row ${rIdx + 1} column ${cIdx + 1}`}
+                      className="block w-full resize-none overflow-hidden whitespace-pre-wrap break-words bg-transparent px-2 py-1.5 leading-[1.45] text-ink focus:bg-accent-tint/40 focus:outline-none"
+                    />
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       {selected && (
         <div {...CHROME} className="flex flex-wrap items-center gap-1 border-t border-line p-1">
           <button
@@ -553,9 +580,9 @@ export function ListBlock({ el, selected, onPatchContent }: BlockProps) {
 
   return (
     <div className="flex h-full w-full flex-col overflow-auto rounded-[var(--radius-md)] border border-line bg-surface/95 p-2.5 text-sm text-ink">
-      <ul className="flex-1 space-y-1.5">
+      <ul className="flex-1 space-y-2">
         {items.map((item, idx) => (
-          <li key={idx} className="flex items-center gap-2">
+          <li key={idx} className="flex items-start gap-2">
             {variant === "checklist" ? (
               <input
                 data-no-drag="1"
@@ -566,18 +593,17 @@ export function ListBlock({ el, selected, onPatchContent }: BlockProps) {
                   patch(toggleListItem(items, idx, event.target.checked));
                 }}
                 aria-label={`Check item ${idx + 1}`}
-                className="h-3.5 w-3.5 shrink-0 accent-accent"
+                className="mt-1 h-3.5 w-3.5 shrink-0 accent-accent"
               />
             ) : variant === "ordered" ? (
-              <span className="w-4 shrink-0 text-right text-xs font-semibold text-muted">
+              <span className="mt-0.5 w-4 shrink-0 text-right text-xs font-semibold text-muted">
                 {idx + 1}.
               </span>
             ) : (
-              <span className="w-2 shrink-0 text-xs text-muted">•</span>
+              <span className="mt-0.5 w-2 shrink-0 text-xs text-muted">•</span>
             )}
-            <textarea
+            <AutoGrowTextarea
               data-no-drag="1"
-              rows={Math.max(1, item.text.split("\n").length)}
               lang={hasBanglaText(item.text) ? "bn" : "en"}
               value={item.text}
               onChange={(event) =>
@@ -592,7 +618,7 @@ export function ListBlock({ el, selected, onPatchContent }: BlockProps) {
               style={{
                 fontFamily: hasBanglaText(item.text) ? "var(--font-bn)" : "var(--font-sans)",
               }}
-              className={`min-w-0 flex-1 resize-none whitespace-pre-wrap break-words bg-transparent leading-[1.65] focus:outline-none ${
+              className={`min-w-0 flex-1 resize-none overflow-hidden whitespace-pre-wrap break-words bg-transparent leading-[1.6] focus:outline-none ${
                 item.checked ? "text-muted line-through" : ""
               }`}
             />

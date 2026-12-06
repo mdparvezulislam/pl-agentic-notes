@@ -346,10 +346,28 @@ export const INSERT_LAYOUT_PRESETS: InsertLayoutPreset[] = [
     id: "bd_modern_cv",
     name: "Modern BD CV / Resume",
     nameBn: "প্রফেশনাল সিভি / রেজুমে",
-    description: "Contact banner, objective, skills, experience & SSC–Honours GPA table",
-    structure: "Banner · Skills · Experience · GPA Table",
+    description: "Clean single-column experience, full GPA table, skills & references",
+    structure: "Banner · Experience · GPA Table · Skills",
     category: "Career",
     badge: "CV",
+  },
+  {
+    id: "bd_executive_cv",
+    name: "Executive 2-Column CV",
+    nameBn: "কর্পোরেট ২-কলাম সিভি",
+    description: "Sidebar skills & personal profile with wide experience & education",
+    structure: "Sidebar · Executive · Experience · GPA",
+    category: "Career",
+    badge: "Exec CV",
+  },
+  {
+    id: "bd_ats_tech_cv",
+    name: "ATS Tech / Engineering CV",
+    nameBn: "টেক ও ইঞ্জিনিয়ারিং ATS সিভি",
+    description: "Tech stack, impact-first engineering roles, projects & education",
+    structure: "Stack · Impact · Projects · Education",
+    category: "Career",
+    badge: "Tech CV",
   },
   {
     id: "bd_biodata",
@@ -579,9 +597,86 @@ function unescapeSlotText(value: string): string {
   return value.replace(/\\r\\n/g, "\n").replace(/\\n/g, "\n").replace(/\\t/g, "  ").trim();
 }
 
+function estimateElementHeight(el: BuiltLayoutElement): number {
+  const { content, width, height, style } = el;
+  if (content.kind === "text" || content.kind === "sticky") {
+    const fontSize = style.fontSize ?? (content.kind === "sticky" ? 13 : 14);
+    const lineHeight = fontSize * (fontSize >= 18 ? 1.45 : 1.65);
+    const charsPerLine = Math.max(16, Math.floor((width - 20) / (fontSize * 0.54)));
+    const lines = content.text.split("\n").reduce(
+      (sum, line) => sum + Math.max(1, Math.ceil(line.length / charsPerLine)),
+      0,
+    );
+    return Math.max(height, Math.ceil(lines * lineHeight + 18));
+  }
+
+  if (content.kind === "list") {
+    const charsPerLine = Math.max(16, Math.floor((width - 44) / 8.2));
+    const totalHeight = content.items.reduce((sum, item) => {
+      const wrapped = item.text
+        .split("\n")
+        .reduce((lines, part) => lines + Math.max(1, Math.ceil(part.length / charsPerLine)), 0);
+      return sum + wrapped * 23 + 8;
+    }, 22);
+    return Math.max(height, totalHeight);
+  }
+
+  if (content.kind === "table") {
+    const colCount = Math.max(1, ...content.rows.map((r) => r.length));
+    const colWidth = Math.max(48, Math.floor(width / colCount) - 16);
+    const charsPerLine = Math.max(8, Math.floor(colWidth / 7));
+    const totalHeight = content.rows.reduce((sum, row) => {
+      const maxLines = Math.max(
+        1,
+        ...row.map((cell) => Math.max(1, Math.ceil((cell || " ").length / charsPerLine))),
+      );
+      return sum + maxLines * 18 + 12;
+    }, 8);
+    return Math.max(height, totalHeight);
+  }
+
+  return height;
+}
+
+function reflowAfterSlotValues(
+  original: BuiltLayoutElement[],
+  updated: BuiltLayoutElement[],
+): BuiltLayoutElement[] {
+  const result = updated.map((el) => ({
+    ...el,
+    height: estimateElementHeight(el),
+  }));
+
+  const order = result
+    .map((_, idx) => idx)
+    .sort((a, b) => original[a]!.y - original[b]!.y || original[a]!.x - original[b]!.x);
+
+  for (let i = 0; i < order.length; i++) {
+    const idxA = order[i]!;
+    const origA = original[idxA]!;
+    const curA = result[idxA]!;
+    const origBottomA = origA.y + origA.height;
+    const curBottomA = curA.y + curA.height;
+
+    for (let j = i + 1; j < order.length; j++) {
+      const idxB = order[j]!;
+      const origB = original[idxB]!;
+      if (origB.y >= origBottomA - 8) {
+        const gap = Math.max(12, origB.y - origBottomA);
+        const minY = curBottomA + gap;
+        if (result[idxB]!.y < minY) {
+          result[idxB] = { ...result[idxB]!, y: minY };
+        }
+      }
+    }
+  }
+
+  return result;
+}
+
 /**
  * Applies AI/Voice-supplied slot overrides cleanly onto any layout skeleton
- * without breaking column coordinates or exceeding page bounds.
+ * without breaking column coordinates or overlapping subsequent blocks.
  */
 function applySlotValues(
   elements: BuiltLayoutElement[],
@@ -596,7 +691,7 @@ function applySlotValues(
   let eqIdx = 0;
   let diagIdx = 0;
 
-  return elements.map((item, idx) => {
+  const updated: BuiltLayoutElement[] = elements.map((item, idx) => {
     if (idx === 0 && item.content.kind === "text" && slotValues.heading?.trim()) {
       return {
         ...item,
@@ -702,6 +797,8 @@ function applySlotValues(
 
     return item;
   });
+
+  return reflowAfterSlotValues(elements, updated);
 }
 
 /**
@@ -734,7 +831,7 @@ export function buildInsertLayoutElements(
       56,
       44,
       682,
-      44,
+      48,
       "text",
       { kind: "text", text: customTitle?.trim() || defaultText, lang },
       { fontSize: 21, fontFamily: lang === "bn" ? "bn" : "sans", color },
@@ -2298,84 +2395,255 @@ export function buildInsertLayoutElements(
       case "bd_modern_cv":
         return [
           heading("[YOUR FULL NAME] — [Target Role / Designation]", "en", "#0F766E"),
-          rule(94, "#0F766E"),
+          rule(100, "#0F766E"),
           el(
             56,
             114,
             682,
-            68,
+            48,
             "text",
             {
               kind: "text",
-              text: "Phone: [+880 1XXX-XXXXXX]   |   Email: [you@example.com]   |   Location: [Dhaka, Bangladesh]\nLinkedIn / Portfolio: [linkedin.com/in/username]   |   GitHub / Website: [github.com/username]",
+              text: "Phone: [+880 1XXX-XXXXXX]  |  Email: [you@example.com]  |  Location: [Dhaka, Bangladesh]\nLinkedIn: [linkedin.com/in/username]  |  Portfolio: [portfolio.example.com]",
               lang: "en",
             },
             { fontSize: 12, fontFamily: "sans" },
           ),
           el(
             56,
-            194,
+            174,
+            682,
+            94,
+            "text",
+            {
+              kind: "text",
+              text: "CAREER SUMMARY\nResults-oriented professional with experience in delivering measurable impact, optimizing workflows, and collaborating across teams.",
+              lang: "en",
+            },
+            { fontSize: 13, fontFamily: "sans" },
+          ),
+          el(56, 282, 682, 224, "list", {
+            kind: "list",
+            variant: "bullet",
+            items: [
+              { text: "WORK EXPERIENCE — [Current Role], [Company Name] (2024–Present): Led key initiatives, improved conversion/delivery by 30%, and managed cross-functional execution." },
+              { text: "[Previous Role], [Company Name] (2022–2024): Built automated workflows, handled client/campaign reporting, and reduced turnaround time by 35%." },
+              { text: "[Trainee / Intern], [Organization Name] (2021): Supported QA, documentation, and weekly stakeholder updates." },
+            ],
+          }),
+          el(56, 522, 682, 192, "table", {
+            kind: "table",
+            hasHeader: true,
+            rows: [
+              ["Exam / Degree", "Board / University", "Subject / Major", "Year", "CGPA / GPA"],
+              ["B.Sc. / BBA (Hons)", "[University / Institute]", "[Department / Major]", "[2023]", "[3.75 / 4.00]"],
+              ["HSC / Alim", "[Education Board]", "[Science / Business]", "[2018]", "[5.00 / 5.00]"],
+              ["SSC / Dakhil", "[Education Board]", "[Science / Business]", "[2016]", "[5.00 / 5.00]"],
+            ],
+          }),
+          el(
+            56,
+            730,
+            330,
+            195,
+            "text",
+            {
+              kind: "text",
+              text: "CORE SKILLS & TOOLS\n• Technical: [Primary Stack / Domain Skills]\n• Tools & Analytics: [Power BI, Excel, Canva, CRM]\n• Soft Skills: [Leadership, Client Comm., Problem Solving]\n• Languages: Bangla (Native), English (Fluent)",
+              lang: "en",
+            },
+            { fontSize: 12, fontFamily: "sans" },
+          ),
+          el(408, 730, 330, 195, "list", {
+            kind: "list",
+            variant: "bullet",
+            items: [
+              { text: "Key Project 1: [Project Title — outcome & metrics]" },
+              { text: "Key Project 2: [Portfolio Case Study / Campaign]" },
+              { text: "Achievement: [Award / Certification / Club Lead]" },
+            ],
+          }),
+          el(
+            56,
+            940,
+            682,
+            122,
+            "text",
+            {
+              kind: "text",
+              text: "PERSONAL DETAILS & REFERENCE\nFather's Name: [Father Name]  |  Mother's Name: [Mother Name]  |  DOB: [DD MMM YYYY]  |  Nationality: Bangladeshi\nReference: [Referee Name, Designation, Organization, Phone/Email]\nDate: [06 Dec 2026]                                                                Signature: _______________",
+              lang: "en",
+            },
+            { fontSize: 12, fontFamily: "sans" },
+          ),
+        ];
+
+      case "bd_executive_cv":
+        return [
+          heading("[FULL NAME] — [Senior Executive / Manager]", "en", "#0F766E"),
+          rule(100, "#0F766E"),
+          el(
+            56,
+            116,
+            224,
+            124,
+            "text",
+            {
+              kind: "text",
+              text: "CONTACT\nPhone: [+880 1XXX-XXXXXX]\nEmail: [you@example.com]\nLocation: [Dhaka, Bangladesh]\nLinkedIn: [linkedin.com/in/user]",
+              lang: "en",
+            },
+            { fontSize: 12, fontFamily: "sans" },
+          ),
+          el(
+            56,
+            256,
+            224,
+            245,
+            "text",
+            {
+              kind: "text",
+              text: "CORE COMPETENCIES\n• Strategic Planning\n• Operations & P&L\n• Team Leadership\n• Stakeholder Management\n• Analytics & Reporting\n• MS Excel / Power BI",
+              lang: "en",
+            },
+            { fontSize: 12, fontFamily: "sans" },
+          ),
+          el(
+            56,
+            516,
+            224,
+            245,
+            "text",
+            {
+              kind: "text",
+              text: "CERTIFICATIONS & LANGUAGES\n• [MBA / Professional Cert]\n• [Google / PMP / IELTS]\n• Bangla (Native)\n• English (Business Fluent)\n\nPERSONAL\nNationality: Bangladeshi\nDOB: [DD MMM YYYY]",
+              lang: "en",
+            },
+            { fontSize: 12, fontFamily: "sans" },
+          ),
+          el(
+            56,
+            776,
+            224,
+            280,
+            "text",
+            {
+              kind: "text",
+              text: "REFERENCE\n[Referee Name]\n[Designation, Company]\n[Phone / Email]\n\nDECLARATION\nI certify that the above information is accurate.\n\nSignature: ___________",
+              lang: "en",
+            },
+            { fontSize: 12, fontFamily: "sans" },
+          ),
+          el(
+            298,
+            116,
+            440,
+            124,
+            "text",
+            {
+              kind: "text",
+              text: "EXECUTIVE PROFILE\nAccomplished leader with 5+ years of experience driving revenue growth, operational efficiency, and high-performing cross-functional teams in Bangladesh.",
+              lang: "en",
+            },
+            { fontSize: 13, fontFamily: "sans" },
+          ),
+          el(298, 256, 440, 290, "list", {
+            kind: "list",
+            variant: "bullet",
+            items: [
+              { text: "Senior Executive — [Company] (2024–Present): Directed 12-member team, scaled KPIs by 42%, and cut operating cost by 18%." },
+              { text: "Executive — [Company] (2021–2024): Managed key enterprise accounts, launched SOPs, and achieved 115% annual target." },
+              { text: "Junior Officer — [Company] (2019–2021): Coordinated vendor pipelines and executive MIS dashboards." },
+            ],
+          }),
+          el(298, 562, 440, 200, "table", {
+            kind: "table",
+            hasHeader: true,
+            rows: [
+              ["Degree", "Institution", "Major", "Year", "CGPA"],
+              ["MBA / Masters", "[University]", "[Major]", "[2021]", "[3.80]"],
+              ["BBA / B.Sc.", "[University]", "[Major]", "[2019]", "[3.68]"],
+              ["HSC", "[Board]", "[Group]", "[2015]", "[5.00]"],
+            ],
+          }),
+          el(298, 778, 440, 278, "list", {
+            kind: "list",
+            variant: "bullet",
+            items: [
+              { text: "Key Initiative 1: [Enterprise Expansion / Digital Transformation outcome]" },
+              { text: "Key Initiative 2: [Cost Optimization / Process Automation result]" },
+              { text: "Recognition: [Best Performer Award / Industry Fellowship]" },
+            ],
+          }),
+        ];
+
+      case "bd_ats_tech_cv":
+        return [
+          heading("[FULL NAME] — [Software / Tech Engineer]", "en", "#1E293B"),
+          rule(100, "#1E293B"),
+          el(
+            56,
+            114,
+            682,
+            48,
+            "text",
+            {
+              kind: "text",
+              text: "Dhaka, Bangladesh  |  [+880 1XXX-XXXXXX]  |  [you@example.com]\nGitHub: [github.com/username]  |  LinkedIn: [linkedin.com/in/username]  |  Portfolio: [site.dev]",
+              lang: "en",
+            },
+            { fontSize: 12, fontFamily: "sans" },
+          ),
+          el(
+            56,
+            174,
             682,
             96,
             "text",
             {
               kind: "text",
-              text: "CAREER SUMMARY\n[Results-oriented professional with X+ years of experience in …, proven track record of delivering scalable solutions, optimizing operations by X%, and leading cross-functional execution.]",
+              text: "TECHNICAL STACK\n• Languages: TypeScript, JavaScript, Python, SQL\n• Frameworks & UI: React, Next.js, Node.js, Tailwind CSS, REST/GraphQL\n• Cloud & Data: PostgreSQL, Redis, Docker, Cloudflare Workers, AWS/GitHub Actions",
               lang: "en",
             },
-            { fontSize: 13, fontFamily: "sans" },
+            { fontSize: 12, fontFamily: "sans" },
           ),
-          el(
-            56,
-            304,
-            232,
-            290,
-            "text",
-            {
-              kind: "text",
-              text: "CORE SKILLS & TOOLS\n• Technical: [React, Next.js, TypeScript, Excel]\n• Analytics & Office: [Power BI, MS Office, ERP]\n• Soft Skills: [Team Lead, Client Comm., Problem Solving]\n• Languages: [Bangla (Native), English (Fluent)]\n• Certifications: [IELTS / Google / AWS]",
-              lang: "bn",
-            },
-            { fontSize: 12, fontFamily: "bn" },
-          ),
-          el(304, 304, 434, 290, "list", {
+          el(56, 284, 682, 240, "list", {
             kind: "list",
             variant: "bullet",
             items: [
-              { text: "[Current Role] — [Company Name] (2024–Present): Built & launched key product modules impacting 10K+ users." },
-              { text: "[Previous Role] — [Company Name] (2022–2024): Automated reporting & reduced operational turnaround by 35%." },
-              { text: "[Trainee / Intern] — [Organization] (2021): Supported QA, documentation, and weekly stakeholder demos." },
-              { text: "Key Achievement: [Employee of the Year / 1st Runner-Up Hackathon / Best Sales Target]." },
+              { text: "Software Engineer — [Tech Company] (2024–Present): Architected full-stack web modules serving 50K+ MAU; improved API p95 latency by 45%." },
+              { text: "Junior Developer — [Agency / Startup] (2022–2024): Shipped 6 production React/Node apps, automated CI tests, and reduced bug backlog by 40%." },
+              { text: "Engineering Intern — [Company] (2021): Built reusable UI primitives and Postgres query optimizations." },
             ],
           }),
-          el(56, 610, 682, 236, "table", {
+          el(56, 540, 682, 200, "list", {
+            kind: "list",
+            variant: "bullet",
+            items: [
+              { text: "Project 1 — [SaaS / E-Commerce Platform]: Next.js + PostgreSQL + Stripe/bKash; handled 2K+ daily orders with 99.9% uptime." },
+              { text: "Project 2 — [AI / Automation Tool]: Built streaming LLM workflow with TypeScript, Zod, and edge caching." },
+              { text: "Open Source / Hackathon: [ICPC / NASA Space Apps / GitHub OSS contributions]." },
+            ],
+          }),
+          el(56, 756, 682, 178, "table", {
             kind: "table",
             hasHeader: true,
             rows: [
-              ["Exam / Degree", "Board / University", "Subject / Group", "GPA / CGPA", "Year"],
-              ["BSc / Honours", "[DU / BUET / NSU / NU]", "[CSE / BBA / EEE]", "[3.78 / 4.00]", "[2023]"],
-              ["HSC / Alim", "[Dhaka Board]", "[Science / Business]", "[5.00 / 5.00]", "[2018]"],
-              ["SSC / Dakhil", "[Dhaka Board]", "[Science]", "[5.00 / 5.00]", "[2016]"],
-            ],
-          }),
-          el(56, 862, 332, 195, "list", {
-            kind: "list",
-            variant: "bullet",
-            items: [
-              { text: "Project 1: [Project Title — Tech stack & measurable impact]" },
-              { text: "Project 2: [Portfolio Case Study / Research Paper]" },
-              { text: "Co-Curricular: [Debating Club / Volunteer Lead]" },
+              ["Degree / Cert", "University / Issuer", "Field", "Year", "Result"],
+              ["B.Sc. in CSE", "[University]", "Computer Science", "[2023]", "[3.72 / 4.00]"],
+              ["HSC", "[Education Board]", "Science", "[2018]", "[5.00 / 5.00]"],
+              ["Cloud / Tech Cert", "[AWS / Google / Meta]", "Engineering", "[2025]", "Verified"],
             ],
           }),
           el(
-            406,
-            862,
-            332,
-            195,
+            56,
+            950,
+            682,
+            106,
             "text",
             {
               kind: "text",
-              text: "PERSONAL DETAILS & REFERENCES\n• Father: [Name]  |  NID: [Optional]  |  DOB: [DD MMM YYYY]\n• Referee 1: [Name, Designation, Org, Phone]\n• Referee 2: [Academic Advisor, Dept, Phone]\n\nDate: [06 Dec 2026]        Signature: _______________",
+              text: "LANGUAGES & AVAILABILITY\nLanguages: Bangla (Native), English (Fluent)  |  Work Mode: Full-Time / Remote / Hybrid\nReference: [Engineering Manager / Tech Lead, Company, Contact]",
               lang: "en",
             },
             { fontSize: 12, fontFamily: "sans" },

@@ -210,7 +210,8 @@ export function AuthForm({ mode, googleEnabled = false, next, notice }: AuthForm
           }
           return;
         }
-        window.location.assign(nextTarget);
+        router.replace(nextTarget);
+        router.refresh();
       } catch {
         setServerError("Network problem. Check your connection and try again.");
       } finally {
@@ -254,7 +255,8 @@ export function AuthForm({ mode, googleEnabled = false, next, notice }: AuthForm
         }
         return;
       }
-      window.location.assign(nextTarget);
+      router.replace(nextTarget);
+      router.refresh();
     } catch {
       setServerError("Network problem. Check your connection and try again.");
     } finally {
