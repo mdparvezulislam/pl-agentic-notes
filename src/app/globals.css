@@ -220,6 +220,7 @@ body.is-exporting[data-light-paper="1"] [data-page-surface],
 #print-notebook-root[data-light-paper="1"] .print-a4-page {
   --canvas-paper: #ffffff;
   --canvas-ink: #1b1712;
+  --canvas-line: rgba(27, 23, 18, 0.14);
   --surface: #fffdf8;
   --paper: #f9f5ec;
   --paper-deep: #ede6d6;
@@ -228,6 +229,11 @@ body.is-exporting[data-light-paper="1"] [data-page-surface],
   --muted: #6e6459;
   --line: rgba(27, 23, 18, 0.14);
   --line-strong: rgba(27, 23, 18, 0.24);
+}
+
+body.is-exporting[data-light-paper="1"] [data-page-surface] .page-tint,
+#print-notebook-root[data-light-paper="1"] .page-tint {
+  background-color: var(--page-tint, #ffffff) !important;
 }
 
 @page {

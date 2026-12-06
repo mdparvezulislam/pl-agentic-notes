@@ -260,7 +260,10 @@ export function ExportShareModal({ open, onClose }: ExportShareModalProps) {
   }, [applyShareResponse, notebookId]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setPrintingActive(false);
+      return;
+    }
     setTab("share");
     setInviteError(null);
     setInviteNotice(null);
@@ -578,12 +581,11 @@ export function ExportShareModal({ open, onClose }: ExportShareModalProps) {
 
       const cleanup = () => {
         setPrintingActive(false);
-        window.removeEventListener("afterprint", cleanup);
       };
+      // Wait for the browser's actual `afterprint` lifecycle rather than a
+      // timer so Save-as-PDF and OS print previews keep the DOM intact until saved.
       window.addEventListener("afterprint", cleanup, { once: true });
       window.print();
-      // Fallback cleanup in case a browser does not fire `afterprint` reliably.
-      window.setTimeout(cleanup, 1500);
     } catch {
       setPrintingActive(false);
       toast.error("Could not open A4 print preview.");
@@ -1103,43 +1105,45 @@ export function ExportShareModal({ open, onClose }: ExportShareModalProps) {
               aria-labelledby="share-export-tab-export"
               className="space-y-3"
             >
-              <div className="space-y-2 rounded-[var(--radius-md)] border border-line bg-paper p-3">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-ink">Quality &amp; File Size</span>
-                  <div role="group" aria-label="Export quality preset" className="flex gap-1 rounded-[var(--radius-sm)] border border-line bg-surface p-0.5">
-                    {(
-                      [
-                        ["compact", "Compact (Small)"],
-                        ["hd", "Print A4 HD"],
-                      ] as const
-                    ).map(([presetKey, presetLabel]) => (
-                      <button
-                        key={presetKey}
-                        type="button"
-                        aria-pressed={exportPreset === presetKey}
-                        disabled={exportDisabled}
-                        onClick={() => setExportPreset(presetKey)}
-                        className={`rounded-[calc(var(--radius-sm)-2px)] px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                          exportPreset === presetKey
-                            ? "bg-accent text-white"
-                            : "text-ink-soft hover:bg-paper-deep"
-                        }`}
-                      >
-                        {presetLabel}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <label className="flex cursor-pointer items-center justify-between gap-2 pt-0.5 text-xs text-ink-soft">
-                  <span lang="bn">প্রিন্টের জন্য সাদা কাগজ ব্যবহার করুন (White A4 paper)</span>
+              {/* Compact single-row quality + paper strip */}
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-md)] border border-line bg-paper px-3 py-2">
+                <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-ink">
                   <input
                     type="checkbox"
                     checked={lightPaperForPrint}
                     disabled={exportDisabled}
                     onChange={(event) => setLightPaperForPrint(event.target.checked)}
-                    className="h-4 w-4 accent-[var(--accent)]"
+                    className="h-4 w-4 rounded accent-[var(--accent)]"
                   />
+                  <span>White A4 paper</span>
                 </label>
+                <div
+                  role="group"
+                  aria-label="Export quality preset"
+                  className="flex gap-0.5 rounded-[var(--radius-sm)] border border-line bg-surface p-0.5"
+                >
+                  {(
+                    [
+                      ["compact", "Compact"],
+                      ["hd", "HD Print"],
+                    ] as const
+                  ).map(([presetKey, presetLabel]) => (
+                    <button
+                      key={presetKey}
+                      type="button"
+                      aria-pressed={exportPreset === presetKey}
+                      disabled={exportDisabled}
+                      onClick={() => setExportPreset(presetKey)}
+                      className={`rounded-[calc(var(--radius-sm)-2px)] px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                        exportPreset === presetKey
+                          ? "bg-accent text-white"
+                          : "text-ink-soft hover:bg-paper-deep"
+                      }`}
+                    >
+                      {presetLabel}
+                    </button>
+                  ))}
+                </div>
               </div>
 
               {exporting ? (
@@ -1179,54 +1183,93 @@ export function ExportShareModal({ open, onClose }: ExportShareModalProps) {
                 </div>
               ) : (
                 <div className="space-y-2">
+                  {/* Row 1: Direct A4 PDF download (whole notebook + current page pill) */}
+                  <div className="flex items-stretch gap-1.5 rounded-[var(--radius-md)] border border-line bg-paper p-1.5">
+                    <button
+                      type="button"
+                      disabled={exportDisabled}
+                      onClick={() => void runExport(pages.length > 1 ? "notebook-pdf" : "current-pdf")}
+                      className="flex min-w-0 flex-1 items-center gap-2.5 rounded-[var(--radius-sm)] px-2.5 py-2 text-left transition-colors hover:bg-surface disabled:opacity-50"
+                    >
+                      <HugeiconsIcon icon={Download04Icon} size={17} strokeWidth={1.8} className="shrink-0 text-accent" />
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-semibold text-ink">
+                          Download A4 PDF
+                        </span>
+                        <span className="block truncate text-[11px] text-muted">
+                          {pages.length > 1
+                            ? `All ${pages.length} pages · ${exportPreset === "compact" ? "~150 KB/page" : "Print HD"}`
+                            : `Current page · ${exportPreset === "compact" ? "~150 KB" : "Print HD"}`}
+                        </span>
+                      </span>
+                    </button>
+                    {pages.length > 1 && (
+                      <button
+                        type="button"
+                        disabled={exportDisabled}
+                        onClick={() => void runExport("current-pdf")}
+                        title="Download current page only as PDF"
+                        className="shrink-0 self-center rounded-[var(--radius-sm)] border border-line bg-surface px-2.5 py-1.5 text-[11px] font-semibold text-ink-soft hover:border-accent hover:text-ink disabled:opacity-50"
+                      >
+                        This page
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Row 2: Compact images (Current page + ZIP all pages) */}
+                  <div className="flex items-stretch gap-1.5 rounded-[var(--radius-md)] border border-line bg-paper p-1.5">
+                    <button
+                      type="button"
+                      disabled={exportDisabled}
+                      onClick={() => void runExport(pages.length > 1 ? "zip-png" : "current-png")}
+                      className="flex min-w-0 flex-1 items-center gap-2.5 rounded-[var(--radius-sm)] px-2.5 py-2 text-left transition-colors hover:bg-surface disabled:opacity-50"
+                    >
+                      <HugeiconsIcon icon={Download04Icon} size={17} strokeWidth={1.8} className="shrink-0 text-accent" />
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-semibold text-ink">
+                          {pages.length > 1 ? "Download Images (ZIP)" : "Download Image"}
+                        </span>
+                        <span className="block truncate text-[11px] text-muted">
+                          {exportPreset === "compact" ? "Compact JPG" : "Lossless PNG"}
+                          {pages.length > 1 ? ` · ${pages.length} pages` : ""}
+                        </span>
+                      </span>
+                    </button>
+                    {pages.length > 1 && (
+                      <button
+                        type="button"
+                        disabled={exportDisabled}
+                        onClick={() => void runExport("current-png")}
+                        title="Download current page only as an image"
+                        className="shrink-0 self-center rounded-[var(--radius-sm)] border border-line bg-surface px-2.5 py-1.5 text-[11px] font-semibold text-ink-soft hover:border-accent hover:text-ink disabled:opacity-50"
+                      >
+                        This page
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Row 3: Direct OS A4 Print / System Save-as-PDF (Vector) */}
                   <button
                     type="button"
                     disabled={exportDisabled}
                     onClick={() => void handlePrintA4()}
-                    className="flex w-full items-center justify-between gap-3 rounded-[var(--radius-md)] border border-ai/40 bg-ai-tint/40 px-4 py-3 text-left text-sm font-medium text-ink transition-colors hover:border-ai disabled:opacity-50"
+                    className="flex w-full items-center justify-between gap-3 rounded-[var(--radius-md)] border border-ai/35 bg-ai-tint/35 px-4 py-2.5 text-left transition-colors hover:border-ai disabled:opacity-50"
                   >
-                    <span className="flex min-w-0 items-center gap-2">
+                    <span className="flex min-w-0 items-center gap-2.5">
                       <HugeiconsIcon icon={File02Icon} size={17} strokeWidth={1.8} className="shrink-0 text-ai" />
                       <span className="min-w-0">
-                        <span className="block truncate font-semibold">Print A4 / Save Vector PDF</span>
+                        <span className="block truncate text-sm font-semibold text-ink">
+                          Print A4 Paper
+                        </span>
                         <span lang="bn" className="block truncate text-[11px] text-ink-soft">
-                          A4 কাগজে প্রিন্ট করুন বা সিলেক্টেবল ভেক্টর PDF সেভ করুন (সব পেজ)
+                          প্রিন্টার বা ব্রাউজার Print → Save as PDF (সব পেজ · ভেক্টর)
                         </span>
                       </span>
                     </span>
                     <span className="shrink-0 rounded bg-surface px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-ai">
-                      A4 Vector
+                      Print
                     </span>
                   </button>
-
-                  {(
-                    [
-                      ["notebook-pdf", "A4 PDF"],
-                      ["current-pdf", "A4 PDF"],
-                      ["zip-png", exportPreset === "compact" ? "ZIP JPG" : "ZIP PNG"],
-                      ["current-png", exportPreset === "compact" ? "JPG" : "PNG"],
-                    ] as const
-                  ).map(([kind, badge]) => (
-                    <button
-                      key={kind}
-                      type="button"
-                      disabled={exportDisabled}
-                      onClick={() => void runExport(kind)}
-                      className="flex w-full items-center justify-between gap-3 rounded-[var(--radius-md)] border border-line bg-paper px-4 py-3 text-left text-sm font-medium text-ink transition-colors hover:border-accent disabled:opacity-50"
-                    >
-                      <span className="flex min-w-0 items-center gap-2">
-                        <HugeiconsIcon icon={Download04Icon} size={17} strokeWidth={1.8} className="shrink-0 text-accent" />
-                        <span className="truncate">{EXPORT_KIND_LABEL[kind]}</span>
-                      </span>
-                      <span className="shrink-0 rounded bg-surface px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-muted">
-                        {badge}
-                      </span>
-                    </button>
-                  ))}
-                  <p className="pt-1 text-[11px] text-muted">
-                    {pages.length} {pages.length === 1 ? "page" : "pages"} in this notebook · Strict A4 portrait
-                    (1 notebook page = 1 A4 sheet), ordered Page 1 to Page {pages.length}.
-                  </p>
                 </div>
               )}
             </div>

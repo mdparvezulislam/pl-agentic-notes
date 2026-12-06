@@ -70,6 +70,8 @@ const INSERT_ITEMS: {
 
 const LAYOUT_CATEGORIES: ("All" | LayoutCategory)[] = [
   "All",
+  "Career",
+  "Office",
   "Study",
   "Teacher",
   "Business",

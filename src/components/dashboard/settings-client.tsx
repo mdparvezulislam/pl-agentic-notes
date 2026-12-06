@@ -30,6 +30,17 @@ type TabKey =
   | "billing"
   | "danger";
 
+interface DocumentProfile {
+  fullNameBn?: string;
+  fullNameEn?: string;
+  phone?: string;
+  email?: string;
+  address?: string;
+  organization?: string;
+  designation?: string;
+  guardianName?: string;
+}
+
 interface UserSettings {
   theme?: "light" | "dark" | "system";
   locale?: "hybrid" | "en";
@@ -41,6 +52,7 @@ interface UserSettings {
     billing?: boolean;
     weeklyDigest?: boolean;
   };
+  documentProfile?: DocumentProfile;
 }
 
 interface SettingsClientProps {
@@ -138,6 +150,16 @@ export function SettingsClient({
   });
   const [saving, setSaving] = useState<string | null>(null);
   const [profileMessage, setProfileMessage] = useState<string | null>(null);
+  const [docProfile, setDocProfile] = useState<DocumentProfile>({
+    fullNameBn: user.settings.documentProfile?.fullNameBn ?? "",
+    fullNameEn: user.settings.documentProfile?.fullNameEn ?? user.name,
+    phone: user.settings.documentProfile?.phone ?? "",
+    email: user.settings.documentProfile?.email ?? user.email,
+    address: user.settings.documentProfile?.address ?? "",
+    organization: user.settings.documentProfile?.organization ?? "",
+    designation: user.settings.documentProfile?.designation ?? "",
+    guardianName: user.settings.documentProfile?.guardianName ?? "",
+  });
   const [deleteText, setDeleteText] = useState("");
   const [deleting, setDeleting] = useState(false);
   const tabId = useId();
@@ -197,6 +219,15 @@ export function SettingsClient({
     const ok = await save({ name: trimmed }, { key: "profile", success: "প্রোফাইল আপডেট হয়েছে!" });
     if (!ok) return;
     router.refresh();
+  }
+
+  async function handleSaveDocumentProfile(event: React.FormEvent) {
+    event.preventDefault();
+    const ok = await save(
+      { documentProfile: docProfile },
+      { key: "doc-profile", success: "ডকুমেন্ট প্রোফাইল সেভ হয়েছে — AI/ভয়েস দিয়ে ফর্ম ফিলাপ হবে!" },
+    );
+    if (ok) router.refresh();
   }
 
   async function handleTheme(next: "light" | "dark" | "system") {
@@ -336,6 +367,60 @@ export function SettingsClient({
                 {saving === "profile" ? "Saving…" : "Save changes"}
               </button>
             </form>
+
+            <div className="mt-8 border-t border-line pt-6">
+              <h3 className="text-base font-semibold text-ink">
+                Document &amp; CV Autofill Profile
+              </h3>
+              <p lang="bn" className="mt-0.5 text-xs leading-relaxed text-muted">
+                একবার তথ্য সেভ করলে AI বা ভয়েস দিয়ে যেকোনো CV, বায়োডাটা, আবেদনপত্র বা ভাউচারে স্বয়ংক্রিয়ভাবে বসবে।
+              </p>
+
+              <form onSubmit={handleSaveDocumentProfile} className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {(
+                  [
+                    ["fullNameEn", "Full name (English)", "e.g. Rafi Ahmed", "en"],
+                    ["fullNameBn", "পূর্ণ নাম (বাংলা)", "যেমন: রাফি আহমেদ", "bn"],
+                    ["phone", "Phone / মোবাইল", "+880 17XX-XXXXXX", "en"],
+                    ["email", "Contact email", "name@example.com", "en"],
+                    ["organization", "Organization / University / প্রতিষ্ঠান", "BUET / Projukti Labs", "bn"],
+                    ["designation", "Designation / Dept / শ্রেণি", "Software Engineer / CSE", "bn"],
+                    ["guardianName", "Father / Guardian (পিতা / অভিভাবক)", "বায়োডাটা ও আবেদনপত্রের জন্য", "bn"],
+                    ["address", "Present address (বর্তমান ঠিকানা)", "Mirpur-10, Dhaka-1216", "bn"],
+                  ] as const
+                ).map(([fieldKey, label, placeholder, langCode]) => (
+                  <div key={fieldKey}>
+                    <label
+                      htmlFor={`doc-profile-${fieldKey}`}
+                      lang={langCode}
+                      className="block text-xs font-medium text-ink"
+                    >
+                      {label}
+                    </label>
+                    <input
+                      id={`doc-profile-${fieldKey}`}
+                      type={fieldKey === "email" ? "email" : "text"}
+                      lang={langCode}
+                      value={docProfile[fieldKey] ?? ""}
+                      onChange={(event) =>
+                        setDocProfile((prev) => ({ ...prev, [fieldKey]: event.target.value }))
+                      }
+                      placeholder={placeholder}
+                      className="mt-1 h-10 w-full rounded-[var(--radius-md)] border border-line-strong bg-paper px-3 text-sm text-ink placeholder:text-muted focus:border-accent focus:outline-none"
+                    />
+                  </div>
+                ))}
+                <div className="pt-1 sm:col-span-2">
+                  <button
+                    type="submit"
+                    disabled={saving === "doc-profile"}
+                    className="h-10 rounded-[var(--radius-md)] border border-ai/40 bg-ai-tint px-5 text-sm font-semibold text-ai transition-opacity hover:opacity-90 disabled:opacity-60"
+                  >
+                    {saving === "doc-profile" ? "Saving…" : "Save Autofill Profile"}
+                  </button>
+                </div>
+              </form>
+            </div>
           </section>
         ) : null}
 

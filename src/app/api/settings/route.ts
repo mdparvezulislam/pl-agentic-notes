@@ -22,6 +22,17 @@ const ToolSettingSchema = z.object({
   opacity: z.number().min(0).max(1).optional(),
 });
 
+const DocumentProfileSchema = z.object({
+  fullNameBn: z.string().trim().max(120).optional(),
+  fullNameEn: z.string().trim().max(120).optional(),
+  phone: z.string().trim().max(40).optional(),
+  email: z.string().trim().max(160).optional(),
+  address: z.string().trim().max(260).optional(),
+  organization: z.string().trim().max(160).optional(),
+  designation: z.string().trim().max(120).optional(),
+  guardianName: z.string().trim().max(120).optional(),
+});
+
 const UpdateSettingsSchema = z.object({
   name: z.string().trim().min(2).max(80).optional(),
   locale: z.enum(["hybrid", "en"]).optional(),
@@ -31,6 +42,7 @@ const UpdateSettingsSchema = z.object({
   notifications: NotificationsSchema.optional(),
   whatsNewSeenAt: z.string().trim().max(40).optional(),
   toolSettings: z.record(z.string(), ToolSettingSchema).optional(),
+  documentProfile: DocumentProfileSchema.optional(),
 });
 
 const DeleteAccountSchema = z.object({
@@ -57,6 +69,11 @@ export async function PATCH(req: Request) {
         ? { ...user.settings.toolSettings, ...input.toolSettings }
         : user.settings.toolSettings;
 
+    const mergedDocumentProfile =
+      input.documentProfile !== undefined
+        ? { ...user.settings.documentProfile, ...input.documentProfile }
+        : user.settings.documentProfile;
+
     const [updated] = await getDb()
       .update(users)
       .set({
@@ -70,6 +87,7 @@ export async function PATCH(req: Request) {
           ...(input.whatsNewSeenAt ? { whatsNewSeenAt: input.whatsNewSeenAt } : {}),
           ...(mergedNotifications ? { notifications: mergedNotifications } : {}),
           ...(mergedToolSettings ? { toolSettings: mergedToolSettings } : {}),
+          ...(mergedDocumentProfile ? { documentProfile: mergedDocumentProfile } : {}),
         },
         updatedAt: new Date(),
       })

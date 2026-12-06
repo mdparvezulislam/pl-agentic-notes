@@ -49,6 +49,7 @@ export default async function SettingsPage() {
               banglaDigits: ctx.user.settings.banglaDigits,
               reduceMotion: ctx.user.settings.reduceMotion,
               notifications: ctx.user.settings.notifications,
+              documentProfile: ctx.user.settings.documentProfile,
             },
           }}
           usage={{

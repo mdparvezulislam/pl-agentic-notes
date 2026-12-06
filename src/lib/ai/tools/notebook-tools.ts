@@ -84,7 +84,7 @@ export function buildNotebookTools(ctx: NotebookToolContext): ToolSet {
 
     insert_layout: tool({
       description:
-        "Insert one of 24 unique full-page daily working templates (Study: cornell_notes, cq_mcq_sheet, formula_sheet, exam_revision, lab_report; Teacher: lesson_plan, grading_rubric, assignment_sheet; Business: project_brief, campaign_planner, invoice_quote, meeting_summary; Planning/Analysis: kanban_board, weekly_planner, goal_okr, swot_grid, comparison_matrix, mind_map; Tech: tech_architecture, bug_report, api_spec; Daily: daily_routine, book_notes, budget_tracker). " +
+        "Insert one of 34 unique full-page A4 working templates (Career & BD Letters: bd_modern_cv, bd_biodata, cover_letter_bd, bangla_application, english_application, noc_experience_cert; Office & Operations: cash_memo_voucher, rent_service_agreement, office_notice_circular, daily_attendance_handover; Study: cornell_notes, cq_mcq_sheet, formula_sheet, exam_revision, lab_report; Teacher: lesson_plan, grading_rubric, assignment_sheet; Business: project_brief, campaign_planner, invoice_quote, meeting_summary; Planning/Analysis: kanban_board, weekly_planner, goal_okr, swot_grid, comparison_matrix, mind_map; Tech: tech_architecture, bug_report, api_spec; Daily: daily_routine, book_notes, budget_tracker). " +
         "Pass optional `slotValues` to immediately fill/replace placeholder text, tables, checklists, code, equations, or diagram labels according to the user's request or voice transcript!",
       inputSchema: z.object({
         layoutId: z.enum(LAYOUT_IDS).default("cornell_notes"),

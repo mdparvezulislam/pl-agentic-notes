@@ -5,23 +5,24 @@ export function buildPageSummary(elements: CanvasElement[]): string {
 
   const lines: string[] = [];
   for (const el of elements) {
+    const tag = `(id:${el.id})`;
     if (el.content.kind === "text" || el.content.kind === "sticky") {
       if (el.content.text.trim()) {
-        lines.push(`[${el.type}] ${el.content.text.slice(0, 220)}`);
+        lines.push(`[${el.type}] ${tag} ${el.content.text.slice(0, 260)}`);
       }
     } else if (el.content.kind === "code") {
-      lines.push(`[code:${el.content.language}] ${el.content.code.slice(0, 180)}`);
+      lines.push(`[code:${el.content.language}] ${tag} ${el.content.code.slice(0, 180)}`);
     } else if (el.content.kind === "equation") {
-      lines.push(`[equation] ${el.content.latex}`);
+      lines.push(`[equation] ${tag} ${el.content.latex}`);
     } else if (el.content.kind === "list") {
       lines.push(
-        `[list:${el.content.variant}] ${el.content.items.map((i) => i.text).join("; ").slice(0, 200)}`,
+        `[list:${el.content.variant}] ${tag} ${el.content.items.map((i) => i.text).join("; ").slice(0, 220)}`,
       );
     } else if (el.content.kind === "table") {
-      lines.push(`[table] ${el.content.rows.map((r) => r.join(" | ")).join(" / ").slice(0, 200)}`);
+      lines.push(`[table] ${tag} ${el.content.rows.map((r) => r.join(" | ")).join(" / ").slice(0, 220)}`);
     } else if (el.content.kind === "diagram") {
       lines.push(
-        `[diagram:${el.content.title ?? "Flow"}] ${el.content.nodes.map((n) => n.label).join(" -> ")}`,
+        `[diagram:${el.content.title ?? "Flow"}] ${tag} ${el.content.nodes.map((n) => n.label).join(" -> ")}`,
       );
     } else if (el.content.kind === "stroke") {
       lines.push("[handwritten stroke]");
@@ -89,6 +90,48 @@ function extractFocusSubject(elements: CanvasElement[], notebookTitle?: string):
  */
 export function getLayoutTemplateSuggestions(): SuggestionChip[] {
   return [
+    {
+      label: "Modern BD CV",
+      badge: "Career",
+      layoutId: "bd_modern_cv",
+      prompt:
+        "bd_modern_cv টেমপ্লেট ব্যবহার করে আমার প্রোফাইল তথ্য অনুযায়ী প্রিন্ট-রেডি প্রফেশনাল সিভি / রেজুমে তৈরি করে দাও",
+    },
+    {
+      label: "Bangla Application",
+      badge: "আবেদন",
+      layoutId: "bangla_application",
+      prompt:
+        "bangla_application টেমপ্লেট ব্যবহার করে প্রচলিত বাংলা ফরম্যাটে একটি পূর্ণাঙ্গ আনুষ্ঠানিক আবেদনপত্র (বরাবর, বিষয়, মূল অংশ ও বিনীত) লিখে দাও",
+    },
+    {
+      label: "BD Bio-Data",
+      badge: "Bio-Data",
+      layoutId: "bd_biodata",
+      prompt:
+        "bd_biodata টেমপ্লেট ব্যবহার করে ব্যক্তিগত ও শিক্ষাগত যোগ্যতার ছকসহ পূর্ণাঙ্গ বাংলাদেশি বায়োডাটা পূরণ করে দাও",
+    },
+    {
+      label: "Cash Memo (৳)",
+      badge: "Office",
+      layoutId: "cash_memo_voucher",
+      prompt:
+        "cash_memo_voucher টেমপ্লেট ব্যবহার করে টাকা (৳) ও কথায় হিসাবসহ প্রিন্ট-রেডি ক্যাশ মেমো / পেমেন্ট ভাউচার তৈরি করে দাও",
+    },
+    {
+      label: "Office Notice",
+      badge: "নোটিশ",
+      layoutId: "office_notice_circular",
+      prompt:
+        "office_notice_circular টেমপ্লেট ব্যবহার করে স্মারক নং, বিষয় ও করণীয় চেকলিস্টসহ একটি আনুষ্ঠানিক অফিস নোটিশ সাজিয়ে দাও",
+    },
+    {
+      label: "Leave / Cover Letter",
+      badge: "Letter",
+      layoutId: "english_application",
+      prompt:
+        "english_application টেমপ্লেট ব্যবহার করে একটি পেশাদার অফিস ছুটির আবেদন ও হ্যান্ডওভার টেবিল সাজিয়ে দাও",
+    },
     {
       label: "Ads & Marketing",
       badge: "Business",
@@ -205,6 +248,15 @@ export function getContextualSuggestions(
     /(plan|sprint|kanban|weekly|routine|goal|okr|meeting|প্রজেক্ট|রুটিন|পরিকল্পনা)/.test(
       corpus,
     );
+  const isCareerOrAppContext =
+    /(cv|resume|biodata|bio-data|cover letter|application|leave|noc|experience|আবেদন|ছুটি|জীবনবৃত্তান্ত|বায়োডাটা|বরাবর|অধ্যক্ষ|সনদ|এনওসি)/.test(
+      corpus,
+    );
+  const isOfficeContext =
+    /(cash memo|voucher|rent|agreement|notice|circular|attendance|handover|সিল|মেমো|ভাউচার|চুক্তি|নোটিশ|হাজিরা|শিফট)/.test(
+      corpus,
+    );
+  const hasPlaceholders = /\[[^\]\n]{2,40}\]/.test(corpus);
   const hasText = elements.some(
     (e) =>
       (e.content.kind === "text" || e.content.kind === "sticky") &&
@@ -212,6 +264,42 @@ export function getContextualSuggestions(
   );
 
   const chips: SuggestionChip[] = [];
+
+  if (hasPlaceholders) {
+    chips.push({
+      label: "Fill [Placeholders]",
+      badge: "AI Fill",
+      prompt:
+        "এই পেজের টেমপ্লেটে থাকা [...] অংশগুলো আমার প্রোফাইল ও প্রাসঙ্গিক প্রফেশনাল তথ্য দিয়ে update_element ব্যবহার করে সাথে সাথে পূরণ করে দাও (আসল লেআউট অপরিবর্তিত রাখো)",
+    });
+  }
+
+  if (isCareerOrAppContext) {
+    chips.push({
+      label: "Bangla Formal App",
+      badge: "আবেদন",
+      prompt: `${topicRef} ওপর bangla_application টেমপ্লেট ব্যবহার করে পূর্ণাঙ্গ বাংলা আবেদনপত্র লিখে দাও`,
+    });
+    chips.push({
+      label: "Update / Polish CV",
+      badge: "Career",
+      prompt:
+        "বর্তমান CV/বায়োডাটা প্রফেশনাল ভাষায় আরও শক্তিশালী করে update_element দিয়ে আপডেট করো",
+    });
+  }
+
+  if (isOfficeContext) {
+    chips.push({
+      label: "Fill Cash Memo (৳)",
+      badge: "Office",
+      prompt: "cash_memo_voucher টেমপ্লেটে সঠিক আইটেম ও মোট টাকা (৳) হিসাব করে পূরণ করে দাও",
+    });
+    chips.push({
+      label: "Office Circular",
+      badge: "নোটিশ",
+      prompt: "office_notice_circular টেমপ্লেটে আনুষ্ঠানিক অফিস নোটিশ সাজিয়ে দাও",
+    });
+  }
 
   if (hasDocuments) {
     chips.push({

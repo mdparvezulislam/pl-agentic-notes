@@ -44,6 +44,16 @@ export const users = pgTable(
         };
         toolSettings?: Record<string, { color?: string; strokeWidth?: number; opacity?: number }>;
         whatsNewSeenAt?: string;
+        documentProfile?: {
+          fullNameBn?: string;
+          fullNameEn?: string;
+          phone?: string;
+          email?: string;
+          address?: string;
+          organization?: string;
+          designation?: string;
+          guardianName?: string;
+        };
       }>()
       .default({})
       .notNull(),

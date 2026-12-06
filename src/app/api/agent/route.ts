@@ -320,6 +320,7 @@ export async function POST(req: Request) {
       toolCallCount: 0,
     });
 
+    const docProfile = user.settings?.documentProfile;
     const system = buildNotebookSystemPrompt({
       mode: input.mode,
       pageSummary: input.pageSummary,
@@ -327,6 +328,16 @@ export async function POST(req: Request) {
       pageNumber: page.pageNumber,
       documentContext: retrieval.contextText,
       citations: retrieval.citations,
+      userProfile: {
+        fullNameEn: docProfile?.fullNameEn || user.name,
+        fullNameBn: docProfile?.fullNameBn,
+        phone: docProfile?.phone,
+        email: docProfile?.email || user.email,
+        address: docProfile?.address,
+        organization: docProfile?.organization,
+        designation: docProfile?.designation,
+        guardianName: docProfile?.guardianName,
+      },
     });
 
     const modelMessages = input.messages.map((message, index) => {

@@ -3,6 +3,8 @@ import type { ElementContent, ElementStyle, ElementType } from "@/lib/notebooks/
 import { PAGE_HEIGHT } from "@/lib/notebooks/geometry";
 
 export type LayoutCategory =
+  | "Career"
+  | "Office"
   | "Study"
   | "Teacher"
   | "Business"
@@ -339,6 +341,96 @@ export const INSERT_LAYOUT_PRESETS: InsertLayoutPreset[] = [
     structure: "3-Col KPIs · Ledger · Bills/Save",
     category: "Daily",
     badge: "Money",
+  },
+  {
+    id: "bd_modern_cv",
+    name: "Modern BD CV / Resume",
+    nameBn: "প্রফেশনাল সিভি / রেজুমে",
+    description: "Contact banner, objective, skills, experience & SSC–Honours GPA table",
+    structure: "Banner · Skills · Experience · GPA Table",
+    category: "Career",
+    badge: "CV",
+  },
+  {
+    id: "bd_biodata",
+    name: "BD Job / Personal Bio-Data",
+    nameBn: "সরকারি ও বেসরকারি বায়োডাটা",
+    description: "Bilingual personal info table, academic records, skills & signature",
+    structure: "Personal Table · Education · Declaration",
+    category: "Career",
+    badge: "Bio-Data",
+  },
+  {
+    id: "cover_letter_bd",
+    name: "Job Cover Letter",
+    nameBn: "চাকরির আবেদন ও কভার লেটার",
+    description: "Formal To/Subject, 3-part pitch, enclosures checklist & signature",
+    structure: "Recipient · Letter Body · Enclosures",
+    category: "Career",
+    badge: "Letter",
+  },
+  {
+    id: "bangla_application",
+    name: "Bangla Formal Application",
+    nameBn: "আনুষ্ঠানিক বাংলা আবেদনপত্র",
+    description: "প্রচলিত বাংলা ফরম্যাট (বরাবর, বিষয়, জনাব, সংযুক্তি ও বিনীত নিবেদক)",
+    structure: "বরাবর · বিষয় · মূল আবেদন · বিনীত",
+    category: "Career",
+    badge: "আবেদন",
+  },
+  {
+    id: "english_application",
+    name: "Official Leave / Request",
+    nameBn: "অফিস ছুটি / আনুষ্ঠানিক চিঠি",
+    description: "Leave or official request with handover table & HR approval box",
+    structure: "Header · Body · Handover · Approval",
+    category: "Career",
+    badge: "Leave",
+  },
+  {
+    id: "noc_experience_cert",
+    name: "Experience / NOC Certificate",
+    nameBn: "অভিজ্ঞতা সনদ / এনওসি",
+    description: "Official letterhead, To Whom It May Concern, employee table & seal",
+    structure: "Letterhead · Body · Record · Seal",
+    category: "Career",
+    badge: "Cert/NOC",
+  },
+  {
+    id: "cash_memo_voucher",
+    name: "Cash Memo / Voucher (৳)",
+    nameBn: "ক্যাশ মেমো ও পেমেন্ট ভাউচার",
+    description: "Payee/memo cards, BDT itemized ledger, amount in words & signatures",
+    structure: "Bill To/Info · BDT Table · In Words · Sign",
+    category: "Office",
+    badge: "৳ Memo",
+  },
+  {
+    id: "rent_service_agreement",
+    name: "Rent / Service Agreement",
+    nameBn: "বাড়িভাড়া / সার্ভিস চুক্তিপত্র",
+    description: "2-party NID cards, rent/deposit BDT table, numbered terms & witnesses",
+    structure: "Parties · Terms Table · Rules · Witness",
+    category: "Office",
+    badge: "চুক্তি",
+  },
+  {
+    id: "office_notice_circular",
+    name: "Office Notice / Circular",
+    nameBn: "অফিস নোটিশ ও সার্কুলার",
+    description: "Ref/Date bar, announcement body, directives checklist & Copy-To",
+    structure: "Memo Ref · Notice · Checklist · Copy-To",
+    category: "Office",
+    badge: "নোটিশ",
+  },
+  {
+    id: "daily_attendance_handover",
+    name: "Staff Attendance & Shift Log",
+    nameBn: "দৈনিক হাজিরা ও শিফট হ্যান্ডওভার",
+    description: "Shift info bar, staff in/out table, urgent pending tasks & sign-off",
+    structure: "Shift Info · Attendance Table · Handover",
+    category: "Office",
+    badge: "Shift Log",
   },
 ];
 
@@ -2109,6 +2201,639 @@ export function buildInsertLayoutElements(
               { text: "Action 3: [পরবর্তী সংশ্লিষ্ট বই/টপিক নোট]", checked: false },
             ],
           }),
+        ];
+
+      case "bd_modern_cv":
+        return [
+          heading("CURRICULUM VITAE — [Your Full Name]", "en", "#0F766E"),
+          el(
+            56,
+            118,
+            682,
+            76,
+            "text",
+            {
+              kind: "text",
+              text: "Phone: [+880 1XXX-XXXXXX]   |   Email: [you@example.com]   |   Address: [Mirpur, Dhaka]\nPortfolio / LinkedIn: [linkedin.com/in/username]   |   Target Role: [Software Engineer / Executive]",
+              lang: "en",
+            },
+            { fontSize: 13, fontFamily: "sans" },
+          ),
+          el(
+            56,
+            210,
+            682,
+            92,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "CAREER OBJECTIVE\n• [Results-driven professional seeking a role in … where my skills in … deliver measurable business impact.]",
+              lang: "en",
+            },
+            { stickyColor: "blue", fontSize: 13 },
+          ),
+          el(
+            56,
+            318,
+            220,
+            260,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "CORE SKILLS\n• Technical: [TypeScript, Excel, Photoshop]\n• Tools: [Git, Analytics, Office]\n• Languages: [Bangla (Native), English (Fluent)]\n• Soft Skills: [Leadership, Ownership]",
+              lang: "bn",
+            },
+            { stickyColor: "yellow", fontSize: 12 },
+          ),
+          el(294, 318, 444, 260, "list", {
+            kind: "list",
+            variant: "bullet",
+            items: [
+              { text: "Experience 1: [Role Title] at [Company, 2024–Present] — Key measurable achievement" },
+              { text: "Experience 2: [Previous Role] at [Org, 2022–2024] — Delivered X impact" },
+              { text: "Key Responsibility: [Team coordination / System build / Client delivery]" },
+              { text: "Recognition: [Employee of Quarter / Competition Award]" },
+            ],
+          }),
+          el(56, 594, 682, 230, "table", {
+            kind: "table",
+            hasHeader: true,
+            rows: [
+              ["Exam / Degree", "Institution / Board", "Group / Subject", "GPA / CGPA", "Year"],
+              ["BSc / Honours", "[DU / BUET / NSU]", "[CSE / BBA / English]", "[3.75 / 4.00]", "[2024]"],
+              ["HSC", "[Dhaka Board]", "[Science / Business]", "[5.00 / 5.00]", "[2019]"],
+              ["SSC", "[Dhaka Board]", "[Science]", "[5.00 / 5.00]", "[2017]"],
+            ],
+          }),
+          el(56, 840, 332, 190, "list", {
+            kind: "list",
+            variant: "bullet",
+            items: [
+              { text: "Project 1: [Name — 1-line outcome / URL]" },
+              { text: "Project 2: [Certification / Training]" },
+              { text: "Extra-Curricular: [Club / Volunteering]" },
+            ],
+          }),
+          el(
+            406,
+            840,
+            332,
+            190,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "REFERENCES & DECLARATION\n• Referee 1: [Name, Title, Org, Phone]\n• I certify all details above are true.\n\nDate: [06 Dec 2026]   Sign: ____________",
+              lang: "en",
+            },
+            { stickyColor: "green", fontSize: 12 },
+          ),
+        ];
+
+      case "bd_biodata":
+        return [
+          heading("জীবনবৃত্তান্ত / BIO-DATA — [সম্পূর্ণ নাম]", "bn", "#0F766E"),
+          el(56, 118, 682, 370, "table", {
+            kind: "table",
+            hasHeader: true,
+            rows: [
+              ["ব্যক্তিগত তথ্য / Field", "বিবরণ / Particulars"],
+              ["পূর্ণ নাম (Full Name)", "[আবেদনকারীর পূর্ণ নাম বাংলা ও ইংরেজিতে]"],
+              ["পিতার নাম (Father's Name)", "[পিতার নাম]"],
+              ["মাতার নাম (Mother's Name)", "[মাতার নাম]"],
+              ["জন্ম তারিখ ও জাতীয়তা", "[০১ জানুয়ারি ১৯৯৮]   |   বাংলাদেশি (জন্মসূত্রে)"],
+              ["জাতীয় পরিচয়পত্র (NID) ও ধর্ম", "[NID নম্বর]   |   [ধর্ম ও বৈবাহিক অবস্থা]"],
+              ["মোবাইল ও ইমেইল", "[+880 1XXX-XXXXXX]   |   [you@example.com]"],
+              ["বর্তমান ঠিকানা", "[বাসা, রোড, থানা, জেলা]"],
+              ["স্থায়ী ঠিকানা", "[গ্রাম/বাড়ি, ডাকঘর, উপজেলা, জেলা]"],
+            ],
+          }),
+          el(56, 504, 682, 210, "table", {
+            kind: "table",
+            hasHeader: true,
+            rows: [
+              ["পরীক্ষা / Exam", "বোর্ড / বিশ্ববিদ্যালয়", "বিভাগ / বিষয়", "ফলাফল (GPA)", "পাশের সাল"],
+              ["স্নাতক / Honours", "[বিশ্ববিদ্যালয়]", "[বিষয়]", "[৩.৬৫ / ৪.০০]", "[২০২৩]"],
+              ["এইচ.এস.সি (HSC)", "[বোর্ড]", "[বিভাগ]", "[৫.০০]", "[২০১৮]"],
+              ["এস.এস.সি (SSC)", "[বোর্ড]", "[বিভাগ]", "[৫.০০]", "[২০১৬]"],
+            ],
+          }),
+          el(56, 730, 682, 150, "list", {
+            kind: "list",
+            variant: "bullet",
+            items: [
+              { text: "কম্পিউটার দক্ষতা: [MS Office, Bangla Bijoy/Avro Typing, Internet & Email]" },
+              { text: "অভিজ্ঞতা / প্রশিক্ষণ: [প্রতিষ্ঠানের নাম, পদবি ও সময়কাল অথবা প্রযোজ্য প্রশিক্ষণ]" },
+              { text: "ভাষা দক্ষতা: বাংলা (মাতৃভাষা) ও ইংরেজি (লিখন ও কথনে সাবলীল)" },
+            ],
+          }),
+          el(
+            56,
+            896,
+            682,
+            140,
+            "text",
+            {
+              kind: "text",
+              text: "অঙ্গীকারনামা (Declaration): আমি এই মর্মে প্রত্যয়ন করছি যে, উপরে বর্ণিত সকল তথ্য সম্পূর্ণ সত্য ও নির্ভুল।\n\nতারিখ: [০৬/১২/২০২৬]                                              বিনীত নিবেদক / স্বাক্ষর: _______________________",
+              lang: "bn",
+            },
+            { fontSize: 13, fontFamily: "bn" },
+          ),
+        ];
+
+      case "cover_letter_bd":
+        return [
+          heading("Cover Letter — Application for [Job Title]", "en", "#2563EB"),
+          el(
+            56,
+            118,
+            682,
+            140,
+            "text",
+            {
+              kind: "text",
+              text: "Date: [06 December 2026]\n\nTo,\nThe Hiring Manager / Head of HR\n[Company Name, Dhaka, Bangladesh]\n\nSubject: Application for the post of [Position Title].",
+              lang: "en",
+            },
+            { fontSize: 13, fontFamily: "sans" },
+          ),
+          el(
+            56,
+            274,
+            682,
+            340,
+            "text",
+            {
+              kind: "text",
+              text: "Dear Sir / Madam,\n\nI am writing to express my strong interest in the [Position Title] position at [Company Name]. With [X years] of practical experience in [Core Domain/Skills], I am confident in my ability to add immediate value to your team.\n\nIn my previous work at [Previous Org / Academic Project], I successfully [Describe 1–2 measurable achievements, e.g., reduced turnaround time by 30% / managed client delivery]. I admire [Company Name]'s commitment to excellence and would welcome the opportunity to contribute.\n\nThank you for your time and consideration. I look forward to discussing my application at an interview.",
+              lang: "en",
+            },
+            { fontSize: 13, fontFamily: "sans" },
+          ),
+          el(56, 630, 682, 190, "list", {
+            kind: "list",
+            variant: "checklist",
+            items: [
+              { text: "Enclosure 1: Updated Curriculum Vitae (CV)", checked: true },
+              { text: "Enclosure 2: Copies of Academic Transcripts & Certificates", checked: false },
+              { text: "Enclosure 3: National ID (NID) Photocopy & 2 Passport Photos", checked: false },
+            ],
+          }),
+          el(
+            56,
+            836,
+            682,
+            140,
+            "text",
+            {
+              kind: "text",
+              text: "Sincerely,\n\n_______________________\n[Your Full Name]\nPhone: [+880 1XXX-XXXXXX]   |   Email: [you@example.com]",
+              lang: "en",
+            },
+            { fontSize: 13, fontFamily: "sans" },
+          ),
+        ];
+
+      case "bangla_application":
+        return [
+          heading("আনুষ্ঠানিক আবেদনপত্র — [প্রতিষ্ঠানের নাম]", "bn", "#0F766E"),
+          el(
+            56,
+            118,
+            682,
+            150,
+            "text",
+            {
+              kind: "text",
+              text: "তারিখ: [০৬ ডিসেম্বর ২০২৬]\n\nবরাবর,\n[অধ্যক্ষ / প্রধান শিক্ষক / ম্যানেজার / অফিসার ইনচার্জ],\n[প্রতিষ্ঠান বা অফিসের নাম ও ঠিকানা]।\n\nবিষয়: [আবেদনের সুনির্দিষ্ট বিষয়, যেমন— ৩ দিনের ছুটির / প্রত্যয়নপত্রের / সংযোগের জন্য আবেদন]।",
+              lang: "bn",
+            },
+            { fontSize: 14, fontFamily: "bn" },
+          ),
+          el(
+            56,
+            284,
+            682,
+            360,
+            "text",
+            {
+              kind: "text",
+              text: "জনাব,\nযথাবিহীত সম্মানপূর্বক বিনীত নিবেদন এই যে, আমি [আপনার পরিচয়, যেমন— আপনার প্রতিষ্ঠানের একাদশ শ্রেণির নিয়মিত শিক্ষার্থী / মার্কেটিং বিভাগের কর্মকর্তা]। [এখানে আবেদনের মূল কারণ স্পষ্ট ও সংক্ষেপে লিখুন — যেমন পারিবারিক জরুরি কাজ / অসুস্থতা / দাপ্তরিক প্রয়োজন] কারণে আগামী [শুরুর তারিখ] থেকে [শেষের তারিখ] পর্যন্ত আমার [অনুরোধের বিবরণ] একান্ত প্রয়োজন।\n\nঅতএব, মহোদয়ের নিকট বিনীত আবেদন এই যে, আমার বিষয়টি সদয় বিবেচনা করে উল্লিখিত [ছুটি / সনদ / অনুমতি] মঞ্জুর করলে আমি চিরকৃতজ্ঞ থাকব।",
+              lang: "bn",
+            },
+            { fontSize: 14, fontFamily: "bn" },
+          ),
+          el(56, 660, 332, 190, "list", {
+            kind: "list",
+            variant: "checklist",
+            items: [
+              { text: "সংযুক্তি ১: জাতীয় পরিচয়পত্র / আইডি কার্ডের কপি", checked: true },
+              { text: "সংযুক্তি ২: প্রাসঙ্গিক কাগজপত্র বা পূর্বের রশিদ", checked: false },
+              { text: "সংযুক্তি ৩: অভিভাবক / সুপারভাইজারের সুপারিশ (যদি লাগে)", checked: false },
+            ],
+          }),
+          el(
+            406,
+            660,
+            332,
+            190,
+            "text",
+            {
+              kind: "text",
+              text: "বিনীত নিবেদক,\n\n_______________________\nনাম: [আপনার পূর্ণ নাম]\nপদবি / শ্রেণি / রোল: [পদবি বা রোল]\nপ্রতিষ্ঠান / শাখা: [শাখার নাম]\nমোবাইল: [+880 1XXX-XXXXXX]",
+              lang: "bn",
+            },
+            { fontSize: 13, fontFamily: "bn" },
+          ),
+        ];
+
+      case "english_application":
+        return [
+          heading("Official Request / Leave Application", "en", "#1B1712"),
+          el(
+            56,
+            118,
+            682,
+            130,
+            "text",
+            {
+              kind: "text",
+              text: "Date: [06 December 2026]\n\nTo: [HR Manager / Department Head / Principal]\n[Organization / Institution Name]\n\nSubject: Application for [Casual Leave / Bank Verification / Official Request].",
+              lang: "en",
+            },
+            { fontSize: 13, fontFamily: "sans" },
+          ),
+          el(
+            56,
+            264,
+            682,
+            260,
+            "text",
+            {
+              kind: "text",
+              text: "Respected Sir / Madam,\n\nI would like to formally request [type of leave or official request, e.g., 3 days of casual leave from 08 Dec to 10 Dec 2026] due to [brief clear reason].\n\nDuring this period, all urgent responsibilities have been briefed to [Colleague / Team Backup] and I will remain reachable by phone/email for critical queries. Kindly approve my request and oblige.",
+              lang: "en",
+            },
+            { fontSize: 13, fontFamily: "sans" },
+          ),
+          el(56, 540, 682, 180, "table", {
+            kind: "table",
+            hasHeader: true,
+            rows: [
+              ["Leave / Request Item", "Date / Duration", "Handover / Contact", "Status"],
+              ["[Casual / Medical Leave]", "[08–10 Dec 2026 (3 Days)]", "[Backup Name · Phone]", "Pending Approval"],
+              ["[Urgent Deliverables]", "[Completed prior to leave]", "[Shared Drive Link]", "Ready"],
+            ],
+          }),
+          el(
+            56,
+            736,
+            332,
+            170,
+            "text",
+            {
+              kind: "text",
+              text: "Yours sincerely,\n\n_______________________\n[Your Full Name]\nID / Dept: [EMP-012 / Engineering]\nPhone: [+880 1XXX-XXXXXX]",
+              lang: "en",
+            },
+            { fontSize: 13, fontFamily: "sans" },
+          ),
+          el(
+            406,
+            736,
+            332,
+            170,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "AUTHORITY / HR SECTION\n• Decision: [Approved / Declined]\n• Remarks: [Notes if any]\n• Sign & Seal: ________________\n• Date: [__/__/2026]",
+              lang: "en",
+            },
+            { stickyColor: "yellow", fontSize: 12 },
+          ),
+        ];
+
+      case "noc_experience_cert":
+        return [
+          heading("[COMPANY / ORGANIZATION NAME] — OFFICIAL LETTERHEAD", "en", "#0F766E"),
+          el(
+            56,
+            118,
+            682,
+            74,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "Address: [Office Address, Dhaka]   |   Ref No: [ORG/HR/2026/045]   |   Date: [06 Dec 2026]\nPhone: [+880 2-XXXXXXX]   |   Email / Web: [hr@company.com]",
+              lang: "en",
+            },
+            { stickyColor: "blue", fontSize: 12 },
+          ),
+          el(
+            56,
+            208,
+            682,
+            320,
+            "text",
+            {
+              kind: "text",
+              text: "TO WHOM IT MAY CONCERN (অভিজ্ঞতা সনদ / No Objection Certificate)\n\nThis is to certify that Mr./Ms. [Employee Full Name], bearing NID No. [NID Number], has been serving / worked at [Organization Name] as a [Designation] in the [Department] department from [Joining Date] to [End Date / Present].\n\nDuring their tenure, we found them sincere, hardworking, and professionally competent. Furthermore, the organization has no objection to their [higher studies / passport renewal / visa application / career transition]. We wish them every success in future endeavors.",
+              lang: "bn",
+            },
+            { fontSize: 13, fontFamily: "bn" },
+          ),
+          el(56, 544, 682, 200, "table", {
+            kind: "table",
+            hasHeader: true,
+            rows: [
+              ["Official Record Field", "Verified Detail"],
+              ["Employee Name & ID", "[Full Name]   |   ID: [EMP-104]"],
+              ["Designation & Department", "[Senior Executive — Operations]"],
+              ["Employment Period", "[01 Jan 2023 – Present]"],
+              ["Document Purpose", "[Experience Verification / NOC for Passport & Visa]"],
+            ],
+          }),
+          el(
+            56,
+            760,
+            682,
+            160,
+            "text",
+            {
+              kind: "text",
+              text: "Authorized Signatory:\n\n\n___________________________                                        ___________________________\n[Signatory Name & Designation]                                      [Official Company Seal / Stamp]\n[Organization Name]",
+              lang: "en",
+            },
+            { fontSize: 13, fontFamily: "sans" },
+          ),
+        ];
+
+      case "cash_memo_voucher":
+        return [
+          heading("ক্যাশ মেমো ও পেমেন্ট ভাউচার — [প্রতিষ্ঠানের নাম]", "bn", "#0F766E"),
+          el(
+            56,
+            118,
+            332,
+            118,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "গ্রাহক / প্রাপক (BILL TO):\n• নাম: [গ্রাহক বা প্রতিষ্ঠানের নাম]\n• মোবাইল: [+880 1XXX-XXXXXX]\n• ঠিকানা: [ঠিকানা লিখুন]",
+              lang: "bn",
+            },
+            { stickyColor: "yellow", fontSize: 12 },
+          ),
+          el(
+            406,
+            118,
+            332,
+            118,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "মেমো তথ্য (VOUCHER INFO):\n• মেমো নং: #CM-[২০২৬-০০১]\n• তারিখ: [০৬/১২/২০২৬]\n• পেমেন্ট: [Cash / bKash / Bank]",
+              lang: "bn",
+            },
+            { stickyColor: "green", fontSize: 12 },
+          ),
+          el(56, 252, 682, 390, "table", {
+            kind: "table",
+            hasHeader: true,
+            rows: [
+              ["নং", "পণ্য বা সেবার বিবরণ (Description)", "পরিমাণ", "দর (৳)", "মোট (৳)"],
+              ["১", "[প্রথম পণ্য বা সার্ভিসের বিবরণ]", "২", "৳১,৫০০", "৳৩,০০০"],
+              ["২", "[দ্বিতীয় আইটেম / ডেলিভারি চার্জ]", "১", "৳৫০০", "৳৫০০"],
+              ["৩", "[অতিরিক্ত আইটেম (প্রয়োজনে)]", "১", "৳০", "৳০"],
+              ["", "সর্বমোট (Subtotal)", "", "", "৳৩,৫০০"],
+              ["", "ছাড় / অগ্রিম (Discount / Paid)", "", "", "৳০"],
+              ["", "নিট প্রদেয় (GRAND TOTAL ৳)", "", "", "৳৩,৫০০"],
+            ],
+          }),
+          el(
+            56,
+            658,
+            682,
+            86,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "কথায় (In Words): [তিন হাজার পাঁচ শত টাকা মাত্র।]\nনোট / শর্ত: [বিক্রিত পণ্য পরিবর্তনযোগ্য নয় / bKash Ref: ...]",
+              lang: "bn",
+            },
+            { stickyColor: "blue", fontSize: 13 },
+          ),
+          el(
+            56,
+            760,
+            332,
+            120,
+            "text",
+            {
+              kind: "text",
+              text: "গ্রাহক / প্রাপকের স্বাক্ষর\n\n_______________________\nতারিখ:",
+              lang: "bn",
+            },
+            { fontSize: 13, fontFamily: "bn" },
+          ),
+          el(
+            406,
+            760,
+            332,
+            120,
+            "text",
+            {
+              kind: "text",
+              text: "অনুমোদিত স্বাক্ষর ও সিল\n\n_______________________\n[দোকান বা অফিসের নাম]",
+              lang: "bn",
+            },
+            { fontSize: 13, fontFamily: "bn" },
+          ),
+        ];
+
+      case "rent_service_agreement":
+        return [
+          heading("বাড়িভাড়া / সার্ভিস চুক্তিপত্র (Official Agreement)", "bn", "#D98324"),
+          el(
+            56,
+            118,
+            332,
+            140,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "১ম পক্ষ (মালিক / দাতা):\n• নাম: [পূর্ণ নাম]\n• পিতা: [পিতার নাম]\n• NID: [নম্বর] · ফোন: [নম্বর]\n• ঠিকানা: [ঠিকানা]",
+              lang: "bn",
+            },
+            { stickyColor: "blue", fontSize: 12 },
+          ),
+          el(
+            406,
+            118,
+            332,
+            140,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "২য় পক্ষ (ভাড়াটিয়া / গ্রহীতা):\n• নাম: [পূর্ণ নাম]\n• পিতা: [পিতার নাম]\n• NID: [নম্বর] · ফোন: [নম্বর]\n• ঠিকানা: [স্থায়ী ঠিকানা]",
+              lang: "bn",
+            },
+            { stickyColor: "orange", fontSize: 12 },
+          ),
+          el(56, 274, 682, 200, "table", {
+            kind: "table",
+            hasHeader: true,
+            rows: [
+              ["চুক্তির প্রধান শর্ত (Key Clause)", "নির্ধারিত তথ্য ও পরিমাণ (৳)"],
+              ["সম্পত্তি / সার্ভিসের বিবরণ", "[ফ্ল্যাট নং / অফিস স্পেস / সার্ভিসের নাম ও ঠিকানা]"],
+              ["মাসিক ভাড়া বা সার্ভিস ফি", "[৳১৫,০০০ (প্রতি মাসের ৭ তারিখের মধ্যে পরিশোধযোগ্য)]"],
+              ["অগ্রিম / জামানত (Security Deposit)", "[৳৩০,০০০ (চুক্তি শেষে ফেরতযোগ্য)]"],
+              ["মেয়াদ ও নোটিশ পিরিয়ড", "[২ বছর · কার্যকর: ০১/১২/২০২৬ · ২ মাসের পূর্ব নোটিশ]"],
+            ],
+          }),
+          el(56, 490, 682, 290, "list", {
+            kind: "list",
+            variant: "ordered",
+            items: [
+              { text: "২য় পক্ষ প্রতি মাসের নির্ধারিত তারিখের মধ্যে ভাড়া/ফি পরিশোধ করে রশিদ সংগ্রহ করবেন।" },
+              { text: "বিদ্যুৎ, গ্যাস, পানি ও সার্ভিস চার্জ মিটার ও বিল অনুযায়ী ২য় পক্ষ পরিশোধ করবেন।" },
+              { text: "১ম পক্ষের লিখিত অনুমতি ছাড়া কোনো অবকাঠামোগত পরিবর্তন বা সাবলেট করা যাবে না।" },
+              { text: "কোনো পক্ষ চুক্তি বাতিল করতে চাইলে অন্তত ৬০ দিন আগে লিখিত নোটিশ প্রদান করবেন।" },
+              { text: "সকল তথ্য ও শর্ত উভয় পক্ষ সুস্থ মস্তিষ্কে পাঠ করে স্বাক্ষর করলেন।" },
+            ],
+          }),
+          el(
+            56,
+            796,
+            682,
+            160,
+            "text",
+            {
+              kind: "text",
+              text: "১ম পক্ষের স্বাক্ষর: _____________________          ২য় পক্ষের স্বাক্ষর: _____________________\n\nসাক্ষী ১ (নাম ও ফোন): ___________________          সাক্ষী ২ (নাম ও ফোন): ___________________",
+              lang: "bn",
+            },
+            { fontSize: 13, fontFamily: "bn" },
+          ),
+        ];
+
+      case "office_notice_circular":
+        return [
+          heading("[প্রতিষ্ঠানের নাম] — জরুরি অফিস নোটিশ / Circular", "bn", "#DC2626"),
+          el(
+            56,
+            118,
+            682,
+            74,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "স্মারক নং (Ref): [অফিস/প্রশা/২০২৬/১২৮]   |   প্রকাশের তারিখ: [০৬/১২/২০২৬]   |   কার্যকর: [আগামীকাল থেকে]",
+              lang: "bn",
+            },
+            { stickyColor: "yellow", fontSize: 13 },
+          ),
+          el(
+            56,
+            208,
+            682,
+            260,
+            "text",
+            {
+              kind: "text",
+              text: "বিষয়: [নোটিশের মূল বিষয় — যেমন অফিস সময়সূচি / বার্ষিক ছুটি / নিরাপত্তা নির্দেশনা প্রসঙ্গে]।\n\nএতদ্বারা অত্র প্রতিষ্ঠানের সকল কর্মকর্তা, কর্মচারী ও সংশ্লিষ্ট সকলের অবগতির জন্য জানানো যাচ্ছে যে, প্রশাসনিক সিদ্ধান্ত মোতাবেক আগামী [তারিখ] হতে নিম্নোক্ত নিয়মাবলি কার্যকর করা হবে।\n\nসকলকে নির্ধারিত সময় ও নির্দেশনা যথাযথভাবে অনুসরণ করার জন্য বিশেষভাবে অনুরোধ করা হলো।",
+              lang: "bn",
+            },
+            { fontSize: 14, fontFamily: "bn" },
+          ),
+          el(56, 484, 682, 230, "list", {
+            kind: "list",
+            variant: "checklist",
+            items: [
+              { text: "নির্দেশনা ১: [সকলকে সকাল ৯:৩০ মিনিটের মধ্যে উপস্থিতি নিশ্চিত করতে হবে]", checked: false },
+              { text: "নির্দেশনা ২: [ছুটি বা অনুপস্থিতির ক্ষেত্রে পূর্বানুমতি বাধ্যতামূলক]", checked: false },
+              { text: "নির্দেশনা ৩: [প্রয়োজনীয় রিপোর্ট প্রতিদিন বিকাল ৫টার আগে জমা দিন]", checked: false },
+              { text: "নির্দেশনা ৪: [জরুরি যোগাযোগ: অ্যাডমিন ডেস্ক / এক্সটেনশন ১০১]", checked: false },
+            ],
+          }),
+          el(
+            56,
+            730,
+            332,
+            170,
+            "text",
+            {
+              kind: "text",
+              text: "সদয় অবগতি ও প্রয়োজনীয় ব্যবস্থা গ্রহণের জন্য অনুলিপি:\n• ১. সকল বিভাগীয় প্রধান\n• ২. হিসাব ও মানবসম্পদ বিভাগ\n• ৩. নোটিশ বোর্ড / ডিজিটাল আর্কাইভ",
+              lang: "bn",
+            },
+            { fontSize: 13, fontFamily: "bn" },
+          ),
+          el(
+            406,
+            730,
+            332,
+            170,
+            "text",
+            {
+              kind: "text",
+              text: "কর্তৃপক্ষের আদেশক্রমে,\n\n_______________________\n[নাম ও পদবি — যেমন ব্যবস্থাপনা পরিচালক]\n[প্রতিষ্ঠানের নাম ও সিল]",
+              lang: "bn",
+            },
+            { fontSize: 13, fontFamily: "bn" },
+          ),
+        ];
+
+      case "daily_attendance_handover":
+        return [
+          heading("দৈনিক স্টাফ হাজিরা ও শিফট হ্যান্ডওভার — [তারিখ]", "bn", "#0F766E"),
+          el(
+            56,
+            118,
+            682,
+            74,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "তারিখ (Date): [০৬/১২/২০২৬]   |   শাখা / শিফট: [Main Branch · Day]   |   ইনচার্জ: [নাম]",
+              lang: "bn",
+            },
+            { stickyColor: "green", fontSize: 13 },
+          ),
+          el(56, 208, 682, 380, "table", {
+            kind: "table",
+            hasHeader: true,
+            rows: [
+              ["কর্মীর নাম", "পদবি / শাখা", "আগমন (In)", "প্রস্থান (Out)", "আজকের কাজের বিবরণ ও স্ট্যাটাস"],
+              ["[১. রফিকুল ইসলাম]", "Sales Lead", "০৯:০০ AM", "০৬:০০ PM", "[১২টি ক্লায়েন্ট কল ও ৩টি ডেলিভারি সম্পন্ন]"],
+              ["[২. তানজিলা আক্তার]", "Accounts", "০৯:১০ AM", "০৬:০০ PM", "[দৈনিক ক্যাশ হিসাব ও bKash রিকনসাইল]"],
+              ["[৩. মেহেদী হাসান]", "Support", "০৯:৩০ AM", "০৬:৩০ PM", "[সাপোর্ট টিকিট #৪১–#৫২ সমাধান]"],
+              ["[৪. নুসরাত জাহান]", "Operations", "১০:০০ AM", "০৭:০০ PM", "[ইনভেন্টরি আপডেট ও প্যাকেজিং]"],
+              ["[৫. —]", "—", "—", "—", "[অতিরিক্ত স্টাফ / নোট]"],
+            ],
+          }),
+          el(56, 604, 420, 230, "list", {
+            kind: "list",
+            variant: "checklist",
+            items: [
+              { text: "পরবর্তী শিফটের জরুরি কাজ ১: [যে কাজটি বাকি রয়েছে]", checked: false },
+              { text: "পেন্ডিং ডেলিভারি / ফলো-আপ: [ক্লায়েন্ট নাম ও ফোন]", checked: false },
+              { text: "স্টক বা অফিস সাপ্লাই প্রয়োজন: [তালিকা লিখুন]", checked: false },
+            ],
+          }),
+          el(
+            494,
+            604,
+            244,
+            230,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "ক্যাশ ও নোট (CLOSING):\n• প্রারম্ভিক ক্যাশ: [৳__]\n• দিনের মোট বিক্রি: [৳__]\n• হাতে জমা ক্যাশ: [৳__]\n\nসুপারভাইজার স্বাক্ষর: _________",
+              lang: "bn",
+            },
+            { stickyColor: "orange", fontSize: 12 },
+          ),
         ];
 
       case "budget_tracker":

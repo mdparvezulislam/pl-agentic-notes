@@ -11,7 +11,7 @@ import {
 
 describe("insert-layouts", () => {
   it("builds valid, non-overlapping, in-bounds elements for every unique preset", () => {
-    expect(INSERT_LAYOUT_PRESETS.length).toBeGreaterThanOrEqual(24);
+    expect(INSERT_LAYOUT_PRESETS.length).toBeGreaterThanOrEqual(34);
     const seenIds = new Set<string>();
 
     for (const preset of INSERT_LAYOUT_PRESETS) {
@@ -72,6 +72,28 @@ describe("insert-layouts", () => {
     if (tableEl?.content.kind === "table") {
       expect(tableEl.content.rows[1]?.[0]).toBe("Retargeting");
     }
+  });
+
+  it("supports Bangla formal application & BD CV slot replacement for voice/AI fill", () => {
+    const app = buildInsertLayoutElements(
+      "bangla_application",
+      "page-2",
+      1,
+      "agent",
+      undefined,
+      {
+        heading: "ছুটির আবেদন — ঢাকা কলেজ",
+        texts: [
+          "তারিখ: ০৬ ডিসেম্বর ২০২৬\nবরাবর, অধ্যক্ষ, ঢাকা কলেজ\nবিষয়: ৩ দিনের ছুটির আবেদন।",
+          "জনাব, বিনীত নিবেদন এই যে পারিবারিক কারণে ছুটি প্রয়োজন।",
+          "বিনীত নিবেদক,\nরাফি আহমেদ",
+        ],
+      },
+    );
+    expect(app[0].content.kind === "text" && app[0].content.text).toBe(
+      "ছুটির আবেদন — ঢাকা কলেজ",
+    );
+    expect(app[2].content.kind === "text" && app[2].content.text).toContain("পারিবারিক কারণে");
   });
 
   it("places a layout in the next open vertical space below existing elements", () => {
