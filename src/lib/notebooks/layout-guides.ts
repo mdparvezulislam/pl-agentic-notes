@@ -1882,6 +1882,66 @@ export const LAYOUT_GUIDES: Record<string, LayoutGuide> = {
       lists: ["Bottom-left 3 parent communication & next exam schedule items"],
     },
   },
+
+  case_story: {
+    layoutId: "case_story",
+    summaryBn: "ভয়েস বা টেক্সটে কারও জীবনের বা কাজের সম্পূর্ণ গল্প বলুন (সাফল্য, ব্যর্থতা বা ঘুরে দাঁড়ানো) — AI শুরু থেকে শেষ পর্যন্ত পূর্ণাঙ্গ কেস স্টোরি তৈরি করবে।",
+    summaryEn: "Share any person's spoken or written account (success, failure, recovery, or mixed) to generate a complete, fact-grounded Case Story.",
+    fields: [
+      {
+        key: "protagonist",
+        labelBn: "ব্যক্তি বা মূল চরিত্রের নাম ও পরিচয়",
+        labelEn: "Protagonist / Subject",
+        placeholder: "যেমন: রাফি আহমেদ — চট্টগ্রাম থেকে ফাউন্ডার",
+        defaultExample: "রাফি আহমেদ — ছোট শহরের স্টুডেন্ট থেকে এডটেক উদ্যোক্তা",
+      },
+      {
+        key: "storyType",
+        labelBn: "গল্পের ধরন / ট্র্যাজেক্টরি",
+        labelEn: "Story Type",
+        placeholder: "Success / Failure / Recovery / Mixed",
+        defaultExample: "Recovery / Comeback (ব্যর্থতা থেকে ঘুরে দাঁড়ানোর গল্প)",
+        quickOptions: [
+          "Success Story (সাফল্যের গল্প)",
+          "Failure Story (ব্যর্থতার গল্প)",
+          "Recovery / Comeback (ঘুরে দাঁড়ানোর গল্প)",
+          "Mixed / Full Life Journey",
+        ],
+      },
+      {
+        key: "pov",
+        labelBn: "দৃষ্টিকোণ (POV)",
+        labelEn: "Point of View",
+        placeholder: "Hero / Witness / Retrospective",
+        defaultExample: "Hero (নিজের জীবনের গল্প)",
+        quickOptions: ["Hero (নিজের গল্প)", "Witness (প্রত্যক্ষদর্শী)", "Retrospective (ফিরে দেখা)"],
+      },
+      {
+        key: "rawAccount",
+        labelBn: "সম্পূর্ণ গল্প বা বিবরণ (ভয়েস বা টেক্সটে দিন)",
+        labelEn: "Full Voice or Text Account",
+        placeholder: "শুরু থেকে শেষ পর্যন্ত যা ঘটেছে তা বাংলা বা ইংরেজিতে বলুন বা পেস্ট করুন...",
+        defaultExample: "২০১৮ সালে আমি ছোট একটি কোচিং সেন্টার শুরু করি, ২০২১ সালে আর্থিক চাপে বন্ধ হয়ে যায়, এরপর অনলাইন নোটস প্ল্যাটফর্ম বানিয়ে ২০২৫ সালে ১০ হাজার শিক্ষার্থীর কাছে পৌঁছাই।",
+        multiline: true,
+      },
+    ],
+    slotMap: {
+      heading: "Case Story: <Protagonist & Story Title>",
+      texts: [
+        "texts[0] STORY BRIEF sticky: Logline | POV (hero/witness/retrospective) | Arc Type (success/failure/recovery/mixed) | Outcome classification",
+        "texts[1] STORY MAP: one grounded paragraph summarizing the full start-to-end trajectory",
+        "texts[2] ACTS 1–2 (Left column): Origin, context, tension, early signals & initial choices with direct evidence",
+        "texts[3] ACTS 3–4 (Right column): Turning point, pivotal choice, concrete outcome, aftermath & new equilibrium",
+        "texts[4] SOURCE NOTES sticky: flagged missing information (Gaps) and any [narrative bridge] phrasing",
+      ],
+      diagrams: [
+        "5-node Narrative Arc Flow diagram (Starting Point → Catalyst/Rupture → Struggle & Choice → Turning Point → Outcome & New Normal)",
+      ],
+      lists: [
+        "Lessons & Reflections bullet list grounded in protagonist's own words (or 'Not stated in input')",
+      ],
+    },
+  },
 };
 
 export function getLayoutGuide(layoutId: string): LayoutGuide | undefined {
@@ -2029,6 +2089,7 @@ const KEYWORD_LAYOUT_RULES: Array<[RegExp, string]> = [
   [/api\s*spec|এপিআই/i, "api_spec"],
   [/ডেইলি\s*রুটিন|daily\s*routine/i, "daily_routine"],
   [/বইয়ের\s*সারসংক্ষেপ|book\s*notes/i, "book_notes"],
+  [/case\s*story|life\s*story|success\s*story|failure\s*story|কেস\s*স্টোরি|জীবনগল্প|সাফল্যের\s*গল্প|ব্যর্থতার\s*গল্প/i, "case_story"],
   [/বাজেট|আয়-ব্যয়|budget/i, "budget_tracker"],
 ];
 

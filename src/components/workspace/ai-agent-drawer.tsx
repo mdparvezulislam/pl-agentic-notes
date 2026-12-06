@@ -60,6 +60,8 @@ interface ChatMessage {
   citations?: Citation[];
   status?: AssistantCallStatus;
   wroteToPage?: boolean;
+  caseStoryMarkdown?: string;
+  caseStoryTitle?: string;
 }
 
 interface AttachedDocument {
@@ -1003,6 +1005,198 @@ export function AiAgentDrawer({ userProfile = null }: { userProfile?: GuidedUser
     [openGuidedTemplate, sendPrompt],
   );
 
+  const submitCaseStory = useCallback(
+    async (values: Record<string, string>, submitMode: "guided" | "auto") => {
+      if (streaming) return;
+      const state = useNotebookDoc.getState();
+      const currentPage = state.pages.find((page) => page.id === state.activePageId);
+      if (!currentPage) return;
+
+      const resolvedValues =
+        submitMode === "auto" ? fillDemoGuidedValues("case_story", values) : values;
+      const rawAccount = (resolvedValues.rawAccount ?? "").trim();
+      const protagonistHint = (resolvedValues.protagonist ?? "").trim();
+      const storyTypeHint = (resolvedValues.storyType ?? "").trim();
+      const povHint = (resolvedValues.pov ?? "").trim();
+
+      const combinedInput = [
+        protagonistHint ? `Protagonist: ${protagonistHint}` : null,
+        storyTypeHint ? `Story Type: ${storyTypeHint}` : null,
+        povHint ? `POV: ${povHint}` : null,
+        rawAccount,
+      ]
+        .filter(Boolean)
+        .join("\n");
+
+      if (combinedInput.length < 20) {
+        toast.error("কেস স্টোরি তৈরি করতে অন্তত কয়েক লাইনের গল্প বলুন বা লিখুন।");
+        return;
+      }
+
+      const previousRun = uncommittedRunRef.current;
+      if (previousRun) {
+        void fetch(`/api/agent?runId=${encodeURIComponent(previousRun.runId)}`, {
+          method: "DELETE",
+        }).catch(() => null);
+        uncommittedRunRef.current = null;
+      }
+      state.discardPreview();
+      setPreviewInfo(null);
+
+      const userLabel = protagonistHint
+        ? `Case Story তৈরি করো — ${protagonistHint}`
+        : "Case Story তৈরি করো (Multi-Agent Pipeline)";
+      const userMessage: ChatMessage = {
+        id: crypto.randomUUID(),
+        role: "user",
+        content: userLabel,
+      };
+      const assistantId = crypto.randomUUID();
+      setMessages((prev) => [
+        ...prev,
+        userMessage,
+        {
+          id: assistantId,
+          role: "assistant",
+          content: "Case Story Agent পাইপলাইন শুরু হচ্ছে…",
+          status: "streaming",
+        },
+      ]);
+      setGuidedLayoutId(null);
+      setShowAllSuggestions(false);
+      setStreamStage("tool");
+      clientTimedOutRef.current = false;
+      setStreaming(true);
+
+      const controller = new AbortController();
+      abortRef.current = controller;
+      const clientTimeout = window.setTimeout(() => {
+        clientTimedOutRef.current = true;
+        controller.abort();
+      }, 90_000);
+
+      try {
+        const response = await fetch("/api/case-story", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
+          body: JSON.stringify({
+            notebookId: state.notebookId || notebookId,
+            pageId: currentPage.id,
+            rawInput: combinedInput,
+            protagonistHint: protagonistHint || undefined,
+            storyTypeHint: storyTypeHint || undefined,
+            povHint: povHint || undefined,
+          }),
+        });
+
+        if (!response.ok || !response.body) {
+          const errData = (await response.json().catch(() => ({}))) as {
+            error?: { messageBn?: string; message?: string };
+          };
+          throw new Error(
+            errData.error?.messageBn ?? errData.error?.message ?? "Case Story generation failed",
+          );
+        }
+
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+        let wroteToPage = false;
+
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const frames = buffer.split("\n\n");
+          buffer = frames.pop() ?? "";
+
+          for (const frame of frames) {
+            const dataLine = frame
+              .split("\n")
+              .find((line) => line.startsWith("data: "));
+            if (!dataLine) continue;
+            let event: AgentStreamEvent & {
+              messageEn?: string;
+              markdown?: string;
+              brief?: { title?: string; logline?: string; pov?: string; storyType?: string };
+              followUpQuestions?: string[];
+              gapsCount?: number;
+            };
+            try {
+              event = JSON.parse(dataLine.slice(6)) as typeof event;
+            } catch {
+              continue;
+            }
+
+            if (event.type === "stage") {
+              setMessages((prev) =>
+                prev.map((m) =>
+                  m.id === assistantId
+                    ? { ...m, content: event.messageBn || event.messageEn || m.content }
+                    : m,
+                ),
+              );
+            } else if (event.type === "page_created" && event.page) {
+              handlePageCreated(event.page);
+            } else if (event.type === "preview") {
+              wroteToPage = true;
+              handlePreviewEvent(event);
+            } else if (event.type === "result") {
+              const followUps = Array.isArray(event.followUpQuestions)
+                ? event.followUpQuestions
+                : [];
+              const summaryLines = [
+                `Case Story প্রস্তুত: ${event.brief?.title ?? "Untitled"}`,
+                event.brief?.logline ? `Logline: ${event.brief.logline}` : null,
+                followUps.length > 0
+                  ? `\nআরও বিস্তারিত করতে চাইলে নিচের প্রশ্নগুলোর উত্তর দিন:\n${followUps.map((q, i) => `${i + 1}. ${q}`).join("\n")}`
+                  : null,
+              ]
+                .filter(Boolean)
+                .join("\n");
+
+              setMessages((prev) =>
+                prev.map((m) =>
+                  m.id === assistantId
+                    ? {
+                        ...m,
+                        content: summaryLines,
+                        wroteToPage,
+                        caseStoryMarkdown: event.markdown,
+                        caseStoryTitle: event.brief?.title,
+                        status: "done",
+                      }
+                    : m,
+                ),
+              );
+            } else if (event.type === "error") {
+              throw new Error(event.messageBn || event.message || "Case Story error");
+            }
+          }
+        }
+      } catch (err) {
+        const message =
+          err instanceof Error
+            ? err.name === "AbortError"
+              ? "Case Story তৈরি বাতিল হয়েছে বা সময় শেষ হয়েছে।"
+              : err.message
+            : "Case Story তৈরি ব্যর্থ হয়েছে।";
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === assistantId ? { ...m, content: message, status: "done" } : m,
+          ),
+        );
+      } finally {
+        window.clearTimeout(clientTimeout);
+        abortRef.current = null;
+        setStreaming(false);
+        setStreamStage("thinking");
+      }
+    },
+    [handlePageCreated, handlePreviewEvent, notebookId, streaming],
+  );
+
   const submitGuidedTemplate = useCallback(
     (submitMode: "guided" | "auto") => {
       if (!guidedLayoutId || !activeGuide || streaming) return;
@@ -1010,6 +1204,10 @@ export function AiAgentDrawer({ userProfile = null }: { userProfile?: GuidedUser
         aiSpeech.stop();
         speechTargetRef.current = null;
         setSpeechFieldKey(null);
+      }
+      if (guidedLayoutId === "case_story") {
+        void submitCaseStory(guidedValues, submitMode);
+        return;
       }
       if (mode === "chat") setMode("write");
 
@@ -1039,6 +1237,7 @@ export function AiAgentDrawer({ userProfile = null }: { userProfile?: GuidedUser
       mode,
       sendPrompt,
       streaming,
+      submitCaseStory,
       userProfile,
     ],
   );
@@ -1304,7 +1503,17 @@ export function AiAgentDrawer({ userProfile = null }: { userProfile?: GuidedUser
                 <p lang="bn" className="text-[11px] font-medium text-muted">
                   রেডি টেমপ্লেট (ক্লিক করে তথ্য দিন):
                 </p>
-                <span className="text-[11px] text-muted">{categorizedPresets.length} টি</span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => openGuidedTemplate("case_story")}
+                    className="inline-flex items-center gap-1 rounded-full border border-ai/40 bg-ai-tint/80 px-2 py-0.5 text-[11px] font-semibold text-ai hover:bg-ai-tint"
+                  >
+                    <HugeiconsIcon icon={Mic01Icon} size={11} />
+                    <span>Case Story</span>
+                  </button>
+                  <span className="text-[11px] text-muted">{categorizedPresets.length} টি</span>
+                </div>
               </div>
 
               <div
@@ -1454,6 +1663,29 @@ export function AiAgentDrawer({ userProfile = null }: { userProfile?: GuidedUser
                   >
                     <HugeiconsIcon icon={Add01Icon} size={12} />
                     <span>Add to notebook</span>
+                  </button>
+                )}
+                {message.caseStoryMarkdown && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const blob = new Blob([message.caseStoryMarkdown ?? ""], {
+                        type: "text/markdown;charset=utf-8",
+                      });
+                      const url = URL.createObjectURL(blob);
+                      const a = document.createElement("a");
+                      const slug = (message.caseStoryTitle || "case-story")
+                        .toLowerCase()
+                        .replace(/[^a-z0-9\u0980-\u09FF]+/g, "-")
+                        .replace(/^-|-$/g, "");
+                      a.href = url;
+                      a.download = `${slug || "case-story"}.md`;
+                      a.click();
+                      URL.revokeObjectURL(url);
+                    }}
+                    className="inline-flex items-center gap-1 rounded-[var(--radius-sm)] border border-line bg-paper px-2 py-1 text-[11px] font-medium text-ink hover:border-ai/40"
+                  >
+                    <span>Download .md</span>
                   </button>
                 )}
                 {message.citations && message.citations.length > 0 && (

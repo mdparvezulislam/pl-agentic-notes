@@ -343,6 +343,15 @@ export const INSERT_LAYOUT_PRESETS: InsertLayoutPreset[] = [
     badge: "Read",
   },
   {
+    id: "case_story",
+    name: "Case Story & Life Arc",
+    nameBn: "কেস স্টোরি ও জীবনগল্প",
+    description: "End-to-end factual life/case story from voice or text: POV, arc, acts, lessons & source notes",
+    structure: "Brief · Story Map · Arc Flow · 2-Col Acts · Lessons",
+    category: "Analysis",
+    badge: "Story",
+  },
+  {
     id: "budget_tracker",
     name: "Monthly Budget & Expense",
     nameBn: "মাসিক আয়-ব্যয় ও সেভিংস",
@@ -634,6 +643,8 @@ const SINGLE_PAGE_LAYOUT_IDS = new Set([
   "api_spec",
   "system_architecture_blueprint",
   "daily_routine",
+  "book_notes",
+  "case_story",
   "budget_tracker",
 ]);
 
@@ -2546,6 +2557,103 @@ export function buildInsertLayoutElements(
               lang: "bn",
             },
             { fontSize: 14, fontFamily: "bn" },
+          ),
+        ];
+
+      case "case_story":
+        return [
+          heading("Case Story: [Person / Protagonist Title]", "bn", "#6D28D9"),
+          rule(96, "#6D28D9"),
+          el(
+            56,
+            114,
+            682,
+            76,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "STORY BRIEF\n• Logline: [One-sentence summary of the full arc]\n• POV: [Hero / Witness / Retrospective]  |  Arc Type: [Success / Failure / Recovery / Mixed]  |  Outcome: [Stated outcome]",
+              lang: "bn",
+            },
+            { stickyColor: "purple", fontSize: 12 },
+          ),
+          el(
+            56,
+            198,
+            682,
+            92,
+            "text",
+            {
+              kind: "text",
+              text: "STORY MAP (START TO END)\n[One grounded paragraph summarizing the full trajectory — starting point, disruption/catalyst, critical choices, outcome, and current equilibrium.]",
+              lang: "bn",
+            },
+            { fontSize: 13, fontFamily: "bn" },
+          ),
+          el(56, 298, 682, 194, "diagram", {
+            kind: "diagram",
+            title: "Narrative Arc Flow",
+            nodes: [
+              { id: "n1", label: "1. Starting Point", x: 14, y: 24, width: 152, height: 48 },
+              { id: "n2", label: "2. Catalyst / Rupture", x: 246, y: 24, width: 168, height: 48 },
+              { id: "n3", label: "3. Struggle & Choice", x: 492, y: 24, width: 166, height: 48 },
+              { id: "n4", label: "4. Turning Point", x: 130, y: 112, width: 180, height: 48 },
+              { id: "n5", label: "5. Outcome & New Normal", x: 392, y: 112, width: 196, height: 48 },
+            ],
+            edges: [
+              { from: "n1", to: "n2" },
+              { from: "n2", to: "n3" },
+              { from: "n3", to: "n4" },
+              { from: "n4", to: "n5" },
+            ],
+          }),
+          el(
+            56,
+            500,
+            333,
+            252,
+            "text",
+            {
+              kind: "text",
+              text: "ACTS 1–2: ORIGIN, TENSION & EARLY CHOICES\n• Context: [Where the protagonist started and what was at stake]\n• Tension: [The disruption, pressure, or opportunity]\n• Early Choices & Evidence: [Key actions taken and direct facts from input]",
+              lang: "bn",
+            },
+            { fontSize: 13, fontFamily: "bn" },
+          ),
+          el(
+            405,
+            500,
+            333,
+            252,
+            "text",
+            {
+              kind: "text",
+              text: "ACTS 3–4: TURNING POINT, OUTCOME & AFTERMATH\n• Pivotal Choice: [The make-or-break decision]\n• Evidence: [Concrete outcome, quote, or consequence]\n• New Equilibrium: [Where things stand now and lasting impact]",
+              lang: "bn",
+            },
+            { fontSize: 13, fontFamily: "bn" },
+          ),
+          el(56, 762, 682, 168, "list", {
+            kind: "list",
+            variant: "bullet",
+            items: [
+              { text: "Lesson 1: [Reflection stated directly by the protagonist — or 'Not stated in input']" },
+              { text: "Lesson 2: [Trade-off, cost, or key takeaway from the journey]" },
+              { text: "Lesson 3: [What they would repeat or do differently]" },
+            ],
+          }),
+          el(
+            56,
+            940,
+            682,
+            124,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "SOURCE NOTES — GAPS & NARRATIVE BRIDGES\n• Gaps Flagged: [Missing causal links or unstated dates/decisions]\n• Narrative Bridges: [Any connective phrasing inferred between stated facts]",
+              lang: "bn",
+            },
+            { stickyColor: "yellow", fontSize: 12 },
           ),
         ];
 

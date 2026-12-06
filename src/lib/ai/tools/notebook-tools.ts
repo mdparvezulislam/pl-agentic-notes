@@ -12,6 +12,8 @@ import {
   type AgentPageInfo,
 } from "@/lib/ai/apply";
 import { LAYOUT_IDS, LayoutSlotValuesSchema } from "@/lib/notebooks/insert-layouts";
+import { buildCaseStorySlotValues } from "@/lib/ai/case-story/assembler";
+import { runCaseStoryPipeline } from "@/lib/ai/case-story/pipeline";
 
 export interface NotebookToolContext {
   userId: string;
@@ -84,7 +86,7 @@ export function buildNotebookTools(ctx: NotebookToolContext): ToolSet {
 
     insert_layout: tool({
       description:
-        "Insert one of 45 unique full-page A4 working templates (Career & BD Letters: bd_modern_cv, bd_executive_cv, bd_ats_tech_cv, bd_biodata, marriage_family_biodata, cover_letter_bd, bangla_application, english_application, police_bank_application, noc_experience_cert, employee_appointment_offer; Office & Operations: cash_memo_voucher, purchase_order_bd, salary_payslip_bd, daily_expense_voucher, rent_service_agreement, office_notice_circular, daily_attendance_handover; Business: project_brief, quotation_tender_bd, campaign_planner, invoice_quote, meeting_summary; Study: cornell_notes, cq_mcq_sheet, formula_sheet, exam_revision, lab_report; Teacher: lesson_plan, tuition_batch_sheet, grading_rubric, assignment_sheet; Planning/Analysis: kanban_board, weekly_planner, goal_okr, swot_grid, comparison_matrix, mind_map; Tech: system_architecture_blueprint, tech_architecture, bug_report, api_spec; Daily: daily_routine, book_notes, budget_tracker). " +
+        "Insert one of 46 unique full-page A4 working templates (Career & BD Letters: bd_modern_cv, bd_executive_cv, bd_ats_tech_cv, bd_biodata, marriage_family_biodata, cover_letter_bd, bangla_application, english_application, police_bank_application, noc_experience_cert, employee_appointment_offer; Office & Operations: cash_memo_voucher, purchase_order_bd, salary_payslip_bd, daily_expense_voucher, rent_service_agreement, office_notice_circular, daily_attendance_handover; Business: project_brief, quotation_tender_bd, campaign_planner, invoice_quote, meeting_summary; Study: cornell_notes, cq_mcq_sheet, formula_sheet, exam_revision, lab_report; Teacher: lesson_plan, tuition_batch_sheet, grading_rubric, assignment_sheet; Planning/Analysis: kanban_board, weekly_planner, goal_okr, swot_grid, comparison_matrix, mind_map, case_story; Tech: system_architecture_blueprint, tech_architecture, bug_report, api_spec; Daily: daily_routine, book_notes, budget_tracker). " +
         "ALWAYS pass full `slotValues` strictly matching that template's exact `heading`, `texts[i]`, `lists[i]`, `tables[i]`, `codes[i]`, `equations[i]`, `diagrams[i]` slot map from the system prompt — NEVER leave bracketed `[...]` placeholders and NEVER shift body content into signature/header boxes!",
       inputSchema: z.object({
         layoutId: z.enum(LAYOUT_IDS).default("cornell_notes"),
@@ -155,6 +157,55 @@ export function buildNotebookTools(ctx: NotebookToolContext): ToolSet {
         ctx.createdPages.push(page);
         ctx.pageId = page.id;
         return { ok: true, kind: "page", runId: ctx.agentRunId, page };
+      },
+    }),
+
+    generate_case_story: tool({
+      description:
+        "Run the multi-agent Case Story pipeline on a person's spoken or written life/case account (Bangla or English — success, failure, recovery, or mixed) and populate the `case_story` A4 layout with fact-grounded scenes, narrative arc flow, lessons, and source notes.",
+      inputSchema: z.object({
+        rawInput: z.string().min(20).max(30_000),
+        protagonistHint: z.string().max(120).optional(),
+        storyTypeHint: z.string().max(80).optional(),
+        povHint: z.string().max(80).optional(),
+        pageId: z.string().min(1).optional(),
+      }),
+      execute: async ({ rawInput, protagonistHint, storyTypeHint, povHint, pageId }) => {
+        const targetPageId = pageId ?? ctx.pageId;
+        const storyResult = await runCaseStoryPipeline({
+          rawInput,
+          protagonistHint,
+          storyTypeHint,
+          povHint,
+        });
+        const slotValues = buildCaseStorySlotValues({
+          brief: storyResult.brief,
+          arcType: storyResult.arcType,
+          storyMap: storyResult.storyMap,
+          scenes: storyResult.scenes,
+          lessons: storyResult.lessons,
+          gaps: storyResult.gaps,
+        });
+        const result = await applyAgentLayout({
+          userId: ctx.userId,
+          notebookId: ctx.notebookId,
+          pageId: targetPageId,
+          agentRunId: ctx.agentRunId,
+          layoutId: "case_story",
+          title: slotValues.heading,
+          slotValues,
+          pagesAlreadyCreated: ctx.createdPages.length,
+        });
+        ctx.createdPages.push(...result.pages);
+        if (result.pages.length > 0) {
+          ctx.pageId = result.pageId;
+        }
+        return {
+          ...result,
+          runId: ctx.agentRunId,
+          markdown: storyResult.markdown,
+          followUpQuestions: storyResult.followUpQuestions,
+        };
       },
     }),
   };

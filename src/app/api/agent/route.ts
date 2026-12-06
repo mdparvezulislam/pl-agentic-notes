@@ -443,46 +443,44 @@ export async function POST(req: Request) {
       return finalizePromise;
     };
 
-    // Direct Gemini spends most of its latency in "thinking"; minimal/low keeps
-    // note writing and guided templates under a few seconds.
-    const providerOptions =
-      provider === "google"
-        ? {
-            google: {
-              thinkingConfig: {
-                thinkingLevel: (input.mode === "browser" ? "low" : "minimal") as "low" | "minimal",
-              },
-            },
-          }
-        : undefined;
+    const streamAttempt = (selectedModel: typeof model, selectedProvider: typeof provider) =>
+      streamText({
+        model: selectedModel,
+        system,
+        messages: modelMessages,
+        tools: built.tools,
+        stopWhen: built.tools ? stepCountIs(maxTurns) : undefined,
+        maxOutputTokens: input.mode === "write" ? 4096 : AGENT_MAX_OUTPUT_TOKENS,
+        temperature: 0.3,
+        maxRetries: 1,
+        providerOptions:
+          selectedProvider === "google"
+            ? {
+                google: {
+                  thinkingConfig: {
+                    thinkingLevel: (input.mode === "browser" ? "low" : "minimal") as "low" | "minimal",
+                  },
+                },
+              }
+            : undefined,
+        abortSignal: AbortSignal.any([req.signal, AbortSignal.timeout(25_000)]),
+        onFinish: async (event) => {
+          const toolCalls = event.steps.reduce(
+            (total, step) => total + step.toolCalls.length,
+            0,
+          );
+          await finalize(
+            "success",
+            { inputTokens: event.usage.inputTokens ?? 0, outputTokens: event.usage.outputTokens ?? 0 },
+            toolCalls,
+          );
+        },
+        onAbort: async () => {
+          await finalize("aborted", undefined, 0);
+        },
+      });
 
-    const agentSignal = AbortSignal.any([req.signal, AbortSignal.timeout(45_000)]);
-
-    const result = streamText({
-      model,
-      system,
-      messages: modelMessages,
-      tools: built.tools,
-      stopWhen: built.tools ? stepCountIs(maxTurns) : undefined,
-      maxOutputTokens: input.mode === "write" ? 4096 : AGENT_MAX_OUTPUT_TOKENS,
-      temperature: 0.3,
-      providerOptions,
-      abortSignal: agentSignal,
-      onFinish: async (event) => {
-        const toolCalls = event.steps.reduce(
-          (total, step) => total + step.toolCalls.length,
-          0,
-        );
-        await finalize(
-          "success",
-          { inputTokens: event.usage.inputTokens ?? 0, outputTokens: event.usage.outputTokens ?? 0 },
-          toolCalls,
-        );
-      },
-      onAbort: async () => {
-        await finalize("aborted", undefined, 0);
-      },
-    });
+    let result = streamAttempt(model, provider);
 
     emit({
       type: "citations",
@@ -512,8 +510,8 @@ export async function POST(req: Request) {
         let emittedTextChars = 0;
         let wroteToCanvas = false;
 
-        try {
-          for await (const part of result.fullStream) {
+        const consumeStream = async (streamRes: typeof result) => {
+          for await (const part of streamRes.fullStream) {
             flush();
 
             if (part.type === "text-delta") {
@@ -568,6 +566,17 @@ export async function POST(req: Request) {
               });
             }
             flush();
+          }
+        };
+
+        try {
+          await consumeStream(result);
+
+          if (status === "success" && emittedTextChars === 0 && !wroteToCanvas && !errorMessage && !req.signal.aborted) {
+            // Retry once cleanly with the fast model if the first stream returned empty.
+            const fallback = getLanguageModel("fast");
+            result = streamAttempt(fallback.model, fallback.provider);
+            await consumeStream(result);
           }
 
           if (status === "success" && emittedTextChars === 0 && !errorMessage) {
