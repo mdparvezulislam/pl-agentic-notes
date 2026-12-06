@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { and, desc, eq, isNull } from "drizzle-orm";
-import { getSession } from "@/lib/auth";
+import { getAuthIdentity, getUserRecord } from "@/lib/auth";
 import { getDb } from "@/db";
 import { notebooks, scheduledTasks, taskRuns } from "@/db/schema";
 import { PLAN_LIMITS, getUsageSummary } from "@/lib/quotas";
@@ -15,31 +15,42 @@ export const dynamic = "force-dynamic";
  * usage meters, pricing matrix and CloudHike connection state.
  */
 export default async function DashboardPage() {
-  const ctx = await getSession();
-  if (!ctx) {
+  // Identity comes from the signed session cookie — no database round trip.
+  const identity = await getAuthIdentity();
+  if (!identity) {
     redirect("/login?next=/dashboard");
   }
+  const userId = identity.userId;
 
   const db = getDb();
-  const [notebookRows, taskRows, runRows, usage] = await Promise.all([
+  // The user row reads in parallel with the page data. postgres.js pipelines
+  // concurrent queries over the one request connection, so all five cost a
+  // single round trip to the database instead of four sequential ones.
+  const userPromise = getUserRecord(userId);
+  const [user, notebookRows, taskRows, runRows, usage] = await Promise.all([
+    userPromise,
     db
       .select()
       .from(notebooks)
-      .where(and(eq(notebooks.userId, ctx.user.id), isNull(notebooks.archivedAt)))
+      .where(and(eq(notebooks.userId, userId), isNull(notebooks.archivedAt)))
       .orderBy(desc(notebooks.updatedAt)),
     db
       .select()
       .from(scheduledTasks)
-      .where(eq(scheduledTasks.userId, ctx.user.id))
+      .where(eq(scheduledTasks.userId, userId))
       .orderBy(desc(scheduledTasks.createdAt)),
     db
       .select()
       .from(taskRuns)
-      .where(eq(taskRuns.userId, ctx.user.id))
+      .where(eq(taskRuns.userId, userId))
       .orderBy(desc(taskRuns.startedAt))
       .limit(20),
-    getUsageSummary(ctx.user.id),
+    getUsageSummary(userId, userPromise),
   ]);
+
+  if (!user) {
+    redirect("/login?next=/dashboard");
+  }
 
   const env = getEnv();
   const pricing = getPlanPricing(env);
@@ -51,21 +62,21 @@ export default async function DashboardPage() {
       ? usage.plan
       : ("free" as const);
 
-  const dp = ctx.user.settings?.documentProfile;
+  const dp = user.settings?.documentProfile;
   const hasSavedProfile = Boolean(dp?.fullNameBn || dp?.fullNameEn);
 
   return (
     <DashboardClient
       user={{
-        id: ctx.user.id,
-        name: ctx.user.name,
-        email: ctx.user.email,
-        image: ctx.user.image,
-        role: ctx.user.role,
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        image: user.image,
+        role: user.role,
         plan: effectivePlan,
-        planExpiresAt: ctx.user.planExpiresAt ? ctx.user.planExpiresAt.toISOString() : null,
+        planExpiresAt: user.planExpiresAt ? user.planExpiresAt.toISOString() : null,
         hasSavedProfile,
-        whatsNewSeenAt: ctx.user.settings.whatsNewSeenAt ?? null,
+        whatsNewSeenAt: user.settings.whatsNewSeenAt ?? null,
       }}
       initialNotebooks={notebookRows}
       initialTasks={taskRows}

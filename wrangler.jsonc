@@ -10,6 +10,17 @@
       "custom_domain": true
     }
   ],
+  // ── Hyperdrive (recommended) ────────────────────────────────────────────
+  // Without this binding every request pays a ~2s TCP+TLS handshake to the
+  // remote Postgres, because workerd cannot reuse sockets across requests.
+  // Create it once, then uncomment the binding below:
+  //
+  //   npx wrangler hyperdrive create pan-db \
+  //     --connection-string="postgresql://USER:PASSWORD@HOST:PORT/DB?sslmode=require"
+  //
+  // "hyperdrive": [
+  //   { "binding": "HYPERDRIVE", "id": "<id printed by the command above>" }
+  // ],
   "assets": {
     "not_found_handling": "none",
     "binding": "ASSETS"

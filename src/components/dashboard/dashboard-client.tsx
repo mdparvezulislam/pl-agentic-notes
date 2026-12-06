@@ -191,6 +191,12 @@ function UsageMeter({
   const nearLimit = !unlimited && numericLimit > 0 && used >= numericLimit * 0.9;
   const remaining = !unlimited && numericLimit > 0 ? Math.max(0, numericLimit - used) : null;
 
+  const subLabel = unlimited
+    ? hint ?? "Unlimited"
+    : numericLimit === 0
+      ? "Pro plan"
+      : `${remaining ?? 0} left`;
+
   return (
     <div className="min-w-0 rounded-[var(--radius-sm)] border border-line/70 bg-paper/50 px-2.5 py-2">
       <div className="flex items-baseline justify-between gap-1">
@@ -214,11 +220,7 @@ function UsageMeter({
           style={{ width: `${unlimited ? 100 : percent}%` }}
         />
       </div>
-      <p className="tnum mt-1 truncate text-[10px] text-muted">
-        {remaining !== null
-          ? `${remaining.toLocaleString("en-US")} left`
-          : hint ?? "Unlimited"}
-      </p>
+      <p className="tnum mt-1 truncate text-[10px] text-muted">{subLabel}</p>
     </div>
   );
 }

@@ -21,15 +21,11 @@ export function isPasswordResetEnabled(env = getEnv()): boolean {
   return isEmailConfigured(env);
 }
 
-export function getAuth() {
-  const env = getEnv();
-  // Never sign sessions with a public fallback: a predictable secret lets
-  // anyone mint a valid cookie for any user id.
-  if (!env.AUTH_SECRET) {
-    throw new Error(
-      "AUTH_SECRET is required. Generate one with `openssl rand -base64 48`.",
-    );
-  }
+/**
+ * Builds a Better Auth instance. Called at most once per process — see
+ * `getAuth()` for the cache.
+ */
+function buildAuth(env: ReturnType<typeof getEnv>) {
   const db = getDb(env.DATABASE_URL);
   const adminEmails = getAdminEmails(env);
 
@@ -143,6 +139,36 @@ export function getAuth() {
   });
 }
 
+/**
+ * Memoised Better Auth instances, keyed by the config that built them.
+ * Constructing the instance is pure CPU (adapters, KMS, rate limiter), so it
+ * is built once per isolate instead of once per request.
+ */
+const authInstanceCache = new Map<string, ReturnType<typeof buildAuth>>();
+
+/**
+ * The process-wide Better Auth instance.
+ *
+ * Never sign sessions with a public fallback: a predictable secret lets anyone
+ * mint a valid cookie for any user id.
+ */
+export function getAuth() {
+  const env = getEnv();
+  if (!env.AUTH_SECRET) {
+    throw new Error(
+      "AUTH_SECRET is required. Generate one with `openssl rand -base64 48`.",
+    );
+  }
+
+  const cacheKey = `${env.AUTH_SECRET}|${env.DATABASE_URL}|${env.APP_URL}`;
+  const cached = authInstanceCache.get(cacheKey);
+  if (cached) return cached;
+
+  const instance = buildAuth(env);
+  authInstanceCache.set(cacheKey, instance);
+  return instance;
+}
+
 function isTransientConnectionError(err: unknown): boolean {
   if (!(err instanceof Error)) return false;
   const text = `${err.name} ${err.message}`.toLowerCase();
@@ -157,32 +183,50 @@ function isTransientConnectionError(err: unknown): boolean {
   );
 }
 
-export const getSession = cache(async () => {
+/**
+ * Identity from the signed session cookie only — **no database round trip**.
+ *
+ * With `session.cookieCache` enabled Better Auth can validate the session from
+ * the cookie it issued, so this resolves in microseconds. Use it to gate a
+ * route and to learn the user id, then fetch whatever else you need in
+ * parallel with the page's own queries.
+ */
+export const getAuthIdentity = cache(async () => {
   const auth = getAuth();
   const hdrs = await headers();
   const session = await auth.api.getSession({ headers: hdrs });
   if (!session) return null;
+  return { session: session.session, userId: session.user.id };
+});
 
+/** One `users` row read. Safe to call in parallel with other data queries. */
+export const getUserRecord = cache(async (userId: string) => {
   const db = getDb();
   let dbUser: typeof users.$inferSelect | undefined;
   try {
-    [dbUser] = await db
-      .select()
-      .from(users)
-      .where(eq(users.id, session.user.id))
-      .limit(1);
+    [dbUser] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
   } catch (err) {
     if (!isTransientConnectionError(err)) throw err;
     await new Promise((resolve) => setTimeout(resolve, 150));
-    [dbUser] = await db
-      .select()
-      .from(users)
-      .where(eq(users.id, session.user.id))
-      .limit(1);
+    [dbUser] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
   }
+  return dbUser ?? null;
+});
 
+/**
+ * Full session context: identity + the user row.
+ *
+ * Prefer `getAuthIdentity()` + `getUserRecord()` in pages so the row read can
+ * overlap the page's own queries; this combined form is kept for route
+ * handlers and call sites that need both in one await.
+ */
+export const getSession = cache(async () => {
+  const identity = await getAuthIdentity();
+  if (!identity) return null;
+
+  const dbUser = await getUserRecord(identity.userId);
   if (!dbUser) return null;
-  return { session: session.session, user: dbUser };
+  return { session: identity.session, user: dbUser };
 });
 
 export async function requireUser() {

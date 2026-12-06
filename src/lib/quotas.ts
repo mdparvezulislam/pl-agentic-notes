@@ -346,26 +346,47 @@ export async function assertAndConsume(
   return { user, isPro, byo, limits, used: rows[0].used, limit };
 }
 
+/** Single indexed read of the plan-bearing user row. */
+async function getUserRow(userId: string): Promise<typeof users.$inferSelect | null> {
+  const [row] = await getDb().select().from(users).where(eq(users.id, userId)).limit(1);
+  return row ?? null;
+}
+
 /** Records AI-generated notebook pages (called after a page-write agent run). */
 export async function consumeAiPages(userId: string, pages: number): Promise<void> {
   if (pages <= 0) return;
   await assertAndConsume(userId, "ai_page", { amount: pages });
 }
 
-export async function getUsageSummary(userId: string) {
+/**
+ * Usage meters + plan limits for the current period.
+ *
+ * Both reads run in parallel: postgres.js pipelines concurrent queries over the
+ * single request connection, so this costs one network round trip instead of
+ * two. Pass `prefetchedUser` when the caller is already loading the user row
+ * (every page shell does) to drop the duplicate read entirely.
+ */
+export async function getUsageSummary(
+  userId: string,
+  prefetchedUser?: Promise<typeof users.$inferSelect | null>,
+) {
   const period = getUsagePeriod();
-  const rows = await getDb()
-    .select()
-    .from(usageCounters)
-    .where(and(eq(usageCounters.userId, userId), eq(usageCounters.period, period)));
+
+  const [rows, user] = await Promise.all([
+    getDb()
+      .select()
+      .from(usageCounters)
+      .where(and(eq(usageCounters.userId, userId), eq(usageCounters.period, period))),
+    prefetchedUser ?? getUserRow(userId),
+  ]);
 
   const byKind = Object.fromEntries(rows.map((r) => [r.kind, r.used])) as Partial<
     Record<UsageKind, number>
   >;
 
-  const [user] = await getDb().select().from(users).where(eq(users.id, userId)).limit(1);
   const isPro = user ? isPlanActive(user) : false;
   const limits = limitsFor(user?.plan ?? "free", isPro);
+  // Stub today; kept awaited in case a real BYO probe lands here.
   const byo = await hasByoBackend(userId);
 
   return {
