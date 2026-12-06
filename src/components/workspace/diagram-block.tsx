@@ -264,7 +264,7 @@ export function DiagramBlock({
         )}
       </div>
 
-      <div className="relative min-h-0 flex-1 overflow-auto">
+      <div className="relative min-h-0 flex-1 overflow-hidden">
         <svg className="pointer-events-none absolute inset-0 h-full w-full overflow-visible">
           <defs>
             <marker

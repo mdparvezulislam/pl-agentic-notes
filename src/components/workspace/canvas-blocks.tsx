@@ -437,7 +437,7 @@ export function TextBlock({
         fontSize: el.style.fontSize ?? 16,
         color: textColor,
       }}
-      className={`h-full w-full overflow-hidden whitespace-pre-wrap break-words rounded-[var(--radius-sm)] border border-transparent bg-transparent p-1.5 ${
+      className={`h-full w-full overflow-visible whitespace-pre-wrap break-words rounded-[var(--radius-sm)] border border-transparent bg-transparent p-1.5 ${
         (el.style.fontSize ?? 16) >= 18 ? "leading-[1.48]" : isBn ? "leading-[1.74]" : "leading-[1.65]"
       } focus:border-line-strong focus:bg-surface/70 focus:outline-none`}
     />
@@ -492,7 +492,7 @@ export function StickyBlock({
         onFocus={onBeginEdit}
         onBlur={onEndEdit}
         onTextSelectionChange={onTextSelectionChange}
-        className="h-full w-full overflow-hidden whitespace-pre-wrap break-words bg-transparent text-sm leading-[1.7] focus:outline-none"
+        className="h-full w-full overflow-visible whitespace-pre-wrap break-words bg-transparent text-sm leading-[1.7] focus:outline-none"
         style={{
           color: fg,
           fontSize: el.style.fontSize ?? 14,
@@ -524,7 +524,7 @@ export function TableBlock({ el, selected, onPatchContent }: BlockProps) {
 
   return (
     <div className="flex h-full w-full flex-col overflow-visible">
-      <div className="w-full overflow-hidden rounded-[var(--radius-md)] border border-line bg-surface">
+      <div className="w-full overflow-visible rounded-[var(--radius-md)] border border-line bg-surface">
         <table className="w-full border-collapse text-xs">
           <tbody>
             {rows.map((row, rIdx) => (
@@ -587,7 +587,7 @@ export function ListBlock({ el, selected, onPatchContent }: BlockProps) {
   }
 
   return (
-    <div className="flex h-full w-full flex-col overflow-x-hidden rounded-[var(--radius-md)] border border-line bg-surface/95 p-2.5 text-sm text-ink">
+    <div className="flex h-full w-full flex-col overflow-visible rounded-[var(--radius-md)] border border-line bg-surface/95 p-2.5 text-sm text-ink">
       <ul className="flex-1 space-y-2">
         {items.map((item, idx) => (
           <li key={idx} className="flex items-start gap-2">
@@ -750,7 +750,7 @@ export function EquationBlock({ el, selected, onPatchContent }: BlockProps) {
   }
 
   return (
-    <div className="group relative h-full w-full overflow-x-hidden rounded-[var(--radius-md)] border border-line bg-surface p-2 text-ink">
+    <div className="group relative h-full w-full overflow-visible rounded-[var(--radius-md)] border border-line bg-surface p-2 text-ink">
       <div dangerouslySetInnerHTML={{ __html: html }} />
       {(selected || editing) && (
         <button

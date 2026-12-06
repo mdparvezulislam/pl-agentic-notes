@@ -678,9 +678,9 @@ function estimateElementHeight(
       (sum, line) => sum + Math.max(1, Math.ceil(Math.max(1, line.length) / charsPerLine)),
       0,
     );
-    const padY = content.kind === "sticky" ? 32 : 26;
-    const estimated = Math.ceil(lines * lineHeight + (compactScale < 1 ? 20 : padY + 8));
-    return shrinkToFit ? Math.max(44, estimated) : Math.max(height, estimated);
+    const padY = content.kind === "sticky" ? 36 : 30;
+    const estimated = Math.ceil(lines * lineHeight + (compactScale < 1 ? 26 : padY + 12));
+    return shrinkToFit ? Math.max(48, estimated) : Math.max(height, estimated);
   }
 
   if (content.kind === "list") {

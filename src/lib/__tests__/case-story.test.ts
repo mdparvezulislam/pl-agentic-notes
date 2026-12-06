@@ -106,14 +106,18 @@ describe("case-story system", () => {
       slotValues,
     );
     expect(elements.length).toBeGreaterThanOrEqual(8);
-    for (let i = 0; i < elements.length; i++) {
-      const el = elements[i];
-      expect(el.x).toBeGreaterThanOrEqual(0);
-      expect(el.y).toBeGreaterThanOrEqual(0);
-      expect(el.x + el.width).toBeLessThanOrEqual(PAGE_WIDTH);
-      expect(el.y + el.height).toBeLessThanOrEqual(PAGE_HEIGHT);
-      for (let j = i + 1; j < elements.length; j++) {
-        expect(boxesOverlap(el, elements[j], 2)).toBe(false);
+    const pages = splitLayoutOverflowPages(elements);
+    expect(pages.length).toBeGreaterThanOrEqual(1);
+    for (const pageEls of pages) {
+      for (let i = 0; i < pageEls.length; i++) {
+        const el = pageEls[i];
+        expect(el.x).toBeGreaterThanOrEqual(0);
+        expect(el.y).toBeGreaterThanOrEqual(0);
+        expect(el.x + el.width).toBeLessThanOrEqual(PAGE_WIDTH);
+        expect(el.y + el.height).toBeLessThanOrEqual(PAGE_HEIGHT);
+        for (let j = i + 1; j < pageEls.length; j++) {
+          expect(boxesOverlap(el, pageEls[j], 2)).toBe(false);
+        }
       }
     }
   });

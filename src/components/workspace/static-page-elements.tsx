@@ -88,7 +88,7 @@ function Equation({ latex }: { latex: string }) {
   }
   return (
     <div
-      className="flex h-full w-full items-center justify-center overflow-auto rounded-[var(--radius-md)] border border-line bg-surface p-3 text-ink"
+      className="flex h-full w-full items-center justify-center overflow-visible rounded-[var(--radius-md)] border border-line bg-surface p-3 text-ink"
       dangerouslySetInnerHTML={{ __html: html }}
     />
   );
@@ -189,7 +189,7 @@ export function StaticElementBody({
       return (
         <div
           lang={content.lang ?? "bn"}
-          className="h-full w-full overflow-hidden whitespace-pre-wrap break-words p-1.5 leading-[1.7]"
+          className="h-full w-full overflow-visible whitespace-pre-wrap break-words p-1.5 leading-[1.7]"
           style={{
             fontFamily: STATIC_FONT_FAMILIES[style.fontFamily ?? "bn"],
             fontSize: style.fontSize ?? 16,
@@ -208,7 +208,7 @@ export function StaticElementBody({
       return (
         <div
           lang={content.lang ?? "bn"}
-          className="h-full w-full overflow-hidden rounded-[var(--radius-md)] p-3 leading-[1.7] shadow-paper"
+          className="h-full w-full overflow-visible rounded-[var(--radius-md)] p-3 leading-[1.7] shadow-paper"
           style={{
             backgroundColor: `var(--sticky-${color})`,
             color: `var(--sticky-${color}-ink)`,
@@ -271,7 +271,7 @@ export function StaticElementBody({
 
     case "table":
       return (
-        <div className="h-full w-full overflow-auto rounded-[var(--radius-md)] border border-line bg-surface">
+        <div className="h-full w-full overflow-visible rounded-[var(--radius-md)] border border-line bg-surface">
           <table className="w-full border-collapse text-xs">
             <tbody>
               {content.rows.map((row, rIdx) => (
@@ -312,7 +312,7 @@ export function StaticElementBody({
 
     case "list":
       return (
-        <div className="h-full w-full overflow-auto rounded-[var(--radius-md)] border border-line bg-surface/90 p-3 text-sm text-ink">
+        <div className="h-full w-full overflow-visible rounded-[var(--radius-md)] border border-line bg-surface/90 p-3 text-sm text-ink">
           {content.variant === "ordered" ? (
             <ol className="list-decimal space-y-1.5 pl-5">
               {content.items.map((item, idx) => (
