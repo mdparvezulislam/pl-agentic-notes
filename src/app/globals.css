@@ -25,8 +25,8 @@
   --color-canvas-ink: var(--canvas-ink);
   --color-canvas-line: var(--canvas-line);
 
-  --font-sans: var(--font-inter-tight), var(--font-hind-siliguri), ui-sans-serif, system-ui, sans-serif;
-  --font-bn: var(--font-hind-siliguri), var(--font-inter-tight), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-inter-tight), var(--font-noto-bengali), var(--font-hind-siliguri), ui-sans-serif, system-ui, sans-serif;
+  --font-bn: var(--font-noto-bengali), var(--font-hind-siliguri), var(--font-inter-tight), ui-sans-serif, system-ui, sans-serif;
   --font-hand-bn: var(--font-galada), var(--font-hind-siliguri), cursive;
   --font-hand-en: var(--font-caveat), cursive;
   --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;

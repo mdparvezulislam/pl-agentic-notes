@@ -1,5 +1,12 @@
 import type { Metadata, Viewport } from "next";
-import { Inter_Tight, Hind_Siliguri, Galada, Caveat, JetBrains_Mono } from "next/font/google";
+import {
+  Inter_Tight,
+  Noto_Sans_Bengali,
+  Hind_Siliguri,
+  Galada,
+  Caveat,
+  JetBrains_Mono,
+} from "next/font/google";
 import { AppProviders } from "@/components/providers/app-providers";
 import { getEnv } from "@/lib/env";
 import "./globals.css";
@@ -7,6 +14,13 @@ import "./globals.css";
 const interTight = Inter_Tight({
   subsets: ["latin"],
   variable: "--font-inter-tight",
+  display: "swap",
+});
+
+const notoSansBengali = Noto_Sans_Bengali({
+  subsets: ["bengali", "latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-noto-bengali",
   display: "swap",
 });
 
@@ -122,7 +136,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     <html
       lang="en"
       suppressHydrationWarning
-      className={`${interTight.variable} ${hindSiliguri.variable} ${galada.variable} ${caveat.variable} ${jetbrainsMono.variable}`}
+      className={`${interTight.variable} ${notoSansBengali.variable} ${hindSiliguri.variable} ${galada.variable} ${caveat.variable} ${jetbrainsMono.variable}`}
     >
       <body className="min-h-screen bg-paper text-ink antialiased">
         <AppProviders>{children}</AppProviders>

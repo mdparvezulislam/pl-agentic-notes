@@ -395,6 +395,7 @@ export function TextBlock({
   onPatchContent,
   onBeginEdit,
   onEndEdit,
+  onResize,
   activeTextSelection,
   onTextSelectionChange,
 }: BlockProps) {
@@ -423,14 +424,21 @@ export function TextBlock({
       }
       onFocus={onBeginEdit}
       onBlur={onEndEdit}
+      onContentHeightChange={(scrollHeight) => {
+        if (!onResize) return;
+        const needed = Math.max(40, Math.min(980, scrollHeight + 16));
+        if (needed > el.height + 6) {
+          onResize(el.width, needed);
+        }
+      }}
       onTextSelectionChange={onTextSelectionChange}
       style={{
         fontFamily: fontFamilyFor(el, text),
         fontSize: el.style.fontSize ?? 16,
         color: textColor,
       }}
-      className={`h-full w-full overflow-y-auto whitespace-pre-wrap break-words rounded-[var(--radius-sm)] border border-transparent bg-transparent p-1.5 ${
-        (el.style.fontSize ?? 16) >= 18 ? "leading-[1.45]" : "leading-[1.65]"
+      className={`h-full w-full overflow-hidden whitespace-pre-wrap break-words rounded-[var(--radius-sm)] border border-transparent bg-transparent p-1.5 ${
+        (el.style.fontSize ?? 16) >= 18 ? "leading-[1.48]" : isBn ? "leading-[1.74]" : "leading-[1.65]"
       } focus:border-line-strong focus:bg-surface/70 focus:outline-none`}
     />
   );
@@ -476,15 +484,15 @@ export function StickyBlock({
         }}
         onContentHeightChange={(scrollHeight) => {
           if (!onResize) return;
-          const needed = Math.max(56, Math.min(420, scrollHeight + 22));
-          if (needed > el.height + 8) {
+          const needed = Math.max(56, Math.min(920, scrollHeight + 28));
+          if (needed > el.height + 6) {
             onResize(el.width, needed);
           }
         }}
         onFocus={onBeginEdit}
         onBlur={onEndEdit}
         onTextSelectionChange={onTextSelectionChange}
-        className="h-full w-full overflow-y-auto whitespace-pre-wrap break-words bg-transparent text-sm leading-relaxed focus:outline-none"
+        className="h-full w-full overflow-hidden whitespace-pre-wrap break-words bg-transparent text-sm leading-[1.7] focus:outline-none"
         style={{
           color: fg,
           fontSize: el.style.fontSize ?? 14,
@@ -579,7 +587,7 @@ export function ListBlock({ el, selected, onPatchContent }: BlockProps) {
   }
 
   return (
-    <div className="flex h-full w-full flex-col overflow-auto rounded-[var(--radius-md)] border border-line bg-surface/95 p-2.5 text-sm text-ink">
+    <div className="flex h-full w-full flex-col overflow-x-hidden rounded-[var(--radius-md)] border border-line bg-surface/95 p-2.5 text-sm text-ink">
       <ul className="flex-1 space-y-2">
         {items.map((item, idx) => (
           <li key={idx} className="flex items-start gap-2">
@@ -742,7 +750,7 @@ export function EquationBlock({ el, selected, onPatchContent }: BlockProps) {
   }
 
   return (
-    <div className="group relative h-full w-full overflow-auto rounded-[var(--radius-md)] border border-line bg-surface p-2 text-ink">
+    <div className="group relative h-full w-full overflow-x-hidden rounded-[var(--radius-md)] border border-line bg-surface p-2 text-ink">
       <div dangerouslySetInnerHTML={{ __html: html }} />
       {(selected || editing) && (
         <button

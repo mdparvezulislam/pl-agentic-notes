@@ -43,6 +43,6 @@ describe("agent run configuration", () => {
 
   it("keeps the browser/page safety constants stable", () => {
     expect(BROWSER_RUN_SECONDS).toBe(30);
-    expect(MAX_PAGES_PER_RUN).toBe(3);
+    expect(MAX_PAGES_PER_RUN).toBe(8);
   });
 });

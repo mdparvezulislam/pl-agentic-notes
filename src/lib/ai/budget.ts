@@ -21,7 +21,7 @@ export const MAX_TURNS_BY_MODE: Record<AgentMode, number> = {
 export const AGENT_MAX_OUTPUT_TOKENS = 2048;
 
 /** Pages the agent may create in a single run (overflow + explicit tool). */
-export const MAX_PAGES_PER_RUN = 3;
+export const MAX_PAGES_PER_RUN = 8;
 
 /** Browser seconds pre-charged to the quota counter for a browser-mode run. */
 export const BROWSER_RUN_SECONDS = 30;

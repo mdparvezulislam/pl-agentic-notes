@@ -169,7 +169,7 @@ For each unit, assign sequential ids ("u1", "u2", ...) and tag:
 - actors: people/orgs involved
 - decision: explicit choice made (if any)
 - evidenceQuote: short verbatim quote or close paraphrase from transcript
-Also extract "lessons": ONLY reflections or takeaways explicitly stated by the speaker (empty array if none stated).
+Also extract "lessons": 2 to 4 concrete, grounded takeaways directly supported by the protagonist's stated reflections OR directly observable from the protagonist's choices, trade-offs, and outcomes in the transcript (never return an empty array or "Not stated in input").
 ${langInstruction}`,
       prompt: `Story Brief:\n${JSON.stringify(brief)}\n\nTranscript:\n${transcript}`,
     }),

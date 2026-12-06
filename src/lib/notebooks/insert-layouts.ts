@@ -643,14 +643,12 @@ const SINGLE_PAGE_LAYOUT_IDS = new Set([
   "rent_service_agreement",
   "office_notice_circular",
   "daily_attendance_handover",
-  "project_brief",
   "quotation_tender_bd",
   "campaign_planner",
   "invoice_quote",
   "meeting_summary",
   "bug_report",
   "api_spec",
-  "system_architecture_blueprint",
   "daily_routine",
   "budget_tracker",
 ]);
@@ -681,8 +679,8 @@ function estimateElementHeight(
       0,
     );
     const padY = content.kind === "sticky" ? 32 : 26;
-    const estimated = Math.ceil(lines * lineHeight + (compactScale < 1 ? 16 : padY));
-    return shrinkToFit ? Math.max(40, estimated) : Math.max(height, estimated);
+    const estimated = Math.ceil(lines * lineHeight + (compactScale < 1 ? 20 : padY + 8));
+    return shrinkToFit ? Math.max(44, estimated) : Math.max(height, estimated);
   }
 
   if (content.kind === "list") {

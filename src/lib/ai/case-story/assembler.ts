@@ -52,10 +52,18 @@ export function assembleCaseStoryMarkdown(input: AssembleInput): string {
     .map((scene) => `## ${scene.sceneNumber}. ${scene.title}\n${scene.prose.trim()}`)
     .join("\n\n");
 
-  const lessonLines =
+  const resolvedLessons =
     lessons.length > 0
-      ? lessons.map((item) => `- ${item}`).join("\n")
-      : "- Not stated in input.";
+      ? lessons
+      : scenes
+          .slice(0, 3)
+          .map((s) => `${s.choice} — ${s.consequence}`)
+          .filter(Boolean);
+
+  const lessonLines =
+    resolvedLessons.length > 0
+      ? resolvedLessons.map((item) => `- ${item}`).join("\n")
+      : `- ${brief.claimedOutcome}`;
 
   const gapSummary =
     gaps.length > 0
@@ -134,6 +142,14 @@ export function buildCaseStorySlotValues(input: AssembleInput): LayoutSlotValues
         ? "সব ঘটনা সরাসরি প্রদত্ত বিবরণ থেকে নেওয়া।"
         : "All transitions grounded directly in input.";
 
+  const resolvedLessons =
+    lessons.length > 0
+      ? lessons
+      : scenes
+          .slice(0, 3)
+          .map((s) => `${s.choice} — ${s.consequence}`)
+          .filter(Boolean);
+
   return {
     heading: `Case Story: ${brief.title}`.slice(0, 155),
     texts: [
@@ -164,13 +180,9 @@ export function buildCaseStorySlotValues(input: AssembleInput): LayoutSlotValues
     lists: [
       {
         items: (
-          lessons.length > 0
-            ? lessons
-            : [
-                isBn
-                  ? "ইনপুটে আলাদা কোনো শিক্ষা বা প্রতিফলন উল্লেখ করা হয়নি।"
-                  : "Not stated in input.",
-              ]
+          resolvedLessons.length > 0
+            ? resolvedLessons
+            : [brief.claimedOutcome]
         )
           .slice(0, 8)
           .map((text) => ({ text: text.slice(0, 580) })),
