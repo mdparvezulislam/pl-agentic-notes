@@ -14,6 +14,7 @@ import {
 import { ThemeToggle } from "@/components/common/theme-toggle";
 import { SiteFooter } from "@/components/common/site-footer";
 import { getEnv, getPlanPricing } from "@/lib/env";
+import { getSession } from "@/lib/auth";
 import { PAGE_TEMPLATES, type PageTemplateDef } from "@/lib/notebooks/templates";
 import { INSERT_LAYOUT_PRESETS } from "@/lib/notebooks/insert-layouts";
 import { PLAN_LIMITS } from "@/lib/quotas";
@@ -251,8 +252,9 @@ function HeroMockup() {
   );
 }
 
-export default function HomePage() {
+export default async function HomePage() {
   const pricing = getPlanPricing(getEnv());
+  const ctx = await getSession().catch(() => null);
   const templates = TEMPLATE_PREVIEW_IDS.map(
     (id) => PAGE_TEMPLATES.find((template) => template.id === id) ?? PAGE_TEMPLATES[0],
   );
@@ -305,20 +307,32 @@ export default function HomePage() {
 
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <ThemeToggle />
-            <Link
-              href="/login"
-              className="hidden h-9 items-center rounded-[var(--radius-md)] px-3.5 text-sm font-medium text-ink-soft hover:bg-paper-deep hover:text-ink sm:inline-flex"
-            >
-              Sign in
-            </Link>
-            <Link
-              href="/register"
-              className="inline-flex h-11 items-center gap-1.5 rounded-[var(--radius-md)] bg-accent px-3.5 text-sm font-semibold text-white transition-opacity hover:opacity-95 sm:h-9 sm:px-4"
-            >
-              <span className="hidden sm:inline">Get started</span>
-              <span className="sm:hidden">Start free</span>
-              <HugeiconsIcon icon={ArrowRight01Icon} size={16} strokeWidth={1.8} />
-            </Link>
+            {ctx ? (
+              <Link
+                href="/dashboard"
+                className="inline-flex h-11 items-center gap-1.5 rounded-[var(--radius-md)] bg-accent px-3.5 text-sm font-semibold text-white transition-opacity hover:opacity-95 sm:h-9 sm:px-4"
+              >
+                <span>Dashboard</span>
+                <HugeiconsIcon icon={ArrowRight01Icon} size={16} strokeWidth={1.8} />
+              </Link>
+            ) : (
+              <>
+                <Link
+                  href="/login"
+                  className="hidden h-9 items-center rounded-[var(--radius-md)] px-3.5 text-sm font-medium text-ink-soft hover:bg-paper-deep hover:text-ink sm:inline-flex"
+                >
+                  Sign in
+                </Link>
+                <Link
+                  href="/register"
+                  className="inline-flex h-11 items-center gap-1.5 rounded-[var(--radius-md)] bg-accent px-3.5 text-sm font-semibold text-white transition-opacity hover:opacity-95 sm:h-9 sm:px-4"
+                >
+                  <span className="hidden sm:inline">Get started</span>
+                  <span className="sm:hidden">Start free</span>
+                  <HugeiconsIcon icon={ArrowRight01Icon} size={16} strokeWidth={1.8} />
+                </Link>
+              </>
+            )}
           </div>
         </div>
       </header>
@@ -353,19 +367,31 @@ export default function HomePage() {
               </p>
 
               <div className="mt-5 grid grid-cols-2 gap-2.5 sm:mt-6 sm:flex sm:flex-wrap sm:items-center sm:gap-3">
-                <Link
-                  href="/register"
-                  className="inline-flex h-11 items-center justify-center gap-2 rounded-[var(--radius-md)] bg-accent px-4 text-sm font-semibold text-white shadow-sm transition-opacity hover:opacity-95 sm:px-5"
-                >
-                  Start free
-                  <HugeiconsIcon icon={ArrowRight01Icon} size={18} strokeWidth={1.8} />
-                </Link>
-                <Link
-                  href="/login"
-                  className="inline-flex h-11 min-w-[44px] items-center justify-center rounded-[var(--radius-md)] border border-line-strong bg-surface px-4 text-sm font-medium text-ink transition-colors hover:bg-paper-deep sm:px-5"
-                >
-                  Sign in
-                </Link>
+                {ctx ? (
+                  <Link
+                    href="/dashboard"
+                    className="col-span-2 inline-flex h-11 items-center justify-center gap-2 rounded-[var(--radius-md)] bg-accent px-5 text-sm font-semibold text-white shadow-sm transition-opacity hover:opacity-95"
+                  >
+                    Open Dashboard
+                    <HugeiconsIcon icon={ArrowRight01Icon} size={18} strokeWidth={1.8} />
+                  </Link>
+                ) : (
+                  <>
+                    <Link
+                      href="/register"
+                      className="inline-flex h-11 items-center justify-center gap-2 rounded-[var(--radius-md)] bg-accent px-4 text-sm font-semibold text-white shadow-sm transition-opacity hover:opacity-95 sm:px-5"
+                    >
+                      Start free
+                      <HugeiconsIcon icon={ArrowRight01Icon} size={18} strokeWidth={1.8} />
+                    </Link>
+                    <Link
+                      href="/login"
+                      className="inline-flex h-11 min-w-[44px] items-center justify-center rounded-[var(--radius-md)] border border-line-strong bg-surface px-4 text-sm font-medium text-ink transition-colors hover:bg-paper-deep sm:px-5"
+                    >
+                      Sign in
+                    </Link>
+                  </>
+                )}
                 <a
                   href="#templates"
                   className="hidden h-11 items-center gap-1.5 px-2 text-sm font-medium text-ink-soft underline-offset-4 hover:text-ink hover:underline sm:inline-flex"

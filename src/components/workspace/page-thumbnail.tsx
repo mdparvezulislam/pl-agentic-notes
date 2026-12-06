@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import { memo, type CSSProperties } from "react";
 import { PAGE_HEIGHT, PAGE_WIDTH } from "@/lib/notebooks/geometry";
 import { PAGE_TEMPLATES } from "@/lib/notebooks/templates";
 import type { CanvasElement } from "@/store/use-notebook-doc";
@@ -52,7 +52,11 @@ const TYPE_CLASS: Record<string, string> = {
  * Miniature page preview rendered with CSS only: the template pattern, its
  * paper tint and a tiny footprint for every element. No html-to-image needed.
  */
-export function PageThumbnail({ templateId, elements, className = "" }: PageThumbnailProps) {
+export const PageThumbnail = memo(function PageThumbnail({
+  templateId,
+  elements,
+  className = "",
+}: PageThumbnailProps) {
   const template = PAGE_TEMPLATES.find((t) => t.id === templateId) ?? PAGE_TEMPLATES[0];
   const pattern = patternStyle(template.pattern);
   const visible = elements.slice(0, 60);
@@ -110,4 +114,4 @@ export function PageThumbnail({ templateId, elements, className = "" }: PageThum
       })}
     </div>
   );
-}
+});

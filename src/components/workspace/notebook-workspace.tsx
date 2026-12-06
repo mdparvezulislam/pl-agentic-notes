@@ -42,6 +42,7 @@ import { useIsDesktop } from "@/components/workspace/use-workspace-preferences";
 interface NotebookWorkspaceProps {
   notebookId: string;
   notebookTitle: string;
+  defaultTemplate?: string;
   initialPages: NotebookPageModel[];
   initialElements: CanvasElement[];
   initialToolSettings?: PersistedToolSettings | null;
@@ -68,6 +69,7 @@ interface LinkPreviewResponse {
 export function NotebookWorkspace({
   notebookId,
   notebookTitle,
+  defaultTemplate = "lined",
   initialPages,
   initialElements,
   initialToolSettings = null,
@@ -108,6 +110,7 @@ export function NotebookWorkspace({
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const savingRef = useRef(false);
   const flushDirtyRef = useRef<() => Promise<void>>(async () => {});
+  const pendingPageCreatesRef = useRef<Map<string, Promise<boolean>>>(new Map());
 
   useEffect(() => {
     hydrate({
@@ -165,6 +168,11 @@ export function NotebookWorkspace({
     try {
       const MAX_BATCH = 100;
       for (const pageId of pendingPages) {
+        const pendingCreate = pendingPageCreatesRef.current.get(pageId);
+        if (pendingCreate) {
+          const created = await pendingCreate;
+          if (!created) continue;
+        }
         const snapshot = useNotebookDoc.getState();
         const upserts = Object.values(snapshot.dirtyUpserts[pageId] ?? {});
         const deletes = [...(snapshot.dirtyDeletes[pageId] ?? [])];
@@ -427,7 +435,82 @@ export function NotebookWorkspace({
   }
 
   async function handleAddPage(duplicateFromPageId?: string): Promise<string | null> {
+    if (!isDesktop) setSidebarOpen(false);
+    setSelectedIds([]);
+
+    if (!duplicateFromPageId) {
+      const state = useNotebookDoc.getState();
+      const pageId = crypto.randomUUID();
+      const nextPageNumber =
+        state.pages.reduce((maxNum, p) => Math.max(maxNum, p.pageNumber), 0) + 1;
+      const template = defaultTemplate || state.pages.at(-1)?.template || "lined";
+      const optimisticPage: NotebookPageModel = {
+        id: pageId,
+        notebookId,
+        pageNumber: nextPageNumber,
+        template,
+        version: 1,
+      };
+
+      addPageLocal(optimisticPage, []);
+
+      const syncPromise = (async (): Promise<boolean> => {
+        try {
+          const res = await fetch(`/api/notebooks/${notebookId}/pages`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ id: pageId, template }),
+          });
+          const data = (await res.json()) as {
+            page?: NotebookPageModel;
+          };
+          if (!res.ok || !data.page) {
+            const latest = useNotebookDoc.getState();
+            const hasLocalContent = (latest.elementsByPage[pageId] ?? []).length > 0;
+            if (!hasLocalContent && latest.pages.length > 1) {
+              removePageLocal(pageId);
+            }
+            toast.error("নতুন পেজ তৈরি করা যায়নি।");
+            return false;
+          }
+          const created = data.page;
+          useNotebookDoc.setState((draft) => {
+            const target = draft.pages.find((p) => p.id === pageId);
+            if (target) {
+              target.pageNumber = created.pageNumber;
+              target.template = created.template;
+              target.version = created.version;
+            }
+          });
+          return true;
+        } catch {
+          const latest = useNotebookDoc.getState();
+          const hasLocalContent = (latest.elementsByPage[pageId] ?? []).length > 0;
+          if (!hasLocalContent && latest.pages.length > 1) {
+            removePageLocal(pageId);
+          }
+          toast.error("নতুন পেজ তৈরি করা যায়নি।");
+          return false;
+        } finally {
+          pendingPageCreatesRef.current.delete(pageId);
+        }
+      })();
+
+      pendingPageCreatesRef.current.set(pageId, syncPromise);
+      return pageId;
+    }
+
     try {
+      const pendingSourceCreate = pendingPageCreatesRef.current.get(duplicateFromPageId);
+      if (pendingSourceCreate) {
+        const ok = await pendingSourceCreate;
+        if (!ok) {
+          toast.error("মূল পেজটি সেভ হতে পারেনি, আবার চেষ্টা করুন।");
+          return null;
+        }
+      }
+      await flushDirtyRef.current();
+
       const res = await fetch(`/api/notebooks/${notebookId}/pages`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -455,6 +538,11 @@ export function NotebookWorkspace({
       toast.error("নোটবুকের শেষ পেজটি ডিলিট করা যাবে না।");
       return;
     }
+    const pendingCreate = pendingPageCreatesRef.current.get(pageId);
+    if (pendingCreate) {
+      const ok = await pendingCreate;
+      if (!ok) return;
+    }
     try {
       const res = await fetch(`/api/notebooks/${notebookId}/pages`, {
         method: "DELETE",
@@ -475,6 +563,14 @@ export function NotebookWorkspace({
   async function handleChangeTemplate(pageId: string, template: string) {
     const previous = pages.find((page) => page.id === pageId)?.template ?? "lined";
     updatePageTemplateLocal(pageId, template);
+    const pendingCreate = pendingPageCreatesRef.current.get(pageId);
+    if (pendingCreate) {
+      const ok = await pendingCreate;
+      if (!ok) {
+        updatePageTemplateLocal(pageId, previous);
+        return;
+      }
+    }
     try {
       const res = await fetch(`/api/notebooks/${notebookId}/pages`, {
         method: "PATCH",
@@ -832,7 +928,7 @@ export function NotebookWorkspace({
       {/* Phones/tablets: the AI panel is a full-width overlay, not a split pane. */}
       {drawerVisible && !isDesktop && (
         <div
-          className="fixed inset-x-0 bottom-0 top-[calc(3.5rem+env(safe-area-inset-top))] z-40 flex border-t border-line bg-surface md:hidden"
+          className="fixed inset-x-0 bottom-0 top-[calc(3rem+env(safe-area-inset-top))] z-40 flex border-t border-line bg-surface md:hidden"
           role="dialog"
           aria-modal="true"
           aria-label="AI agent"

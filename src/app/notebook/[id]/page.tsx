@@ -65,6 +65,7 @@ export default async function NotebookWorkspacePage({
     <NotebookWorkspace
       notebookId={notebook.id}
       notebookTitle={notebook.title}
+      defaultTemplate={notebook.defaultTemplate}
       initialToolSettings={ctx.user.settings?.toolSettings ?? null}
       initialPages={notebookPages.map((p) => ({
         id: p.id,

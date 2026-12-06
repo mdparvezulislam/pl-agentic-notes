@@ -124,6 +124,7 @@ export function WorkspaceHeader({
     notebookTitle,
     pages,
     activePageId,
+    setActivePage,
     activeTool,
     setActiveTool,
     shapeKind,
@@ -139,6 +140,9 @@ export function WorkspaceHeader({
 
   const { resolvedTheme, setTheme } = useTheme();
   const isDesktop = useIsDesktop();
+  const activePageIndex = pages.findIndex((page) => page.id === activePageId);
+  const activePageNumber =
+    pages.find((page) => page.id === activePageId)?.pageNumber ?? 1;
   const activeTemplateId = pages.find((page) => page.id === activePageId)?.template;
 
   const [editingTitle, setEditingTitle] = useState(false);
@@ -147,6 +151,7 @@ export function WorkspaceHeader({
   const [insertMenuOpen, setInsertMenuOpen] = useState(false);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
+  const [zoomMenuOpen, setZoomMenuOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -164,6 +169,14 @@ export function WorkspaceHeader({
     setDraftTitle(notebookTitle);
     setEditingTitle(true);
     setMoreMenuOpen(false);
+  }
+
+  function closeAllMenus() {
+    setShapeMenuOpen(false);
+    setInsertMenuOpen(false);
+    setMoreMenuOpen(false);
+    setToolsMenuOpen(false);
+    setZoomMenuOpen(false);
   }
 
   function selectTool(tool: ActiveTool) {
@@ -205,14 +218,15 @@ export function WorkspaceHeader({
   );
 
   return (
-    <header className="sticky top-0 z-30 flex min-h-14 shrink-0 items-center justify-between gap-1.5 border-b border-line bg-surface/95 px-2 pt-safe backdrop-blur-md sm:gap-2 sm:px-3 supports-[backdrop-filter]:bg-surface/85">
+    <header className="sticky top-0 z-30 shrink-0 border-b border-line bg-surface/95 pt-safe backdrop-blur-md supports-[backdrop-filter]:bg-surface/85">
+      <div className="flex h-12 items-center justify-between gap-1.5 px-2 sm:h-14 sm:gap-2 sm:px-3">
       {/* Left: nav + editable title + save status */}
       <div className="flex min-w-0 flex-1 items-center gap-1 sm:flex-initial sm:gap-1.5">
         <Link
           href="/dashboard"
           aria-label="Back to dashboard"
           title="Back to dashboard"
-          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[var(--radius-sm)] text-ink-soft hover:bg-paper-deep sm:h-9 sm:w-9"
+          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-sm)] text-ink-soft hover:bg-paper-deep"
         >
           <HugeiconsIcon icon={ArrowLeft01Icon} size={18} />
         </Link>
@@ -222,7 +236,7 @@ export function WorkspaceHeader({
           aria-label={sidebarOpen ? "Hide pages sidebar" : "Show pages sidebar"}
           aria-pressed={sidebarOpen}
           aria-expanded={sidebarOpen}
-          className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[var(--radius-sm)] hover:bg-paper-deep sm:h-9 sm:w-9 ${
+          className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-sm)] hover:bg-paper-deep ${
             sidebarOpen ? "bg-paper-deep text-ink" : "text-ink-soft"
           }`}
         >
@@ -245,14 +259,14 @@ export function WorkspaceHeader({
                 setDraftTitle(notebookTitle);
               }
             }}
-            className="h-9 w-full max-w-[140px] rounded-[var(--radius-sm)] border border-accent bg-paper px-2 text-base font-semibold text-ink focus:outline-none sm:h-8 sm:w-48 sm:max-w-none sm:text-sm"
+            className="h-9 w-full max-w-[150px] rounded-[var(--radius-sm)] border border-accent bg-paper px-2 text-base font-semibold text-ink focus:outline-none sm:h-8 sm:w-48 sm:max-w-none sm:text-sm"
           />
         ) : (
           <button
             type="button"
             onClick={beginRename}
             title="Rename notebook"
-            className="block min-h-[40px] w-full max-w-full truncate rounded-[var(--radius-sm)] px-1.5 py-2 text-left text-sm font-semibold text-ink hover:bg-paper-deep sm:min-h-0 sm:max-w-[210px] sm:py-1.5"
+            className="block min-h-[36px] w-full max-w-full truncate rounded-[var(--radius-sm)] px-1.5 py-1.5 text-left text-sm font-semibold text-ink hover:bg-paper-deep sm:min-h-0 sm:max-w-[210px]"
           >
             {notebookTitle}
           </button>
@@ -407,89 +421,6 @@ export function WorkspaceHeader({
       </div>
       )}
 
-      {/* Center: mobile tools + insert */}
-      {!isDesktop && (
-      <div className="flex items-center gap-1">
-        <div className="relative">
-          <button
-            type="button"
-            onClick={() => {
-              setToolsMenuOpen((prev) => !prev);
-              setShapeMenuOpen(false);
-              setInsertMenuOpen(false);
-            }}
-            aria-label="Drawing tools"
-            aria-haspopup="menu"
-            aria-expanded={toolsMenuOpen}
-            className={`inline-flex h-10 w-10 items-center justify-center rounded-[var(--radius-sm)] sm:h-9 sm:w-9 ${
-              toolsMenuOpen ? "bg-paper-deep text-ink" : "text-ink-soft hover:bg-paper-deep"
-            }`}
-          >
-            <HugeiconsIcon icon={Menu01Icon} size={18} />
-          </button>
-          <MenuPanel
-            open={toolsMenuOpen}
-            onClose={() => setToolsMenuOpen(false)}
-            align="left"
-            label="Drawing tools"
-            className="w-56"
-          >
-            <MenuLabel>Tools</MenuLabel>
-            {[...TOOL_BUTTONS, ...DRAW_TOOL_BUTTONS].map((item) => (
-              <MenuItem
-                key={item.tool}
-                icon={item.icon}
-                shortcut={item.shortcut}
-                onSelect={() => selectTool(item.tool)}
-              >
-                {item.label}
-              </MenuItem>
-            ))}
-            <MenuSeparator />
-            <MenuLabel>Media</MenuLabel>
-            <MenuItem icon={Image01Icon} onSelect={() => imageInputRef.current?.click()}>
-              Upload image
-            </MenuItem>
-            <MenuItem icon={FileAttachmentIcon} onSelect={() => fileInputRef.current?.click()}>
-              Upload file
-            </MenuItem>
-            <MenuItem icon={Mic01Icon} onSelect={onToggleVoice}>
-              Voice note
-            </MenuItem>
-          </MenuPanel>
-        </div>
-
-        <div className="relative">
-          <button
-            type="button"
-            onClick={() => {
-            setInsertMenuOpen((prev) => !prev);
-            setShapeMenuOpen(false);
-          }}
-            aria-label="Insert block"
-            aria-haspopup="menu"
-            aria-expanded={insertMenuOpen}
-            className="inline-flex h-10 w-10 items-center justify-center rounded-[var(--radius-sm)] text-ink-soft hover:bg-paper-deep sm:h-9 sm:w-9"
-          >
-            <HugeiconsIcon icon={Add01Icon} size={18} />
-          </button>
-          {insertMenuOpen && (
-            <InsertMenu
-              open={insertMenuOpen}
-              onClose={() => setInsertMenuOpen(false)}
-              onInsert={(kind, url) => void onInsertBlock(kind, url)}
-              onInsertLayout={onInsertLayout}
-              onChangePageTemplate={(templateId) => {
-                if (activePageId) void onChangePageTemplate(activePageId, templateId);
-              }}
-              activeTemplateId={activeTemplateId}
-              align="right"
-            />
-          )}
-        </div>
-      </div>
-      )}
-
       {/* Right: zoom, page, share, AI, more */}
       <div className="flex shrink-0 items-center gap-1">
         <div className="hidden items-center gap-0.5 rounded-[var(--radius-sm)] border border-line bg-paper px-1 py-0.5 lg:flex">
@@ -525,12 +456,12 @@ export function WorkspaceHeader({
         <button
           type="button"
           onClick={() => void onAddPage()}
-          title="Add page"
-          aria-label="Add page"
-          className="hidden h-9 items-center gap-1 rounded-[var(--radius-md)] border border-line bg-surface px-2.5 text-xs font-medium text-ink hover:bg-paper-deep sm:inline-flex"
+          title="Add new page"
+          aria-label="Add new page"
+          className="inline-flex h-9 items-center gap-1 rounded-[var(--radius-md)] border border-line bg-surface px-2 text-xs font-medium text-ink hover:bg-paper-deep sm:px-2.5"
         >
           <HugeiconsIcon icon={Add01Icon} size={14} />
-          <span className="hidden lg:inline">Page</span>
+          <span className="hidden min-[360px]:inline">Page</span>
         </button>
 
         <button
@@ -550,10 +481,11 @@ export function WorkspaceHeader({
           aria-pressed={aiDrawerOpen}
           title="AI Agent"
           aria-label={aiDrawerOpen ? "Close AI agent" : "Open AI agent"}
-          className="inline-flex h-10 min-w-[40px] items-center justify-center gap-1.5 rounded-[var(--radius-md)] bg-ai px-3 text-xs font-medium text-white hover:opacity-95 sm:h-9"
+          className="inline-flex h-9 min-w-[38px] items-center justify-center gap-1 rounded-[var(--radius-md)] bg-ai px-2.5 text-xs font-medium text-white hover:opacity-95 sm:px-3"
         >
           <HugeiconsIcon icon={SparklesIcon} size={15} />
           <span className="hidden sm:inline">AI Agent</span>
+          <span className="sm:hidden">AI</span>
         </button>
 
         <div className="hidden sm:flex">
@@ -564,17 +496,16 @@ export function WorkspaceHeader({
           <button
             type="button"
             onClick={() => {
-              setMoreMenuOpen((prev) => !prev);
+              const next = !moreMenuOpen;
+              closeAllMenus();
+              setMoreMenuOpen(next);
               setConfirmDelete(false);
-              setShapeMenuOpen(false);
-              setInsertMenuOpen(false);
-              setToolsMenuOpen(false);
             }}
             aria-label="More notebook actions"
             aria-haspopup="menu"
             aria-expanded={moreMenuOpen}
             title="More actions"
-            className="inline-flex h-10 w-10 items-center justify-center rounded-[var(--radius-md)] border border-line bg-surface text-ink-soft hover:bg-paper-deep sm:h-9 sm:w-9"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-[var(--radius-md)] border border-line bg-surface text-ink-soft hover:bg-paper-deep"
           >
             <HugeiconsIcon icon={MoreHorizontalIcon} size={17} />
           </button>
@@ -699,6 +630,257 @@ export function WorkspaceHeader({
           </MenuPanel>
         </div>
       </div>
+      </div>
+
+      {/* Mobile app quick-tool strip: direct 1-tap access to Select, Hand, Text, Voice, AI Cursor, Insert, and Page/Zoom */}
+      {!isDesktop && (
+        <div className="relative flex h-11 items-center justify-between gap-1 border-t border-line/70 bg-paper/70 px-1.5">
+          <div className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto no-scrollbar">
+            <button
+              type="button"
+              onClick={() => selectTool("select")}
+              aria-label="Select tool"
+              aria-pressed={activeTool === "select"}
+              className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-sm)] transition-colors ${
+                activeTool === "select"
+                  ? "bg-accent text-white"
+                  : "text-ink-soft hover:bg-paper-deep"
+              }`}
+            >
+              <HugeiconsIcon icon={Cursor01Icon} size={17} />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => selectTool("hand")}
+              aria-label="Hand pan tool"
+              aria-pressed={activeTool === "hand"}
+              className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-sm)] transition-colors ${
+                activeTool === "hand"
+                  ? "bg-accent text-white"
+                  : "text-ink-soft hover:bg-paper-deep"
+              }`}
+            >
+              <HugeiconsIcon icon={HandGripIcon} size={17} />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => selectTool("text")}
+              aria-label="Text tool"
+              aria-pressed={activeTool === "text"}
+              className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-sm)] transition-colors ${
+                activeTool === "text"
+                  ? "bg-accent text-white"
+                  : "text-ink-soft hover:bg-paper-deep"
+              }`}
+            >
+              <HugeiconsIcon icon={TextIcon} size={17} />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                closeAllMenus();
+                onToggleVoice();
+              }}
+              aria-label="Voice note"
+              aria-pressed={voiceOpen}
+              className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-sm)] transition-colors ${
+                voiceOpen
+                  ? "bg-ai text-white"
+                  : "text-ink-soft hover:bg-paper-deep"
+              }`}
+            >
+              <HugeiconsIcon icon={Mic01Icon} size={17} />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                const next = !insertMenuOpen;
+                closeAllMenus();
+                setInsertMenuOpen(next);
+              }}
+              aria-label="Insert block or template"
+              aria-haspopup="menu"
+              aria-expanded={insertMenuOpen}
+              className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-sm)] transition-colors ${
+                insertMenuOpen
+                  ? "bg-accent text-white"
+                  : "text-ink-soft hover:bg-paper-deep"
+              }`}
+            >
+              <HugeiconsIcon icon={Add01Icon} size={17} />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                const next = !toolsMenuOpen;
+                closeAllMenus();
+                setToolsMenuOpen(next);
+              }}
+              aria-label="All tools and uploads"
+              aria-haspopup="menu"
+              aria-expanded={toolsMenuOpen}
+              className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-sm)] transition-colors ${
+                toolsMenuOpen
+                  ? "bg-paper-deep text-ink"
+                  : "text-ink-soft hover:bg-paper-deep"
+              }`}
+            >
+              <HugeiconsIcon icon={Menu01Icon} size={17} />
+            </button>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-0.5 border-l border-line pl-1">
+            {pages.length > 1 && (
+              <div className="flex items-center">
+                <button
+                  type="button"
+                  disabled={activePageIndex <= 0}
+                  onClick={() => setActivePage(pages[Math.max(0, activePageIndex - 1)].id)}
+                  aria-label="Previous page"
+                  className="inline-flex h-9 w-6 items-center justify-center rounded-[var(--radius-sm)] text-sm font-medium text-ink-soft hover:bg-paper-deep disabled:opacity-35"
+                >
+                  ‹
+                </button>
+                <span className="tnum px-0.5 text-xs font-medium text-ink">
+                  {activePageNumber}/{pages.length}
+                </span>
+                <button
+                  type="button"
+                  disabled={activePageIndex >= pages.length - 1}
+                  onClick={() =>
+                    setActivePage(pages[Math.min(pages.length - 1, activePageIndex + 1)].id)
+                  }
+                  aria-label="Next page"
+                  className="inline-flex h-9 w-6 items-center justify-center rounded-[var(--radius-sm)] text-sm font-medium text-ink-soft hover:bg-paper-deep disabled:opacity-35"
+                >
+                  ›
+                </button>
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                const next = !zoomMenuOpen;
+                closeAllMenus();
+                setZoomMenuOpen(next);
+              }}
+              aria-label={`Zoom ${Math.round(zoom * 100)} percent`}
+              aria-haspopup="menu"
+              aria-expanded={zoomMenuOpen}
+              className="tnum inline-flex h-8 min-w-[42px] items-center justify-center rounded-[var(--radius-sm)] px-1.5 text-xs font-semibold text-ink hover:bg-paper-deep"
+            >
+              {Math.round(zoom * 100)}%
+            </button>
+          </div>
+
+          {/* Menus rendered at Row 2 root so overflow-x-auto never clips dropdowns */}
+          {insertMenuOpen && (
+            <InsertMenu
+              open={insertMenuOpen}
+              onClose={() => setInsertMenuOpen(false)}
+              onInsert={(kind, url) => void onInsertBlock(kind, url)}
+              onInsertLayout={onInsertLayout}
+              onChangePageTemplate={(templateId) => {
+                if (activePageId) void onChangePageTemplate(activePageId, templateId);
+              }}
+              activeTemplateId={activeTemplateId}
+              align="left"
+            />
+          )}
+
+          <MenuPanel
+            open={toolsMenuOpen}
+            onClose={() => setToolsMenuOpen(false)}
+            align="left"
+            label="All tools and media"
+            className="w-56"
+          >
+            <MenuLabel>Tools</MenuLabel>
+            {[...TOOL_BUTTONS, ...DRAW_TOOL_BUTTONS].map((item) => (
+              <MenuItem
+                key={item.tool}
+                icon={item.icon}
+                onSelect={() => selectTool(item.tool)}
+              >
+                {item.label}
+              </MenuItem>
+            ))}
+            <MenuSeparator />
+            <MenuLabel>Media</MenuLabel>
+            <MenuItem
+              icon={Image01Icon}
+              onSelect={() => {
+                setToolsMenuOpen(false);
+                imageInputRef.current?.click();
+              }}
+            >
+              Upload image
+            </MenuItem>
+            <MenuItem
+              icon={FileAttachmentIcon}
+              onSelect={() => {
+                setToolsMenuOpen(false);
+                fileInputRef.current?.click();
+              }}
+            >
+              Upload file
+            </MenuItem>
+            <MenuItem
+              icon={Mic01Icon}
+              onSelect={() => {
+                setToolsMenuOpen(false);
+                onToggleVoice();
+              }}
+            >
+              Voice note
+            </MenuItem>
+          </MenuPanel>
+
+          <MenuPanel
+            open={zoomMenuOpen}
+            onClose={() => setZoomMenuOpen(false)}
+            align="right"
+            label="Zoom controls"
+            className="w-44"
+          >
+            <MenuItem
+              icon={RefreshIcon}
+              onSelect={() => {
+                setZoomMenuOpen(false);
+                window.dispatchEvent(new CustomEvent("notebook:fit-zoom"));
+              }}
+            >
+              Fit to screen
+            </MenuItem>
+            <MenuItem
+              icon={ZoomInAreaIcon}
+              onSelect={() => setZoom(stepZoom(zoom, 1))}
+            >
+              Zoom in
+            </MenuItem>
+            <MenuItem
+              icon={ZoomOutAreaIcon}
+              onSelect={() => setZoom(stepZoom(zoom, -1))}
+            >
+              Zoom out
+            </MenuItem>
+            <MenuItem
+              onSelect={() => {
+                setZoomMenuOpen(false);
+                setZoom(1);
+              }}
+            >
+              Actual size (100%)
+            </MenuItem>
+          </MenuPanel>
+        </div>
+      )}
 
       <input
         ref={imageInputRef}

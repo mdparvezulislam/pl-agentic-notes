@@ -101,7 +101,7 @@ export function MenuItem({
       role="menuitem"
       disabled={disabled}
       onClick={onSelect}
-      className={`flex w-full items-center gap-2 rounded-[var(--radius-sm)] px-2.5 py-1.5 text-left text-xs outline-none focus-visible:bg-paper-deep ${
+      className={`flex min-h-10 w-full items-center gap-2 rounded-[var(--radius-sm)] px-2.5 py-2 text-left text-xs outline-none focus-visible:bg-paper-deep sm:min-h-0 sm:py-1.5 ${
         danger ? "text-danger hover:bg-danger/10" : "text-ink hover:bg-paper-deep"
       } disabled:cursor-not-allowed disabled:opacity-40`}
     >

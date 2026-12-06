@@ -94,7 +94,6 @@ export function CanvasStage() {
     notebookId,
     pages,
     activePageId,
-    setActivePage,
     elementsByPage,
     selectedIds,
     setSelectedIds,
@@ -151,18 +150,6 @@ export function CanvasStage() {
     previousZoom: number;
   } | null>(null);
 
-  const fitMobileZoom = () => {
-    const scroller = scrollRef.current;
-    if (!scroller) return;
-    const available = scroller.clientWidth - 20;
-    if (available > 0 && available < PAGE_WIDTH) {
-      const next = Math.max(0.35, Math.min(1, Number((available / PAGE_WIDTH).toFixed(2))));
-      setZoom(next);
-    } else {
-      setZoom(1);
-    }
-  };
-
   const drawTool =
     activeTool === "pen" || activeTool === "pencil" || activeTool === "highlighter"
       ? activeTool
@@ -190,8 +177,12 @@ export function CanvasStage() {
     if (!ctx) return;
 
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = PAGE_WIDTH * dpr;
-    canvas.height = PAGE_HEIGHT * dpr;
+    const targetWidth = Math.round(PAGE_WIDTH * dpr);
+    const targetHeight = Math.round(PAGE_HEIGHT * dpr);
+    if (canvas.width !== targetWidth || canvas.height !== targetHeight) {
+      canvas.width = targetWidth;
+      canvas.height = targetHeight;
+    }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, PAGE_WIDTH, PAGE_HEIGHT);
 
@@ -327,14 +318,21 @@ export function CanvasStage() {
       pinchStartDist = 0;
     };
 
+    const onFitZoom = () => {
+      manualZoomRef.current = false;
+      applyAutoFit();
+    };
+
     scroller.addEventListener("touchstart", onTouchStart, { passive: true });
     scroller.addEventListener("touchmove", onTouchMove, { passive: false });
     scroller.addEventListener("touchend", onTouchEnd, { passive: true });
+    window.addEventListener("notebook:fit-zoom", onFitZoom);
     return () => {
       ro?.disconnect();
       scroller.removeEventListener("touchstart", onTouchStart);
       scroller.removeEventListener("touchmove", onTouchMove);
       scroller.removeEventListener("touchend", onTouchEnd);
+      window.removeEventListener("notebook:fit-zoom", onFitZoom);
     };
   }, [setZoom, activePage?.id]);
 
@@ -1250,114 +1248,18 @@ export function CanvasStage() {
           ? "cursor-default"
           : "cursor-crosshair";
 
-  const activeToolHint = connectingFromId
-    ? "Connect: click another shape (Esc to cancel)"
-    : panMode
-      ? "Hand / Pan"
-      : activeTool === "pen"
-        ? `Pen · ${toolSettings.pen.strokeWidth}px`
-        : activeTool === "pencil"
-          ? `Pencil · ${toolSettings.pencil.strokeWidth}px`
-          : activeTool === "highlighter"
-            ? `Highlighter · ${Math.round(toolSettings.highlighter.opacity * 100)}%`
-            : activeTool === "eraser"
-              ? `Eraser (${eraserMode})`
-              : activeTool === "text"
-                ? "Text · click page or Ctrl+T"
-                : activeTool === "shape"
-                  ? `Shape (${shapeKind}) · drag to draw`
-                  : activeTool === "lasso"
-                    ? "Lasso select"
-                    : activeTool === "sticky"
-                      ? "Sticky note · click page"
-                      : activeTool === "ai_cursor"
-                        ? "AI Cursor · select element"
-                        : "Select (V) · Ctrl+T for text";
-
-  const activePageIndex = pages.findIndex((p) => p.id === activePage.id);
-
   return (
     <div
       ref={scrollRef}
-      className={`desk-grid relative flex-1 overflow-auto bg-paper-deep/40 px-2.5 pb-36 pt-2.5 sm:p-8 sm:pb-36 ${cursorClass}`}
+      className={`desk-grid relative flex-1 overflow-auto bg-paper-deep/40 px-2 pb-28 pt-2 sm:p-8 sm:pb-32 ${cursorClass}`}
       data-canvas-scroller="1"
     >
-      <div className="sticky top-0 z-20 mx-auto mb-2.5 flex w-full max-w-full flex-wrap items-center justify-center gap-2 sm:justify-center">
-        <div
-          aria-live="polite"
-          className="pointer-events-none flex items-center gap-1.5 rounded-full border border-line bg-surface/92 px-3 py-1.5 text-xs font-medium text-ink-soft shadow-sm backdrop-blur-sm"
-        >
-          <span
-            className={`h-2 w-2 rounded-full ${
-              connectingFromId ? "animate-pulse bg-ai" : "bg-accent"
-            }`}
-          />
-          <span className="max-w-[44vw] truncate sm:max-w-none">{activeToolHint}</span>
+      {connectingFromId && (
+        <div className="sticky top-2 z-20 mx-auto mb-2 flex w-fit items-center gap-1.5 rounded-full border border-ai/40 bg-surface/95 px-3 py-1.5 text-xs font-medium text-ink shadow-sm backdrop-blur-sm">
+          <span className="h-2 w-2 animate-pulse rounded-full bg-ai" />
+          <span>Connect: tap target shape · Esc to cancel</span>
         </div>
-
-        {/* Mobile/tablet floating page + zoom pill (desktop keeps these in the header). */}
-        <div className="flex items-center gap-0.5 rounded-full border border-line bg-surface/95 px-1.5 py-0.5 text-xs shadow-sm backdrop-blur-md lg:hidden">
-          {pages.length > 1 && (
-            <>
-              <button
-                type="button"
-                disabled={activePageIndex <= 0}
-                onClick={() => setActivePage(pages[Math.max(0, activePageIndex - 1)].id)}
-                aria-label="Previous page"
-                className="inline-flex h-10 w-10 items-center justify-center rounded-full font-medium text-ink-soft hover:bg-paper-deep disabled:opacity-35 sm:h-9 sm:w-9"
-              >
-                ‹
-              </button>
-              <span className="tnum px-1 text-xs font-medium text-ink">
-                {activePage.pageNumber}/{pages.length}
-              </span>
-              <button
-                type="button"
-                disabled={activePageIndex >= pages.length - 1}
-                onClick={() => setActivePage(pages[Math.min(pages.length - 1, activePageIndex + 1)].id)}
-                aria-label="Next page"
-                className="inline-flex h-10 w-10 items-center justify-center rounded-full font-medium text-ink-soft hover:bg-paper-deep disabled:opacity-35 sm:h-9 sm:w-9"
-              >
-                ›
-              </button>
-              <span className="mx-0.5 h-4 w-px bg-line" aria-hidden="true" />
-            </>
-          )}
-          <button
-            type="button"
-            onClick={() => {
-              manualZoomRef.current = true;
-              setZoom(clampZoom(zoom - 0.15));
-            }}
-            aria-label="Zoom out"
-            className="inline-flex h-10 w-10 items-center justify-center rounded-full font-medium text-ink-soft hover:bg-paper-deep sm:h-9 sm:w-9"
-          >
-            −
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              manualZoomRef.current = false;
-              fitMobileZoom();
-            }}
-            title="Fit page to screen"
-            className="tnum inline-flex h-10 min-w-[44px] items-center justify-center rounded-full px-1.5 text-xs font-semibold text-ink hover:bg-paper-deep sm:h-9"
-          >
-            {Math.round(zoom * 100)}%
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              manualZoomRef.current = true;
-              setZoom(clampZoom(zoom + 0.15));
-            }}
-            aria-label="Zoom in"
-            className="inline-flex h-10 w-10 items-center justify-center rounded-full font-medium text-ink-soft hover:bg-paper-deep sm:h-9 sm:w-9"
-          >
-            +
-          </button>
-        </div>
-      </div>
+      )}
       <div
         className="mx-auto"
         style={{ width: PAGE_WIDTH * zoom, height: PAGE_HEIGHT * zoom }}

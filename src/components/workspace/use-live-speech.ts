@@ -60,11 +60,15 @@ export interface UseLiveSpeechOptions {
   onError?: (message: string) => void;
 }
 
+interface PendingInterim {
+  entries: Array<{ index: number; fullText: string; delta: string }>;
+}
+
 /**
- * Reliable Web Speech API hook for mobile & desktop:
- * - Commits `isFinal` segments immediately
- * - Flushes uncommitted `interim` text on 1.5s pause, on `onend`, and on `stop()`
- *   so spoken words are never lost when mobile Chrome/Safari resets interim buffers.
+ * Reliable continuous Web Speech API hook for mobile & desktop:
+ * - Tracks committed text per `resultIndex` so interim flushes on pause NEVER
+ *   force `rec.stop()` and NEVER duplicate words when `isFinal` arrives later.
+ * - Retries transient `start()`/`onend` races cleanly on mobile Chrome & Safari.
  */
 export function useLiveSpeech({ lang, onFinalText, onError }: UseLiveSpeechOptions) {
   const [supported, setSupported] = useState(false);
@@ -77,9 +81,11 @@ export function useLiveSpeech({ lang, onFinalText, onError }: UseLiveSpeechOptio
   const onErrorRef = useRef(onError);
   const langRef = useRef(lang);
 
-  const latestInterimRef = useRef("");
+  const committedByIndexRef = useRef<Map<number, string>>(new Map());
+  const pendingInterimRef = useRef<PendingInterim>({ entries: [] });
   const lastCommittedRef = useRef<{ text: string; at: number }>({ text: "", at: 0 });
   const flushTimerRef = useRef<number | null>(null);
+  const restartTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     setSupported(getSpeechConstructor() !== null);
@@ -93,10 +99,14 @@ export function useLiveSpeech({ lang, onFinalText, onError }: UseLiveSpeechOptio
     onErrorRef.current = onError;
   }, [onError]);
 
-  const clearFlushTimer = useCallback(() => {
+  const clearTimers = useCallback(() => {
     if (flushTimerRef.current !== null) {
       window.clearTimeout(flushTimerRef.current);
       flushTimerRef.current = null;
+    }
+    if (restartTimerRef.current !== null) {
+      window.clearTimeout(restartTimerRef.current);
+      restartTimerRef.current = null;
     }
   }, []);
 
@@ -115,30 +125,30 @@ export function useLiveSpeech({ lang, onFinalText, onError }: UseLiveSpeechOptio
   }, []);
 
   const flushInterim = useCallback(() => {
-    clearFlushTimer();
-    const pending = latestInterimRef.current.trim();
-    if (!pending) return;
-    latestInterimRef.current = "";
-    setInterimText("");
-    commitText(pending);
-  }, [clearFlushTimer, commitText]);
-
-  useEffect(() => {
-    langRef.current = lang;
-    // Flush & restart active recognition when switching Bangla/English mid-session.
-    if (shouldListenRef.current && recognitionRef.current) {
-      flushInterim();
-      try {
-        recognitionRef.current.stop();
-      } catch {
-        // Ignore stop errors during restart
-      }
+    if (flushTimerRef.current !== null) {
+      window.clearTimeout(flushTimerRef.current);
+      flushTimerRef.current = null;
     }
-  }, [lang, flushInterim]);
+    const entries = pendingInterimRef.current.entries;
+    if (entries.length === 0) return;
+    pendingInterimRef.current = { entries: [] };
+    setInterimText("");
+
+    const parts: string[] = [];
+    for (const entry of entries) {
+      committedByIndexRef.current.set(entry.index, entry.fullText);
+      if (entry.delta) parts.push(entry.delta);
+    }
+    if (parts.length > 0) {
+      commitText(parts.join(" "));
+    }
+  }, [commitText]);
 
   const stop = useCallback(() => {
     shouldListenRef.current = false;
+    clearTimers();
     flushInterim();
+    committedByIndexRef.current.clear();
     setListening(false);
     setInterimText("");
     const rec = recognitionRef.current;
@@ -153,7 +163,20 @@ export function useLiveSpeech({ lang, onFinalText, onError }: UseLiveSpeechOptio
         // Ignore stop errors on cleanup
       }
     }
-  }, [flushInterim]);
+  }, [clearTimers, flushInterim]);
+
+  useEffect(() => {
+    langRef.current = lang;
+    // Restart active recognition when switching Bangla/English mid-session.
+    if (shouldListenRef.current && recognitionRef.current) {
+      flushInterim();
+      try {
+        recognitionRef.current.stop();
+      } catch {
+        // Ignore stop errors during restart
+      }
+    }
+  }, [lang, flushInterim]);
 
   const start = useCallback(() => {
     const Ctor = getSpeechConstructor();
@@ -166,62 +189,67 @@ export function useLiveSpeech({ lang, onFinalText, onError }: UseLiveSpeechOptio
     shouldListenRef.current = true;
     setListening(true);
 
-    const launch = () => {
+    const launch = (attempt = 0) => {
       if (!shouldListenRef.current) return;
+      committedByIndexRef.current.clear();
+      pendingInterimRef.current = { entries: [] };
+
       const rec = new Ctor();
       rec.continuous = true;
       rec.interimResults = true;
       rec.lang = langRef.current;
 
       rec.onresult = (event) => {
-        clearFlushTimer();
-        let interim = "";
-        const finalized: string[] = [];
+        if (flushTimerRef.current !== null) {
+          window.clearTimeout(flushTimerRef.current);
+          flushTimerRef.current = null;
+        }
+
+        const finalizedParts: string[] = [];
+        const interimEntries: Array<{ index: number; fullText: string; delta: string }> = [];
+        const interimDisplayParts: string[] = [];
 
         for (let i = event.resultIndex; i < event.results.length; i += 1) {
           const res = event.results[i];
           const alt = res?.[0];
-          if (!alt?.transcript) continue;
+          const fullText = alt?.transcript ?? "";
+          if (!fullText.trim()) continue;
+
+          const alreadyCommitted = committedByIndexRef.current.get(i) ?? "";
+          const delta = fullText.startsWith(alreadyCommitted)
+            ? fullText.slice(alreadyCommitted.length).trim()
+            : fullText.trim();
+
           if (res.isFinal) {
-            const clean = alt.transcript.trim();
-            if (clean) finalized.push(clean);
-          } else {
-            interim += alt.transcript;
+            committedByIndexRef.current.set(i, fullText);
+            if (delta) finalizedParts.push(delta);
+          } else if (delta) {
+            interimEntries.push({ index: i, fullText, delta });
+            interimDisplayParts.push(delta);
           }
         }
 
-        if (finalized.length > 0) {
-          latestInterimRef.current = "";
-          setInterimText("");
-          commitText(finalized.join(" "));
+        if (finalizedParts.length > 0) {
+          commitText(finalizedParts.join(" "));
         }
 
-        const cleanInterim = interim.trim();
-        if (cleanInterim) {
-          latestInterimRef.current = cleanInterim;
-          setInterimText(cleanInterim);
-          // Auto-commit interim text if user pauses 1.5s without browser firing isFinal.
+        pendingInterimRef.current = { entries: interimEntries };
+        const preview = interimDisplayParts.join(" ").trim();
+        setInterimText(preview);
+
+        if (preview) {
+          // Commit uncommitted interim text after 1.6s pause without tearing down the mic.
           flushTimerRef.current = window.setTimeout(() => {
             flushInterim();
-            if (shouldListenRef.current && recognitionRef.current === rec) {
-              try {
-                rec.stop();
-              } catch {
-                // Will restart via onend
-              }
-            }
-          }, 1500);
-        } else if (finalized.length > 0) {
-          latestInterimRef.current = "";
-          setInterimText("");
+          }, 1600);
         }
       };
 
       rec.onerror = (event) => {
         if (event.error === "not-allowed" || event.error === "service-not-allowed") {
           shouldListenRef.current = false;
-          clearFlushTimer();
-          latestInterimRef.current = "";
+          clearTimers();
+          pendingInterimRef.current = { entries: [] };
           setListening(false);
           setInterimText("");
           onErrorRef.current?.("মাইক্রোফোনের অনুমতি পাওয়া যায়নি। ব্রাউজার সেটিংস থেকে Allow করুন।");
@@ -229,21 +257,24 @@ export function useLiveSpeech({ lang, onFinalText, onError }: UseLiveSpeechOptio
         }
         if (event.error === "audio-capture") {
           shouldListenRef.current = false;
-          clearFlushTimer();
-          latestInterimRef.current = "";
+          clearTimers();
+          pendingInterimRef.current = { entries: [] };
           setListening(false);
           setInterimText("");
           onErrorRef.current?.("মাইক্রোফোন পাওয়া যায়নি।");
         }
+        // Transient errors like "no-speech", "aborted", "network" recover via onend.
       };
 
       rec.onend = () => {
         flushInterim();
-        // Android Chrome stops recognition after a pause; keep it alive while active.
+        if (recognitionRef.current === rec) {
+          recognitionRef.current = null;
+        }
         if (shouldListenRef.current) {
-          window.setTimeout(() => {
-            if (shouldListenRef.current) launch();
-          }, 120);
+          restartTimerRef.current = window.setTimeout(() => {
+            if (shouldListenRef.current) launch(0);
+          }, 220);
         } else {
           setListening(false);
         }
@@ -252,15 +283,23 @@ export function useLiveSpeech({ lang, onFinalText, onError }: UseLiveSpeechOptio
       recognitionRef.current = rec;
       try {
         rec.start();
+        setListening(true);
       } catch {
-        shouldListenRef.current = false;
-        setListening(false);
+        if (shouldListenRef.current && attempt < 3) {
+          restartTimerRef.current = window.setTimeout(() => {
+            if (shouldListenRef.current) launch(attempt + 1);
+          }, 300);
+        } else {
+          shouldListenRef.current = false;
+          setListening(false);
+          onErrorRef.current?.("ভয়েস সেশন চালু করা যায়নি — AI Auto মোড ব্যবহার করুন।");
+        }
       }
     };
 
-    launch();
+    launch(0);
     return true;
-  }, [clearFlushTimer, commitText, flushInterim, stop]);
+  }, [clearTimers, commitText, flushInterim, stop]);
 
   useEffect(() => stop, [stop]);
 

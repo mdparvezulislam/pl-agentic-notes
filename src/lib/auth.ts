@@ -62,6 +62,7 @@ export function getAuth() {
         [
           env.APP_URL,
           env.NEXT_PUBLIC_APP_URL,
+          "https://pan.projuktilabs.tech",
           "http://localhost:3000",
           "http://localhost:5173",
           "http://127.0.0.1:3000",
@@ -94,14 +95,17 @@ export function getAuth() {
       },
     },
     session: {
-      expiresIn: 60 * 60 * 24 * 30,
+      expiresIn: 60 * 60 * 24 * 90,
       updateAge: 60 * 60 * 24,
-      cookieCache: { enabled: false },
+      cookieCache: {
+        enabled: true,
+        maxAge: 60 * 5,
+      },
     },
     rateLimit: {
       enabled: true,
       window: 60,
-      max: 20,
+      max: 60,
     },
     ...(socialProviders ? { socialProviders } : {}),
     user: {

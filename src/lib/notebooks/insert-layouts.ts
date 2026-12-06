@@ -568,7 +568,7 @@ export function buildInsertLayoutElements(
           },
           { stickyColor: "blue", fontSize: 14 },
         ),
-        el(56, 272, 682, 180, "list", {
+        el(56, 284, 682, 180, "list", {
           kind: "list",
           variant: "ordered",
           items: [

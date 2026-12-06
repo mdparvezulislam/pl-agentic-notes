@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -157,8 +157,13 @@ function AuthShell({ children }: { children: React.ReactNode }) {
 }
 
 export function AuthForm({ mode, googleEnabled = false, next, notice }: AuthFormProps) {
+  const router = useRouter();
   const isRegister = mode === "register";
   const nextTarget = resolveNextPath(next);
+
+  useEffect(() => {
+    router.prefetch(nextTarget);
+  }, [router, nextTarget]);
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -227,6 +232,7 @@ export function AuthForm({ mode, googleEnabled = false, next, notice }: AuthForm
       const result = await authClient.signIn.email({
         email: emailRes.ok ? emailRes.value : email.trim(),
         password,
+        rememberMe: true,
       });
       if (result.error) {
         setServerError("Email or password is incorrect. / ইমেইল বা পাসওয়ার্ড সঠিক নয়।");
@@ -420,6 +426,10 @@ export function AuthForm({ mode, googleEnabled = false, next, notice }: AuthForm
             </>
           )}
         </button>
+
+        <p lang="bn" className="text-center text-[11px] text-muted">
+          একবার লগইন করলে ৯০ দিন পর্যন্ত সেভ থাকবে — বারবার লগইন করতে হবে না।
+        </p>
       </form>
 
       <p className="mt-6 text-center text-sm text-ink-soft">

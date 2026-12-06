@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { asc, eq } from "drizzle-orm";
+import { asc, count, eq, max } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db";
 import { notebooks, pageElements, pages } from "@/db/schema";
@@ -9,6 +9,7 @@ import { handleApiError } from "@/lib/api-response";
 import { AppError } from "@/lib/errors";
 
 const CreatePageSchema = z.object({
+  id: z.string().uuid().optional(),
   template: z.string().trim().min(1).max(60).optional(),
   duplicateFromPageId: z.string().optional(),
 });
@@ -36,14 +37,17 @@ export async function POST(
     const input = CreatePageSchema.parse(body);
     const db = getDb();
 
-    const existingPages = await db
-      .select()
+    const [stats] = await db
+      .select({
+        maxPageNumber: max(pages.pageNumber),
+        totalPages: count(),
+      })
       .from(pages)
-      .where(eq(pages.notebookId, notebookId))
-      .orderBy(asc(pages.pageNumber));
+      .where(eq(pages.notebookId, notebookId));
 
-    const nextPageNumber = (existingPages.at(-1)?.pageNumber ?? 0) + 1;
-    const newPageId = crypto.randomUUID();
+    const nextPageNumber = (stats?.maxPageNumber ?? 0) + 1;
+    const totalPages = Number(stats?.totalPages ?? 0);
+    const newPageId = input.id ?? crypto.randomUUID();
     let template = input.template ?? notebook.defaultTemplate;
 
     if (input.duplicateFromPageId) {
@@ -103,7 +107,7 @@ export async function POST(
 
     await db
       .update(notebooks)
-      .set({ pageCount: existingPages.length + 1, updatedAt: new Date() })
+      .set({ pageCount: totalPages + 1, updatedAt: new Date() })
       .where(eq(notebooks.id, notebookId));
 
     return NextResponse.json({ page: createdPage, elements: copiedElements }, { status: 201 });

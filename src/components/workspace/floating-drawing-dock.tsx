@@ -447,12 +447,17 @@ export function FloatingDrawingDock() {
       )}
 
       <div
-        className={`flex items-center gap-1 rounded-[var(--radius-xl)] border border-line-strong bg-surface/95 px-2.5 py-1.5 shadow-tool backdrop-blur-md sm:gap-1.5 sm:px-3 sm:py-2 ${
-          isVertical
-            ? "flex-col"
-            : "max-w-[calc(100vw-16px)] flex-row overflow-x-auto no-scrollbar"
+        className={`flex items-center rounded-[var(--radius-xl)] border border-line-strong bg-surface/95 px-2 py-1.5 shadow-tool backdrop-blur-md sm:gap-1.5 sm:px-3 sm:py-2 ${
+          isVertical ? "flex-col gap-1" : "max-w-[calc(100vw-16px)] flex-row gap-0.5 sm:gap-1"
         }`}
       >
+        <div
+          className={`flex items-center ${
+            isVertical
+              ? "flex-col gap-1"
+              : "min-w-0 flex-row gap-0.5 overflow-x-auto no-scrollbar sm:gap-1"
+          }`}
+        >
         <span className="sr-only" aria-live="polite">
           {dockLabel} tool selected
         </span>
@@ -463,7 +468,7 @@ export function FloatingDrawingDock() {
           title="Pen (P)"
           aria-label="Pen tool (P)"
           aria-pressed={activeTool === "pen"}
-          className="rounded-[var(--radius-md)] px-1.5 py-0.5 hover:bg-paper-deep"
+          className="shrink-0 rounded-[var(--radius-md)] px-1 py-0.5 hover:bg-paper-deep sm:px-1.5"
         >
           <PenSvg color={toolSettings.pen.color} active={activeTool === "pen"} motion={motion} />
         </button>
@@ -474,7 +479,7 @@ export function FloatingDrawingDock() {
           title="Pencil (B)"
           aria-label="Pencil tool (B)"
           aria-pressed={activeTool === "pencil"}
-          className="rounded-[var(--radius-md)] px-1.5 py-0.5 hover:bg-paper-deep"
+          className="shrink-0 rounded-[var(--radius-md)] px-1 py-0.5 hover:bg-paper-deep sm:px-1.5"
         >
           <PencilSvg
             color={toolSettings.pencil.color}
@@ -489,7 +494,7 @@ export function FloatingDrawingDock() {
           title="Highlighter (H)"
           aria-label="Highlighter tool (H)"
           aria-pressed={activeTool === "highlighter"}
-          className="rounded-[var(--radius-md)] px-1.5 py-0.5 hover:bg-paper-deep"
+          className="shrink-0 rounded-[var(--radius-md)] px-1 py-0.5 hover:bg-paper-deep sm:px-1.5"
         >
           <HighlighterSvg
             color={toolSettings.highlighter.color}
@@ -504,7 +509,7 @@ export function FloatingDrawingDock() {
           title="Eraser (E)"
           aria-label="Eraser tool (E)"
           aria-pressed={activeTool === "eraser"}
-          className="rounded-[var(--radius-md)] px-1.5 py-0.5 hover:bg-paper-deep"
+          className="shrink-0 rounded-[var(--radius-md)] px-1 py-0.5 hover:bg-paper-deep sm:px-1.5"
         >
           <EraserSvg active={activeTool === "eraser"} motion={motion} />
         </button>
@@ -518,7 +523,7 @@ export function FloatingDrawingDock() {
           title="Lasso select (L)"
           aria-label="Lasso select tool (L)"
           aria-pressed={activeTool === "lasso"}
-          className="rounded-[var(--radius-md)] px-1.5 py-0.5 hover:bg-paper-deep"
+          className="shrink-0 rounded-[var(--radius-md)] px-1 py-0.5 hover:bg-paper-deep sm:px-1.5"
         >
           <LassoSvg active={activeTool === "lasso"} motion={motion} />
         </button>
@@ -529,7 +534,7 @@ export function FloatingDrawingDock() {
           title="Shapes (S)"
           aria-label="Shape tool (S)"
           aria-pressed={activeTool === "shape"}
-          className="rounded-[var(--radius-md)] px-1.5 py-0.5 hover:bg-paper-deep"
+          className="shrink-0 rounded-[var(--radius-md)] px-1 py-0.5 hover:bg-paper-deep sm:px-1.5"
         >
           <ShapeToolSvg
             color={toolSettings.shape.color}
@@ -544,7 +549,7 @@ export function FloatingDrawingDock() {
           title="Sticky note (N)"
           aria-label="Sticky note tool (N)"
           aria-pressed={activeTool === "sticky"}
-          className="rounded-[var(--radius-md)] px-1.5 py-0.5 hover:bg-paper-deep"
+          className="shrink-0 rounded-[var(--radius-md)] px-1 py-0.5 hover:bg-paper-deep sm:px-1.5"
         >
           <StickyToolSvg
             color={STICKY_COLORS.find((c) => c.name === stickyColor)?.hex ?? "#FFE79A"}
@@ -553,59 +558,67 @@ export function FloatingDrawingDock() {
           />
         </button>
 
-        <div className={isVertical ? "my-1 h-px w-6 bg-line" : "mx-1 h-6 w-px bg-line"} />
-
-        {/* Quick palettes stay in the tray; full settings open in the popover. */}
-        {activeTool === "shape" ? (
-          <div className={`flex items-center gap-1 ${isVertical ? "flex-col" : "flex-row"}`}>
-            {SHAPE_COLORS.slice(0, 5).map((hex) => (
-              <button
-                key={hex}
-                type="button"
-                onClick={() => updateToolSetting("shape", { color: hex })}
-                aria-label={`Shape colour ${hex}`}
-                aria-pressed={toolSettings.shape.color.toLowerCase() === hex.toLowerCase()}
-                className={`h-4 w-4 rounded-full border ${
-                  toolSettings.shape.color.toLowerCase() === hex.toLowerCase()
-                    ? "scale-110 border-ink"
-                    : "border-line-strong"
-                }`}
-                style={{ backgroundColor: hex }}
-              />
-            ))}
-          </div>
-        ) : (
-          <div className={`flex items-center gap-1 ${isVertical ? "flex-col" : "flex-row"}`}>
-            {STICKY_COLORS.slice(0, 4).map((swatch) => (
-              <button
-                key={swatch.name}
-                type="button"
-                onClick={() => {
-                  setStickyColor(swatch.name);
-                  setActiveTool("sticky");
-                }}
-                aria-label={`Sticky note ${swatch.name}`}
-                aria-pressed={activeTool === "sticky" && stickyColor === swatch.name}
-                className={`h-7 w-7 shrink-0 rounded-full border-2 sm:h-6 sm:w-6 ${
-                  activeTool === "sticky" && stickyColor === swatch.name
-                    ? "scale-110 border-ink"
-                    : "border-line-strong"
-                }`}
-                style={{ backgroundColor: swatch.hex }}
-              />
-            ))}
-          </div>
+        {/* Contextual quick palettes only appear when their tool is active, keeping the tray minimal. */}
+        {activeTool === "shape" && (
+          <>
+            <div className={isVertical ? "my-1 h-px w-6 bg-line" : "mx-1 h-6 w-px shrink-0 bg-line"} />
+            <div className={`flex items-center gap-1 ${isVertical ? "flex-col" : "flex-row"}`}>
+              {SHAPE_COLORS.slice(0, 5).map((hex) => (
+                <button
+                  key={hex}
+                  type="button"
+                  onClick={() => updateToolSetting("shape", { color: hex })}
+                  aria-label={`Shape colour ${hex}`}
+                  aria-pressed={toolSettings.shape.color.toLowerCase() === hex.toLowerCase()}
+                  className={`h-5 w-5 shrink-0 rounded-full border ${
+                    toolSettings.shape.color.toLowerCase() === hex.toLowerCase()
+                      ? "scale-110 border-ink"
+                      : "border-line-strong"
+                  }`}
+                  style={{ backgroundColor: hex }}
+                />
+              ))}
+            </div>
+          </>
         )}
 
-        <div className={isVertical ? "my-1 h-px w-6 bg-line" : "mx-1 h-6 w-px bg-line"} />
+        {activeTool === "sticky" && (
+          <>
+            <div className={isVertical ? "my-1 h-px w-6 bg-line" : "mx-1 h-6 w-px shrink-0 bg-line"} />
+            <div className={`flex items-center gap-1 ${isVertical ? "flex-col" : "flex-row"}`}>
+              {STICKY_COLORS.slice(0, 4).map((swatch) => (
+                <button
+                  key={swatch.name}
+                  type="button"
+                  onClick={() => {
+                    setStickyColor(swatch.name);
+                    setActiveTool("sticky");
+                  }}
+                  aria-label={`Sticky note ${swatch.name}`}
+                  aria-pressed={stickyColor === swatch.name}
+                  className={`h-6 w-6 shrink-0 rounded-full border-2 ${
+                    stickyColor === swatch.name ? "scale-110 border-ink" : "border-line-strong"
+                  }`}
+                  style={{ backgroundColor: swatch.hex }}
+                />
+              ))}
+            </div>
+          </>
+        )}
+        </div>
 
+        <div
+          className={`flex shrink-0 items-center gap-0.5 ${
+            isVertical ? "mt-0.5 flex-col border-t border-line pt-1" : "ml-1 border-l border-line pl-1"
+          }`}
+        >
         <button
           type="button"
           onClick={undo}
           disabled={past.length === 0}
           aria-label="Undo (Cmd+Z)"
           title="Undo (⌘Z)"
-          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[var(--radius-sm)] text-ink-soft hover:bg-paper-deep disabled:opacity-35 sm:h-8 sm:w-8"
+          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-sm)] text-ink-soft hover:bg-paper-deep disabled:opacity-35 sm:h-8 sm:w-8"
         >
           <HugeiconsIcon icon={UndoIcon} size={18} />
         </button>
@@ -615,7 +628,7 @@ export function FloatingDrawingDock() {
           disabled={future.length === 0}
           aria-label="Redo (Shift+Cmd+Z)"
           title="Redo (⇧⌘Z)"
-          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[var(--radius-sm)] text-ink-soft hover:bg-paper-deep disabled:opacity-35 sm:h-8 sm:w-8"
+          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-sm)] text-ink-soft hover:bg-paper-deep disabled:opacity-35 sm:h-8 sm:w-8"
         >
           <HugeiconsIcon icon={RedoIcon} size={18} />
         </button>
@@ -632,6 +645,7 @@ export function FloatingDrawingDock() {
         >
           {dockPosition === "bottom" ? "Dock: Bottom" : dockPosition === "left" ? "Dock: Left" : "Dock: Right"}
         </button>
+        </div>
       </div>
     </div>
   );
