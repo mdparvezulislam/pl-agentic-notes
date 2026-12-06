@@ -435,9 +435,9 @@ export function WorkspaceHeader({
           </button>
           <button
             type="button"
-            onClick={() => setZoom(1)}
-            aria-label={`Zoom ${Math.round(zoom * 100)} percent, reset to 100%`}
-            title="Reset zoom to 100%"
+            onClick={() => window.dispatchEvent(new CustomEvent("notebook:fit-zoom"))}
+            aria-label={`Zoom ${Math.round(zoom * 100)} percent, fit page to screen`}
+            title="Fit page to screen"
             className="min-w-[44px] rounded px-1 text-center text-xs font-medium text-ink hover:bg-paper-deep"
           >
             {Math.round(zoom * 100)}%
@@ -556,10 +556,13 @@ export function WorkspaceHeader({
             <MenuLabel>View</MenuLabel>
             <MenuItem
               icon={RefreshIcon}
-              onSelect={() => setZoom(1)}
+              onSelect={() => window.dispatchEvent(new CustomEvent("notebook:fit-zoom"))}
               shortcut={`${Math.round(zoom * 100)}%`}
             >
-              Reset zoom
+              Fit to screen
+            </MenuItem>
+            <MenuItem onSelect={() => setZoom(1)} shortcut="100%">
+              Actual size (100%)
             </MenuItem>
             <MenuItem icon={ZoomInAreaIcon} onSelect={() => setZoom(stepZoom(zoom, 1))} shortcut="+">
               Zoom in

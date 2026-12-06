@@ -36,21 +36,51 @@ export interface InsertLayoutPreset {
   badge: string;
 }
 
+const SlotListItemSchema = z.union([
+  z.object({
+    text: z.string().min(1).max(600),
+    checked: z.boolean().optional(),
+  }),
+  z
+    .string()
+    .min(1)
+    .max(600)
+    .transform((text) => ({ text })),
+]);
+
+const SlotTableRowSchema = z.union([
+  z.array(z.string().max(400)).min(1).max(8),
+  z
+    .string()
+    .min(1)
+    .max(2000)
+    .transform((row) =>
+      row
+        .split("|")
+        .map((cell) => cell.trim())
+        .filter((cell, idx, arr) => !(cell === "" && (idx === 0 || idx === arr.length - 1))),
+    ),
+]);
+
+const SlotDiagramNodeSchema = z.union([
+  z.object({
+    id: z.string().optional(),
+    label: z.string().min(1).max(80),
+  }),
+  z
+    .string()
+    .min(1)
+    .max(80)
+    .transform((label) => ({ label })),
+]);
+
 export const LayoutSlotValuesSchema = z.object({
   heading: z.string().min(1).max(160).optional(),
   texts: z.array(z.string().max(4000)).max(12).optional(),
   lists: z
     .array(
       z.object({
-        items: z
-          .array(
-            z.object({
-              text: z.string().min(1).max(600),
-              checked: z.boolean().optional(),
-            }),
-          )
-          .min(1)
-          .max(20),
+        items: z.array(SlotListItemSchema).min(1).max(20),
       }),
     )
     .max(6)
@@ -58,7 +88,7 @@ export const LayoutSlotValuesSchema = z.object({
   tables: z
     .array(
       z.object({
-        rows: z.array(z.array(z.string().max(400)).min(1).max(8)).min(1).max(15),
+        rows: z.array(SlotTableRowSchema).min(1).max(15),
       }),
     )
     .max(4)
@@ -84,16 +114,7 @@ export const LayoutSlotValuesSchema = z.object({
     .array(
       z.object({
         title: z.string().max(120).optional(),
-        nodes: z
-          .array(
-            z.object({
-              id: z.string().optional(),
-              label: z.string().min(1).max(80),
-            }),
-          )
-          .min(1)
-          .max(8)
-          .optional(),
+        nodes: z.array(SlotDiagramNodeSchema).min(1).max(8).optional(),
       }),
     )
     .max(2)
@@ -439,7 +460,7 @@ function applySlotValues(
             items: replacement.items.map((entry) => ({
               text: entry.text,
               ...(item.content.kind === "list" && item.content.variant === "checklist"
-                ? { checked: Boolean(entry.checked) }
+                ? { checked: "checked" in entry ? Boolean(entry.checked) : false }
                 : {}),
             })),
           },

@@ -169,6 +169,34 @@ function ShapeBlock({ content, style }: { content: ElementContent; style: Elemen
   );
 }
 
+function renderRuns(
+  text: string,
+  runs?: ReadonlyArray<{
+    text: string;
+    color?: string;
+    fontSize?: number;
+    fontWeight?: "normal" | "bold";
+    backgroundColor?: string;
+  }>,
+) {
+  if (!runs || runs.length === 0 || runs.map((r) => r.text).join("") !== text) {
+    return text;
+  }
+  return runs.map((run, idx) => (
+    <span
+      key={idx}
+      style={{
+        color: run.color,
+        fontSize: run.fontSize,
+        fontWeight: run.fontWeight,
+        backgroundColor: run.backgroundColor,
+      }}
+    >
+      {run.text}
+    </span>
+  ));
+}
+
 function ElementBody({ content, style }: { content: ElementContent; style: ElementStyle }) {
   switch (content.kind) {
     case "text":
@@ -184,7 +212,7 @@ function ElementBody({ content, style }: { content: ElementContent; style: Eleme
             opacity: style.opacity ?? 1,
           }}
         >
-          {content.text}
+          {renderRuns(content.text, content.runs)}
         </div>
       );
 
@@ -201,7 +229,7 @@ function ElementBody({ content, style }: { content: ElementContent; style: Eleme
             fontSize: style.fontSize ?? 14,
           }}
         >
-          <div className="whitespace-pre-wrap break-words">{content.text}</div>
+          <div className="whitespace-pre-wrap break-words">{renderRuns(content.text, content.runs)}</div>
         </div>
       );
     }

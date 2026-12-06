@@ -355,8 +355,9 @@ export function NotebookWorkspace({
       if (mod && (key === "=" || key === "+" || key === "-" || key === "0")) {
         event.preventDefault();
         const state = useNotebookDoc.getState();
-        if (key === "0") state.setZoom(1);
-        else if (key === "-") state.setZoom(state.zoom - 0.15);
+        if (key === "0") {
+          window.dispatchEvent(new CustomEvent("notebook:fit-zoom"));
+        } else if (key === "-") state.setZoom(state.zoom - 0.15);
         else state.setZoom(state.zoom + 0.15);
         return;
       }

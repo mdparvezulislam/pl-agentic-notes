@@ -8,12 +8,24 @@ import type { ElementContent } from "@/lib/notebooks/elements";
 export const ZOOM_MIN = 0.25;
 export const ZOOM_MAX = 4;
 export const ZOOM_STEP = 0.1;
+export const FIT_ZOOM_MIN = 0.35;
+export const FIT_ZOOM_MAX = 1.9;
 
 export type StrokePoint = [number, number, number?];
 
 export function clampZoom(value: number): number {
   if (!Number.isFinite(value)) return 1;
   return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, value));
+}
+
+/**
+ * Computes a responsive full-width zoom factor so the notebook page fills the
+ * available canvas container on phones, tablets, and desktop monitors alike.
+ */
+export function computeFitZoom(availableWidth: number, pageWidth = 794): number {
+  if (!Number.isFinite(availableWidth) || availableWidth <= 0 || pageWidth <= 0) return 1;
+  const raw = availableWidth / pageWidth;
+  return Math.min(FIT_ZOOM_MAX, Math.max(FIT_ZOOM_MIN, Number(raw.toFixed(2))));
 }
 
 /** Steps the zoom level with buttons while keeping it inside 25–400%. */

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   clampZoom,
+  computeFitZoom,
   detectVideoProvider,
   eraseStrokePoints,
   isDirectImageUrl,
@@ -28,6 +29,14 @@ describe("zoom helpers", () => {
     expect(stepZoom(1, 1)).toBeCloseTo(1.1);
     expect(stepZoom(0.25, -1)).toBe(0.25);
     expect(stepZoom(4, 1)).toBe(4);
+  });
+
+  it("computes responsive fit zoom for mobile, desktop, and ultrawide screens", () => {
+    expect(computeFitZoom(355, 794)).toBe(0.45);
+    expect(computeFitZoom(1152, 794)).toBe(1.45);
+    expect(computeFitZoom(1632, 794)).toBe(1.9);
+    expect(computeFitZoom(100, 794)).toBe(0.35);
+    expect(computeFitZoom(0, 794)).toBe(1);
   });
 });
 

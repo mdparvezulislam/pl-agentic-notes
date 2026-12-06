@@ -63,6 +63,12 @@ export function VoiceRecorderBar({ open, onClose }: VoiceRecorderBarProps) {
 function insertIntoFocusedEditable(text: string): boolean {
   if (typeof document === "undefined") return false;
   const active = document.activeElement;
+  if (active instanceof HTMLElement && active.isContentEditable) {
+    const existingText = active.textContent ?? "";
+    const prefix = existingText.length > 0 && !/\s$/.test(existingText) ? " " : "";
+    document.execCommand("insertText", false, `${prefix}${text}`);
+    return true;
+  }
   if (active instanceof HTMLTextAreaElement && !active.readOnly && !active.disabled) {
     const start = active.selectionStart ?? active.value.length;
     const end = active.selectionEnd ?? active.value.length;

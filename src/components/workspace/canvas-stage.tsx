@@ -5,6 +5,7 @@ import { getStroke } from "perfect-freehand";
 import { toast } from "sonner";
 import { PAGE_HEIGHT, PAGE_WIDTH, pointInPolygon, type Point2D } from "@/lib/notebooks/geometry";
 import { findStickyPlacementNextTo } from "@/lib/notebooks/placement";
+import { applyStyleToTextRange, clearRunStyleKey } from "@/lib/notebooks/text-runs";
 import { buildPageSummary } from "@/lib/ai/context";
 import { TemplateRenderer } from "@/components/workspace/template-renderer";
 import {
@@ -18,10 +19,12 @@ import {
   TableBlock,
   TextBlock,
   type BlockProps,
+  type TextSelectionRange,
 } from "@/components/workspace/canvas-blocks";
 import { DiagramBlock } from "@/components/workspace/diagram-block";
 import {
   clampZoom,
+  computeFitZoom,
   eraseStrokePoints,
   isElementContentEmpty,
   isInteractiveTarget,
@@ -109,6 +112,8 @@ export function CanvasStage() {
     commitHistorySnapshot,
     setActiveTool,
     setZoom,
+    setAutoFitZoom,
+    setZoomModeFit,
     syncThemeInk,
     previewElements,
     commitPreview,
@@ -119,6 +124,7 @@ export function CanvasStage() {
 
   const [explaining, setExplaining] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [textSelection, setTextSelection] = useState<TextSelectionRange | null>(null);
   const [connectingFromId, setConnectingFromId] = useState<string | null>(null);
   const [spaceHeld, setSpaceHeld] = useState(false);
   const [panning, setPanning] = useState(false);
@@ -141,7 +147,6 @@ export function CanvasStage() {
   const shapeDraftRef = useRef<{ x: number; y: number; w: number; h: number } | null>(null);
   const editHistoryRef = useRef<Set<string>>(new Set());
   const eraserHistoryRef = useRef(false);
-  const manualZoomRef = useRef(false);
   const zoomAnchorRef = useRef<{
     clientX: number;
     clientY: number;
@@ -277,17 +282,23 @@ export function CanvasStage() {
     scroller.scrollTop += nextClientY - anchor.clientY;
   }, [zoom]);
 
-  /* ── Auto-fit page width on phones/tablets + two-finger pinch-to-zoom ── */
+  /* ── Auto-fit page width across mobile, tablet & desktop + two-finger pinch-to-zoom ── */
   useEffect(() => {
     const scroller = scrollRef.current;
     if (!scroller) return;
 
     const applyAutoFit = () => {
-      if (manualZoomRef.current) return;
-      const available = scroller.clientWidth - 20;
-      if (available > 0 && available < PAGE_WIDTH) {
-        const fitted = Math.max(0.35, Math.min(1, Number((available / PAGE_WIDTH).toFixed(2))));
-        setZoom(fitted);
+      if (useNotebookDoc.getState().zoomMode !== "fit") return;
+      const style = window.getComputedStyle(scroller);
+      const padX =
+        (Number.parseFloat(style.paddingLeft) || 0) +
+        (Number.parseFloat(style.paddingRight) || 0);
+      const marginBuffer = scroller.clientWidth < 640 ? 4 : 16;
+      const available = scroller.clientWidth - padX - marginBuffer;
+      if (available <= 0) return;
+      const fitted = computeFitZoom(available, PAGE_WIDTH);
+      if (Math.abs(fitted - useNotebookDoc.getState().zoom) >= 0.01) {
+        setAutoFitZoom(fitted);
       }
     };
 
@@ -309,7 +320,6 @@ export function CanvasStage() {
     const onTouchMove = (event: TouchEvent) => {
       if (event.touches.length === 2 && pinchStartDist > 0) {
         event.preventDefault();
-        manualZoomRef.current = true;
         const nextDist = distance(event.touches[0], event.touches[1]);
         setZoom(clampZoom(pinchStartZoom * (nextDist / pinchStartDist)));
       }
@@ -319,7 +329,7 @@ export function CanvasStage() {
     };
 
     const onFitZoom = () => {
-      manualZoomRef.current = false;
+      setZoomModeFit();
       applyAutoFit();
     };
 
@@ -334,7 +344,7 @@ export function CanvasStage() {
       scroller.removeEventListener("touchend", onTouchEnd);
       window.removeEventListener("notebook:fit-zoom", onFitZoom);
     };
-  }, [setZoom, activePage?.id]);
+  }, [setAutoFitZoom, setZoom, setZoomModeFit, activePage?.id]);
 
   /* ── Ctrl/⌘ + wheel zoom (native listener for preventDefault) ── */
   useEffect(() => {
@@ -345,7 +355,6 @@ export function CanvasStage() {
     const onWheel = (event: WheelEvent) => {
       if (!(event.ctrlKey || event.metaKey)) return;
       event.preventDefault();
-      manualZoomRef.current = true;
       const currentZoom = useNotebookDoc.getState().zoom;
       const factor = Math.exp(-event.deltaY * 0.0022);
       const nextZoom = clampZoom(currentZoom * factor);
@@ -394,7 +403,9 @@ export function CanvasStage() {
         setEditingId(id);
         window.requestAnimationFrame(() => {
           document
-            .querySelector<HTMLTextAreaElement>(`[data-element-id="${id}"] textarea`)
+            .querySelector<HTMLElement>(
+              `[data-element-id="${id}"] [data-rich-editable="1"], [data-element-id="${id}"] textarea`,
+            )
             ?.focus();
         });
         return;
@@ -629,8 +640,8 @@ export function CanvasStage() {
       setSelectedIds([id]);
       setEditingId(id);
       window.requestAnimationFrame(() => {
-        const node = document.querySelector<HTMLTextAreaElement>(
-          `[data-element-id="${id}"] textarea`,
+        const node = document.querySelector<HTMLElement>(
+          `[data-element-id="${id}"] [data-rich-editable="1"], [data-element-id="${id}"] textarea`,
         );
         node?.focus();
       });
@@ -1027,6 +1038,10 @@ export function CanvasStage() {
         patchElementContent(el, content, recordHistory),
       onBeginEdit: () => setEditingId(el.id),
       onEndEdit: () => handleEndEdit(el),
+      activeTextSelection: textSelection?.elementId === el.id ? textSelection : null,
+      onTextSelectionChange: (range) => {
+        setTextSelection(range);
+      },
     };
   }
 
@@ -1228,6 +1243,68 @@ export function CanvasStage() {
   }
 
   const singleSelected = selectedElements.length === 1 ? selectedElements[0] : null;
+  const activeRangeForSelected =
+    singleSelected &&
+    textSelection?.elementId === singleSelected.id &&
+    textSelection.end > textSelection.start
+      ? textSelection
+      : null;
+
+  function applySelectedTextStyle(patch: {
+    fontSize?: number;
+    color?: string;
+    fontWeight?: "normal" | "bold";
+  }) {
+    if (!singleSelected) return;
+    if (singleSelected.content.kind !== "text" && singleSelected.content.kind !== "sticky") return;
+
+    if (activeRangeForSelected) {
+      const nextRuns = applyStyleToTextRange(
+        singleSelected.content.text,
+        singleSelected.content.runs,
+        activeRangeForSelected.start,
+        activeRangeForSelected.end,
+        patch,
+      );
+      updateElement(
+        singleSelected.id,
+        {
+          content: {
+            ...singleSelected.content,
+            runs: nextRuns,
+          },
+        },
+        true,
+      );
+      return;
+    }
+
+    if (singleSelected.content.kind === "text") {
+      let nextRuns = singleSelected.content.runs;
+      if (patch.color) nextRuns = clearRunStyleKey(singleSelected.content.text, nextRuns, "color");
+      if (typeof patch.fontSize === "number") {
+        nextRuns = clearRunStyleKey(singleSelected.content.text, nextRuns, "fontSize");
+      }
+      if (patch.fontWeight) {
+        nextRuns = clearRunStyleKey(singleSelected.content.text, nextRuns, "fontWeight");
+      }
+      updateElement(
+        singleSelected.id,
+        {
+          style: {
+            ...singleSelected.style,
+            ...(patch.color ? { color: patch.color } : {}),
+            ...(typeof patch.fontSize === "number" ? { fontSize: patch.fontSize } : {}),
+          },
+          content: {
+            ...singleSelected.content,
+            runs: nextRuns,
+          },
+        },
+        true,
+      );
+    }
+  }
   const toolbarLeft = singleSelected
     ? Math.min(PAGE_WIDTH - 300, Math.max(8, singleSelected.x))
     : 0;
@@ -1425,40 +1502,55 @@ export function CanvasStage() {
                 role="toolbar"
                 aria-label="Selected element settings"
                 onPointerDown={(event) => event.stopPropagation()}
-                className="absolute z-[60] flex items-center gap-1 rounded-[var(--radius-md)] border border-line bg-surface p-1 shadow-lift"
+                onMouseDown={(event) => {
+                  const target = event.target as HTMLElement;
+                  if (target.closest("button")) event.preventDefault();
+                }}
+                className="absolute z-[60] flex flex-wrap items-center gap-1 rounded-[var(--radius-md)] border border-line bg-surface p-1 shadow-lift"
                 style={{ left: toolbarLeft, top: toolbarTop }}
               >
-                {singleSelected.content.kind === "text" && (
+                {(singleSelected.content.kind === "text" ||
+                  (singleSelected.content.kind === "sticky" && activeRangeForSelected)) && (
                   <>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        updateElement(singleSelected.id, {
-                          style: {
-                            ...singleSelected.style,
-                            fontFamily: singleSelected.style.fontFamily === "bn" ? "sans" : "bn",
-                          },
-                        })
-                      }
-                      aria-label="Toggle Bangla or English font"
-                      className="rounded px-1.5 py-1 text-[11px] font-medium text-ink hover:bg-paper-deep"
-                    >
-                      {singleSelected.style.fontFamily === "bn" ? "বাংলা" : "English"}
-                    </button>
-                    <span className="mx-0.5 h-4 w-px bg-line" />
+                    {activeRangeForSelected && (
+                      <>
+                        <span className="rounded bg-ai-tint px-1.5 py-0.5 text-[10px] font-semibold text-ai">
+                          Selection
+                        </span>
+                        <span className="mx-0.5 h-4 w-px bg-line" />
+                      </>
+                    )}
+                    {singleSelected.content.kind === "text" && !activeRangeForSelected && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateElement(singleSelected.id, {
+                              style: {
+                                ...singleSelected.style,
+                                fontFamily: singleSelected.style.fontFamily === "bn" ? "sans" : "bn",
+                              },
+                            })
+                          }
+                          aria-label="Toggle Bangla or English font"
+                          className="rounded px-1.5 py-1 text-[11px] font-medium text-ink hover:bg-paper-deep"
+                        >
+                          {singleSelected.style.fontFamily === "bn" ? "বাংলা" : "English"}
+                        </button>
+                        <span className="mx-0.5 h-4 w-px bg-line" />
+                      </>
+                    )}
                     {[12, 16, 20, 24].map((size) => (
                       <button
                         key={size}
                         type="button"
-                        onClick={() =>
-                          updateElement(singleSelected.id, {
-                            style: { ...singleSelected.style, fontSize: size },
-                          })
-                        }
+                        onClick={() => applySelectedTextStyle({ fontSize: size })}
                         aria-label={`Font size ${size}`}
-                        aria-pressed={(singleSelected.style.fontSize ?? 16) === size}
+                        aria-pressed={
+                          !activeRangeForSelected && (singleSelected.style.fontSize ?? 16) === size
+                        }
                         className={`h-6 min-w-6 rounded px-1 text-[11px] font-medium ${
-                          (singleSelected.style.fontSize ?? 16) === size
+                          !activeRangeForSelected && (singleSelected.style.fontSize ?? 16) === size
                             ? "bg-accent text-white"
                             : "text-ink-soft hover:bg-paper-deep"
                         }`}
@@ -1466,22 +1558,26 @@ export function CanvasStage() {
                         {size}
                       </button>
                     ))}
+                    {activeRangeForSelected && (
+                      <button
+                        type="button"
+                        onClick={() => applySelectedTextStyle({ fontWeight: "bold" })}
+                        aria-label="Bold selected text"
+                        className="h-6 min-w-6 rounded px-1.5 text-[11px] font-bold text-ink hover:bg-paper-deep"
+                      >
+                        B
+                      </button>
+                    )}
                     <span className="mx-0.5 h-4 w-px bg-line" />
                     {["#1B1712", "#D98324", "#0F766E", "#DC2626", "#2563EB", "#7C3AED"].map(
                       (hex) => (
                         <button
                           key={hex}
                           type="button"
-                          onClick={() =>
-                            updateElement(
-                              singleSelected.id,
-                              { style: { ...singleSelected.style, color: hex } },
-                              true,
-                            )
-                          }
+                          onClick={() => applySelectedTextStyle({ color: hex })}
                           aria-label={`Text color ${hex}`}
                           className={`h-4 w-4 rounded-full border ${
-                            (singleSelected.style.color ?? "#1B1712") === hex
+                            !activeRangeForSelected && (singleSelected.style.color ?? "#1B1712") === hex
                               ? "scale-110 border-ink"
                               : "border-line-strong"
                           }`}
@@ -1492,28 +1588,32 @@ export function CanvasStage() {
                   </>
                 )}
 
-                {singleSelected.content.kind === "sticky" &&
-                  STICKY_SWATCHES.map((swatch) => (
-                    <button
-                      key={swatch.name}
-                      type="button"
-                      onClick={() =>
-                        updateElement(
-                          singleSelected.id,
-                          { style: { ...singleSelected.style, stickyColor: swatch.name } },
-                          true,
-                        )
-                      }
-                      aria-label={`Sticky colour ${swatch.name}`}
-                      aria-pressed={(singleSelected.style.stickyColor ?? "yellow") === swatch.name}
-                      className={`h-5 w-5 rounded-full border ${
-                        (singleSelected.style.stickyColor ?? "yellow") === swatch.name
-                          ? "scale-110 border-ink"
-                          : "border-line-strong"
-                      }`}
-                      style={{ backgroundColor: swatch.hex }}
-                    />
-                  ))}
+                {singleSelected.content.kind === "sticky" && (
+                  <>
+                    {activeRangeForSelected && <span className="mx-0.5 h-4 w-px bg-line" />}
+                    {STICKY_SWATCHES.map((swatch) => (
+                      <button
+                        key={swatch.name}
+                        type="button"
+                        onClick={() =>
+                          updateElement(
+                            singleSelected.id,
+                            { style: { ...singleSelected.style, stickyColor: swatch.name } },
+                            true,
+                          )
+                        }
+                        aria-label={`Sticky colour ${swatch.name}`}
+                        aria-pressed={(singleSelected.style.stickyColor ?? "yellow") === swatch.name}
+                        className={`h-5 w-5 rounded-full border ${
+                          (singleSelected.style.stickyColor ?? "yellow") === swatch.name
+                            ? "scale-110 border-ink"
+                            : "border-line-strong"
+                        }`}
+                        style={{ backgroundColor: swatch.hex }}
+                      />
+                    ))}
+                  </>
+                )}
 
                 {singleSelected.content.kind === "shape" && (
                   <>

@@ -43,6 +43,16 @@ export type ElementStyle = z.infer<typeof ElementStyleSchema>;
 
 export const StrokePointSchema = z.tuple([z.number(), z.number(), z.number().optional()]);
 
+export const TextRunSchema = z.object({
+  text: z.string(),
+  color: z.string().max(32).optional(),
+  fontSize: z.number().min(10).max(96).optional(),
+  fontWeight: z.enum(["normal", "bold"]).optional(),
+  backgroundColor: z.string().max(32).optional(),
+});
+
+export type TextRun = z.infer<typeof TextRunSchema>;
+
 export const ElementContentSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("stroke"),
@@ -52,11 +62,13 @@ export const ElementContentSchema = z.discriminatedUnion("kind", [
     kind: z.literal("text"),
     text: z.string(),
     lang: z.enum(["bn", "en"]).optional(),
+    runs: z.array(TextRunSchema).optional(),
   }),
   z.object({
     kind: z.literal("sticky"),
     text: z.string(),
     lang: z.enum(["bn", "en"]).optional(),
+    runs: z.array(TextRunSchema).optional(),
   }),
   z.object({
     kind: z.literal("shape"),

@@ -177,6 +177,7 @@ interface NotebookDocState {
   stickyColor: StickyColorName;
   dockPosition: DockPosition;
   zoom: number;
+  zoomMode: "fit" | "manual";
 
   toolSettings: NotebookToolSettings;
   /** Last `--canvas-ink` value applied, so theme switches only re-tint defaults. */
@@ -213,6 +214,8 @@ interface NotebookDocState {
   setStickyColor: (color: StickyColorName) => void;
   setDockPosition: (pos: DockPosition) => void;
   setZoom: (zoom: number) => void;
+  setAutoFitZoom: (zoom: number) => void;
+  setZoomModeFit: () => void;
   updateToolSetting: (tool: DrawingToolKey, patch: Partial<DrawingToolConfig>) => void;
   updateTextSetting: (patch: Partial<TextToolConfig>) => void;
   setEraserWidth: (width: number) => void;
@@ -288,6 +291,7 @@ export const useNotebookDoc = create<NotebookDocState>()(
     stickyColor: "yellow",
     dockPosition: "bottom",
     zoom: 1,
+    zoomMode: "fit",
 
     toolSettings: {
       pen: { color: "#1B1712", strokeWidth: 3, opacity: 1 },
@@ -333,6 +337,7 @@ export const useNotebookDoc = create<NotebookDocState>()(
         state.past = [];
         state.future = [];
         state.saveStatus = "saved";
+        state.zoomMode = "fit";
       }),
 
     setNotebookTitle: (title) =>
@@ -405,6 +410,18 @@ export const useNotebookDoc = create<NotebookDocState>()(
     setZoom: (zoom) =>
       set((state) => {
         state.zoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Number(zoom.toFixed(2))));
+        state.zoomMode = "manual";
+      }),
+
+    setAutoFitZoom: (zoom) =>
+      set((state) => {
+        if (state.zoomMode !== "fit") return;
+        state.zoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Number(zoom.toFixed(2))));
+      }),
+
+    setZoomModeFit: () =>
+      set((state) => {
+        state.zoomMode = "fit";
       }),
 
     updateToolSetting: (tool, patch) =>

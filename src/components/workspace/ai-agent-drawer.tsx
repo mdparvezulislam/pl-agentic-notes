@@ -190,6 +190,7 @@ export function AiAgentDrawer() {
   const [selectionPopover, setSelectionPopover] = useState<SelectionPopoverState | null>(null);
   const [aiSuggestions, setAiSuggestions] = useState<SuggestionChip[] | null>(null);
   const [loadingSuggestions, setLoadingSuggestions] = useState(false);
+  const [showAllSuggestions, setShowAllSuggestions] = useState(false);
 
   const aiSpeech = useLiveSpeech({
     lang: "bn-BD",
@@ -257,6 +258,24 @@ export function AiAgentDrawer() {
       abortRef.current = null;
     }
   }, []);
+
+  const handleResetConversation = useCallback(() => {
+    abortStreaming();
+    const previousRun = uncommittedRunRef.current;
+    if (previousRun) {
+      void fetch(`/api/agent?runId=${encodeURIComponent(previousRun.runId)}`, {
+        method: "DELETE",
+      }).catch(() => null);
+      uncommittedRunRef.current = null;
+    }
+    discardPreview();
+    setPreviewInfo(null);
+    setShowAllSuggestions(false);
+    setMessages([]);
+    if (notebookId) {
+      conversationCache.set(notebookId, { messages: [], documents });
+    }
+  }, [abortStreaming, discardPreview, documents, notebookId]);
 
   useEffect(() => {
     if (!aiDrawerOpen) {
@@ -643,6 +662,10 @@ export function AiAgentDrawer() {
           }
           return;
         }
+        case "tool_retry": {
+          // Transient tool validation retry handled server-side; don't clutter the chat.
+          return;
+        }
         case "notice": {
           toast.info(event.messageBn ?? event.message ?? "Agent notice");
           return;
@@ -707,6 +730,7 @@ export function AiAgentDrawer() {
       ]);
       setInput("");
       setAiAttachedContext(null);
+      setShowAllSuggestions(false);
       setStreaming(true);
 
       const controller = new AbortController();
@@ -1306,9 +1330,111 @@ export function AiAgentDrawer() {
         </div>
       )}
 
+      {/* Expandable all-suggestions & templates drawer while chatting */}
+      {messages.length > 0 && showAllSuggestions && (
+        <div
+          role="region"
+          aria-label="All AI suggestions and templates"
+          className="max-h-64 space-y-3 overflow-y-auto border-t border-line bg-surface px-3 py-2.5"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold uppercase tracking-wide text-muted">
+              Suggestions & Templates
+            </span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => void handleRefreshAiSuggestions()}
+                disabled={loadingSuggestions}
+                className="inline-flex items-center gap-1 rounded-full border border-ai/30 bg-ai-tint/70 px-2 py-0.5 text-[11px] font-medium text-ai hover:bg-ai-tint disabled:opacity-60"
+              >
+                <HugeiconsIcon
+                  icon={loadingSuggestions ? Loading03Icon : SparklesIcon}
+                  size={11}
+                  className={loadingSuggestions ? "animate-spin" : ""}
+                />
+                <span>{loadingSuggestions ? "Thinking…" : "AI Suggest"}</span>
+              </button>
+              <button
+                type="button"
+                aria-label="Close all suggestions"
+                onClick={() => setShowAllSuggestions(false)}
+                className="inline-flex h-6 w-6 items-center justify-center rounded-[var(--radius-sm)] text-ink-soft hover:bg-paper-deep"
+              >
+                <HugeiconsIcon icon={Cancel01Icon} size={13} />
+              </button>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-1.5">
+            {activeSuggestions.map((chip) => (
+              <button
+                key={`all-${chip.label}`}
+                type="button"
+                disabled={streaming}
+                onClick={() => {
+                  setShowAllSuggestions(false);
+                  void sendPrompt(chip.prompt);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-full border border-ai/30 bg-ai-tint/60 px-2.5 py-1 text-xs font-medium text-ai hover:bg-ai-tint disabled:opacity-50"
+              >
+                <span>{chip.label}</span>
+                {chip.badge && (
+                  <span className="rounded bg-surface/80 px-1 text-[10px] text-ink-soft">
+                    {chip.badge}
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+
+          <div className="space-y-1.5 border-t border-line pt-2">
+            <p lang="bn" className="text-[11px] font-medium text-muted">
+              সব রেডি টেমপ্লেট (ক্লিক করলে পেজে তৈরি হবে):
+            </p>
+            <div className="grid grid-cols-2 gap-1.5">
+              {layoutSuggestions.map((chip) => (
+                <button
+                  key={`tpl-${chip.label}`}
+                  type="button"
+                  disabled={streaming}
+                  onClick={() => {
+                    if (mode === "chat") setMode("write");
+                    setShowAllSuggestions(false);
+                    void sendPrompt(chip.prompt);
+                  }}
+                  className="flex min-h-8 items-center justify-between gap-1 rounded-[var(--radius-sm)] border border-line bg-paper px-2 py-1 text-left text-xs text-ink hover:border-ai/40 hover:bg-paper-deep disabled:opacity-50"
+                >
+                  <span className="truncate font-medium">{chip.label}</span>
+                  {chip.badge && (
+                    <span className="shrink-0 rounded bg-surface px-1 py-0.5 text-[10px] text-muted">
+                      {chip.badge}
+                    </span>
+                  )}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Always-available contextual + AI auto-suggest strip */}
       {messages.length > 0 && (
         <div className="flex items-center gap-1.5 overflow-x-auto border-t border-line bg-paper/70 px-3 py-1.5">
+          <button
+            type="button"
+            aria-expanded={showAllSuggestions}
+            onClick={() => setShowAllSuggestions((open) => !open)}
+            title="Show all AI suggestions and ready templates"
+            className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+              showAllSuggestions
+                ? "border-ai bg-ai text-white"
+                : "border-line-strong bg-surface text-ink hover:border-ai/50 hover:text-ai"
+            }`}
+          >
+            <HugeiconsIcon icon={Add01Icon} size={11} />
+            <span>All Templates</span>
+          </button>
           <button
             type="button"
             onClick={() => void handleRefreshAiSuggestions()}
@@ -1322,6 +1448,16 @@ export function AiAgentDrawer() {
               className={loadingSuggestions ? "animate-spin" : ""}
             />
             <span>Suggest</span>
+          </button>
+          <button
+            type="button"
+            disabled={streaming}
+            onClick={handleResetConversation}
+            title="Clear conversation and return to starter screen"
+            className="inline-flex shrink-0 items-center gap-1 rounded-full border border-line bg-surface px-2 py-1 text-[11px] font-medium text-ink-soft hover:border-danger/40 hover:text-danger disabled:opacity-50"
+          >
+            <HugeiconsIcon icon={RefreshIcon} size={11} />
+            <span>New</span>
           </button>
           {activeSuggestions.map((chip) => (
             <button

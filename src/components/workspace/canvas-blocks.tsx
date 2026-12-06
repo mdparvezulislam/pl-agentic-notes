@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { escapeHtml, useKatex } from "@/lib/use-katex";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
@@ -14,7 +14,8 @@ import {
   VimeoIcon,
   YoutubeIcon,
 } from "@hugeicons/core-free-icons";
-import type { ElementContent } from "@/lib/notebooks/elements";
+import type { ElementContent, TextRun } from "@/lib/notebooks/elements";
+import { getEffectiveRuns, normalizeRuns } from "@/lib/notebooks/text-runs";
 import type { CanvasElement } from "@/store/use-notebook-doc";
 import {
   detectVideoProvider,
@@ -25,6 +26,12 @@ import {
   youtubeEmbedUrl,
 } from "@/components/workspace/canvas-utils";
 
+export interface TextSelectionRange {
+  elementId: string;
+  start: number;
+  end: number;
+}
+
 export interface BlockProps {
   el: CanvasElement;
   selected: boolean;
@@ -32,6 +39,8 @@ export interface BlockProps {
   onBeginEdit: () => void;
   onEndEdit: () => void;
   onResize?: (width: number, height: number) => void;
+  activeTextSelection?: TextSelectionRange | null;
+  onTextSelectionChange?: (range: TextSelectionRange | null) => void;
 }
 
 const CHROME = { "data-editor-chrome": "1" } as const;
@@ -45,9 +54,309 @@ function fontFamilyFor(el: CanvasElement, text = ""): string {
   return "var(--font-sans)";
 }
 
+function serializeRunsSig(text: string, runs?: ReadonlyArray<TextRun>): string {
+  return `${text}::${JSON.stringify(runs ?? null)}`;
+}
+
+function renderRunsToDom(root: HTMLElement, text: string, runs?: ReadonlyArray<TextRun>) {
+  root.textContent = "";
+  const effective = getEffectiveRuns(text, runs);
+  for (const run of effective) {
+    const span = document.createElement("span");
+    span.dataset.run = "1";
+    if (run.color) span.style.color = run.color;
+    if (typeof run.fontSize === "number") span.style.fontSize = `${run.fontSize}px`;
+    if (run.fontWeight) span.style.fontWeight = run.fontWeight;
+    if (run.backgroundColor) span.style.backgroundColor = run.backgroundColor;
+    span.textContent = run.text;
+    root.appendChild(span);
+  }
+}
+
+function extractDomRuns(root: HTMLElement): { text: string; runs: TextRun[] } {
+  const out: TextRun[] = [];
+  const walk = (node: Node, inherited: Omit<TextRun, "text">) => {
+    if (node.nodeType === Node.TEXT_NODE) {
+      const value = node.nodeValue ?? "";
+      if (value) out.push({ text: value, ...inherited });
+      return;
+    }
+    if (!(node instanceof HTMLElement)) return;
+    if (node.tagName === "BR") {
+      // Ignore the single trailing placeholder <br> browsers put in empty contentEditable.
+      if (node !== root.lastChild || out.length > 0) {
+        out.push({ text: "\n", ...inherited });
+      }
+      return;
+    }
+
+    const nextStyle: Omit<TextRun, "text"> = { ...inherited };
+    if (node.dataset.run === "1" || node !== root) {
+      if (node.style.color) nextStyle.color = node.style.color;
+      if (node.style.fontSize) {
+        const parsed = parseFloat(node.style.fontSize);
+        if (!Number.isNaN(parsed) && parsed > 0) nextStyle.fontSize = Math.round(parsed);
+      }
+      if (node.style.fontWeight === "bold" || Number(node.style.fontWeight) >= 600) {
+        nextStyle.fontWeight = "bold";
+      }
+      if (node.style.backgroundColor) nextStyle.backgroundColor = node.style.backgroundColor;
+    }
+
+    const isBlock =
+      node !== root && (node.tagName === "DIV" || node.tagName === "P") && out.length > 0;
+    if (isBlock) {
+      const last = out[out.length - 1];
+      if (!last.text.endsWith("\n")) out.push({ text: "\n", ...inherited });
+    }
+    for (const child of node.childNodes) {
+      walk(child, nextStyle);
+    }
+  };
+
+  walk(root, {});
+  const normalized = normalizeRuns(out);
+  const text = normalized.map((r) => r.text).join("");
+  return { text, runs: normalized };
+}
+
+function computeSelectionOffsets(root: HTMLElement): { start: number; end: number } | null {
+  const sel = window.getSelection();
+  if (!sel || sel.rangeCount === 0) return null;
+  const range = sel.getRangeAt(0);
+  if (!root.contains(range.startContainer) || !root.contains(range.endContainer)) {
+    return null;
+  }
+
+  let charCount = 0;
+  let start = 0;
+  let end = 0;
+  let foundStart = false;
+  let foundEnd = false;
+
+  const visit = (node: Node) => {
+    if (foundStart && foundEnd) return;
+    if (node === range.startContainer) {
+      if (node.nodeType === Node.TEXT_NODE) {
+        start = charCount + range.startOffset;
+        foundStart = true;
+      } else {
+        let before = 0;
+        for (let i = 0; i < range.startOffset; i++) {
+          before += (node.childNodes[i]?.textContent ?? "").length;
+        }
+        start = charCount + before;
+        foundStart = true;
+      }
+    }
+    if (node === range.endContainer) {
+      if (node.nodeType === Node.TEXT_NODE) {
+        end = charCount + range.endOffset;
+        foundEnd = true;
+      } else {
+        let before = 0;
+        for (let i = 0; i < range.endOffset; i++) {
+          before += (node.childNodes[i]?.textContent ?? "").length;
+        }
+        end = charCount + before;
+        foundEnd = true;
+      }
+    }
+    if (node.nodeType === Node.TEXT_NODE) {
+      charCount += (node.nodeValue ?? "").length;
+    } else if (node instanceof HTMLElement && node.tagName === "BR") {
+      charCount += 1;
+    } else {
+      for (const child of node.childNodes) {
+        visit(child);
+      }
+    }
+  };
+
+  visit(root);
+  if (!foundStart || !foundEnd) return null;
+  return start <= end ? { start, end } : { start: end, end: start };
+}
+
+function restoreSelectionOffsets(root: HTMLElement, start: number, end: number) {
+  const sel = window.getSelection();
+  if (!sel) return;
+  const range = document.createRange();
+  let cursor = 0;
+  let startNode: Node | null = null;
+  let startOff = 0;
+  let endNode: Node | null = null;
+  let endOff = 0;
+
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let current = walker.nextNode();
+  while (current) {
+    const len = (current.nodeValue ?? "").length;
+    if (!startNode && cursor + len >= start) {
+      startNode = current;
+      startOff = Math.max(0, start - cursor);
+    }
+    if (!endNode && cursor + len >= end) {
+      endNode = current;
+      endOff = Math.max(0, end - cursor);
+      break;
+    }
+    cursor += len;
+    current = walker.nextNode();
+  }
+
+  if (startNode && endNode) {
+    range.setStart(startNode, startOff);
+    range.setEnd(endNode, endOff);
+    sel.removeAllRanges();
+    sel.addRange(range);
+  }
+}
+
+interface RichEditableSurfaceProps {
+  elementId: string;
+  text: string;
+  runs?: ReadonlyArray<TextRun>;
+  placeholder: string;
+  ariaLabel: string;
+  lang: "bn" | "en";
+  className: string;
+  style: React.CSSProperties;
+  activeTextSelection?: TextSelectionRange | null;
+  onChangeTextAndRuns: (text: string, runs: TextRun[] | undefined) => void;
+  onFocus: () => void;
+  onBlur: () => void;
+  onTextSelectionChange?: (range: TextSelectionRange | null) => void;
+  onContentHeightChange?: (scrollHeight: number) => void;
+}
+
+function RichEditableSurface({
+  elementId,
+  text,
+  runs,
+  placeholder,
+  ariaLabel,
+  lang,
+  className,
+  style,
+  activeTextSelection,
+  onChangeTextAndRuns,
+  onFocus,
+  onBlur,
+  onTextSelectionChange,
+  onContentHeightChange,
+}: RichEditableSurfaceProps) {
+  const editorRef = useRef<HTMLDivElement | null>(null);
+  const lastSigRef = useRef<string>("");
+
+  const hasPerRunStyling = Boolean(
+    runs &&
+      runs.some((r) => r.color || r.fontSize || r.fontWeight || r.backgroundColor),
+  );
+
+  useEffect(() => {
+    const root = editorRef.current;
+    if (!root) return;
+    const incomingRuns = hasPerRunStyling ? runs : undefined;
+    const sig = serializeRunsSig(text, incomingRuns);
+    if (sig === lastSigRef.current) return;
+
+    const wasFocused = document.activeElement === root;
+    const liveSel = wasFocused ? computeSelectionOffsets(root) : null;
+    renderRunsToDom(root, text, incomingRuns);
+    lastSigRef.current = sig;
+
+    const targetRange =
+      activeTextSelection?.elementId === elementId && activeTextSelection.end > activeTextSelection.start
+        ? activeTextSelection
+        : liveSel;
+    if (wasFocused && targetRange) {
+      restoreSelectionOffsets(root, targetRange.start, targetRange.end);
+    }
+  }, [elementId, text, runs, hasPerRunStyling, activeTextSelection]);
+
+  const reportSelection = useCallback(() => {
+    const root = editorRef.current;
+    if (!root || !onTextSelectionChange) return;
+    const offsets = computeSelectionOffsets(root);
+    if (offsets && offsets.end > offsets.start) {
+      onTextSelectionChange({ elementId, start: offsets.start, end: offsets.end });
+    } else if (document.activeElement === root) {
+      onTextSelectionChange(null);
+    }
+  }, [elementId, onTextSelectionChange]);
+
+  return (
+    <div className="relative h-full w-full">
+      {!text && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-1.5 top-1.5 select-none text-current/45"
+          style={{ fontSize: style.fontSize, fontFamily: style.fontFamily, lineHeight: "1.7" }}
+        >
+          {placeholder}
+        </span>
+      )}
+      <div
+        ref={editorRef}
+        data-no-drag="1"
+        data-rich-editable="1"
+        role="textbox"
+        aria-multiline="true"
+        aria-label={ariaLabel}
+        lang={lang}
+        contentEditable
+        suppressContentEditableWarning
+        onFocus={() => {
+          onFocus();
+          reportSelection();
+        }}
+        onBlur={() => {
+          onBlur();
+        }}
+        onKeyUp={reportSelection}
+        onMouseUp={reportSelection}
+        onTouchEnd={reportSelection}
+        onInput={(event) => {
+          const root = event.currentTarget;
+          const { text: nextText, runs: nextRuns } = extractDomRuns(root);
+          const hasStyles = nextRuns.some(
+            (r) => r.color || r.fontSize || r.fontWeight || r.backgroundColor,
+          );
+          const effectiveRuns = hasStyles ? nextRuns : undefined;
+          lastSigRef.current = serializeRunsSig(nextText, effectiveRuns);
+          onChangeTextAndRuns(nextText, effectiveRuns);
+          onContentHeightChange?.(root.scrollHeight);
+          reportSelection();
+        }}
+        onPaste={(event) => {
+          event.preventDefault();
+          const plain = event.clipboardData.getData("text/plain");
+          document.execCommand("insertText", false, plain);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") {
+            event.stopPropagation();
+            event.currentTarget.blur();
+          }
+        }}
+        style={style}
+        className={className}
+      />
+    </div>
+  );
+}
+
 /* ────────────────────────────── text ────────────────────────────── */
 
-export function TextBlock({ el, onPatchContent, onBeginEdit, onEndEdit }: BlockProps) {
+export function TextBlock({
+  el,
+  onPatchContent,
+  onBeginEdit,
+  onEndEdit,
+  activeTextSelection,
+  onTextSelectionChange,
+}: BlockProps) {
   const content = el.content.kind === "text" ? el.content : null;
   const text = content?.text ?? "";
   const textColor = el.style.color ?? "var(--canvas-ink)";
@@ -55,87 +364,87 @@ export function TextBlock({ el, onPatchContent, onBeginEdit, onEndEdit }: BlockP
   const isBn = content?.lang === "bn" || hasBanglaText(text);
 
   return (
-    <textarea
-      data-no-drag="1"
+    <RichEditableSurface
+      elementId={el.id}
+      text={text}
+      runs={content?.runs}
+      placeholder="এখানে লিখুন... / Type here…"
+      ariaLabel="Text element"
       lang={isBn ? "bn" : "en"}
-      value={text}
-      onChange={(event) =>
+      activeTextSelection={activeTextSelection}
+      onChangeTextAndRuns={(nextText, nextRuns) =>
         onPatchContent({
           kind: "text",
-          text: event.target.value,
-          lang: hasBanglaText(event.target.value) ? "bn" : (content?.lang ?? "en"),
+          text: nextText,
+          lang: hasBanglaText(nextText) ? "bn" : (content?.lang ?? "en"),
+          ...(nextRuns ? { runs: nextRuns } : {}),
         })
       }
       onFocus={onBeginEdit}
       onBlur={onEndEdit}
-      onKeyDown={(event) => {
-        if (event.key === "Escape") {
-          event.stopPropagation();
-          event.currentTarget.blur();
-        }
-      }}
-      placeholder="এখানে লিখুন... / Type here…"
-      aria-label="Text element"
+      onTextSelectionChange={onTextSelectionChange}
       style={{
         fontFamily: fontFamilyFor(el, text),
         fontSize: el.style.fontSize ?? 16,
         color: textColor,
       }}
-      className="h-full w-full resize-none whitespace-pre-wrap break-words rounded-[var(--radius-sm)] border border-transparent bg-transparent p-1.5 leading-[1.7] focus:border-line-strong focus:bg-surface/70 focus:outline-none"
+      className="h-full w-full overflow-y-auto whitespace-pre-wrap break-words rounded-[var(--radius-sm)] border border-transparent bg-transparent p-1.5 leading-[1.7] focus:border-line-strong focus:bg-surface/70 focus:outline-none"
     />
   );
 }
 
 /* ───────────────────────────── sticky ───────────────────────────── */
 
-export function StickyBlock({ el, onPatchContent, onBeginEdit, onEndEdit, onResize }: BlockProps) {
+export function StickyBlock({
+  el,
+  onPatchContent,
+  onBeginEdit,
+  onEndEdit,
+  onResize,
+  activeTextSelection,
+  onTextSelectionChange,
+}: BlockProps) {
   const content = el.content.kind === "sticky" ? el.content : null;
   const colorName = el.style.stickyColor ?? "yellow";
   const bg = `var(--sticky-${colorName})`;
   const fg = `var(--sticky-${colorName}-ink)`;
   const text = content?.text ?? "";
 
-  function syncHeight(textarea: HTMLTextAreaElement) {
-    if (!onResize) return;
-    const prev = textarea.style.height;
-    textarea.style.height = "auto";
-    const needed = Math.max(56, Math.min(420, textarea.scrollHeight + 20));
-    textarea.style.height = prev;
-    if (Math.abs(needed - el.height) > 6) {
-      onResize(el.width, needed);
-    }
-  }
-
   return (
     <div
       className="flex h-full w-full flex-col rounded-[var(--radius-md)] px-3 py-2.5 shadow-paper"
       style={{ backgroundColor: bg, color: fg }}
     >
-      <textarea
-        data-no-drag="1"
+      <RichEditableSurface
+        elementId={el.id}
+        text={text}
+        runs={content?.runs}
+        placeholder="স্টিকি নোট লিখুন... / Write a note…"
+        ariaLabel="Sticky note text"
         lang={hasBanglaText(text) ? "bn" : (content?.lang ?? "en")}
-        value={text}
-        onChange={(event) => {
+        activeTextSelection={activeTextSelection}
+        onChangeTextAndRuns={(nextText, nextRuns) => {
           onPatchContent({
             kind: "sticky",
-            text: event.target.value,
-            lang: hasBanglaText(event.target.value) ? "bn" : (content?.lang ?? "en"),
+            text: nextText,
+            lang: hasBanglaText(nextText) ? "bn" : (content?.lang ?? "en"),
+            ...(nextRuns ? { runs: nextRuns } : {}),
           });
-          syncHeight(event.currentTarget);
+        }}
+        onContentHeightChange={(scrollHeight) => {
+          if (!onResize) return;
+          const needed = Math.max(56, Math.min(420, scrollHeight + 22));
+          if (needed > el.height + 8) {
+            onResize(el.width, needed);
+          }
         }}
         onFocus={onBeginEdit}
         onBlur={onEndEdit}
-        onKeyDown={(event) => {
-          if (event.key === "Escape") {
-            event.stopPropagation();
-            event.currentTarget.blur();
-          }
-        }}
-        placeholder="স্টিকি নোট লিখুন... / Write a note…"
-        aria-label="Sticky note text"
-        className="h-full w-full resize-none overflow-hidden bg-transparent text-sm leading-relaxed placeholder:text-current/50 focus:outline-none"
+        onTextSelectionChange={onTextSelectionChange}
+        className="h-full w-full overflow-y-auto whitespace-pre-wrap break-words bg-transparent text-sm leading-relaxed focus:outline-none"
         style={{
           color: fg,
+          fontSize: el.style.fontSize ?? 14,
           fontFamily: hasBanglaText(text) ? "var(--font-bn)" : "var(--font-sans)",
         }}
       />

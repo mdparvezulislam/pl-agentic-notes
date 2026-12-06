@@ -507,16 +507,14 @@ export async function POST(req: Request) {
               emit({ type: "tool_result", toolName: part.toolName, output: part.output });
             } else if (part.type === "tool-error") {
               const detail = describeToolError(part.error);
-              log.warn("Agent tool failed", {
+              log.warn("Agent tool failed (model will retry)", {
                 runId,
                 toolName: part.toolName,
                 detail,
               });
               emit({
-                type: "error",
+                type: "tool_retry",
                 toolName: part.toolName,
-                message: `Tool ${part.toolName} failed: ${detail}`,
-                messageBn: `${part.toolName} টুলটি কাজ করতে পারেনি — মডেল আবার চেষ্টা করবে।`,
               });
             } else if (part.type === "error") {
               const message =
