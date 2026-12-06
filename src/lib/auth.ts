@@ -6,6 +6,7 @@ import { headers } from "next/headers";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { accounts, sessions, users, verifications } from "@/db/schema";
+import { hashPassword, verifyPassword } from "@/lib/auth/password";
 import { getAdminEmails, getEnv } from "@/lib/env";
 import { buildResetPasswordEmail, isEmailConfigured, sendEmail } from "@/lib/email";
 import { AppError } from "@/lib/errors";
@@ -22,11 +23,30 @@ export function isPasswordResetEnabled(env = getEnv()): boolean {
 }
 
 /**
+ * Returns a Proxy that resolves `getDb()` on every property/method access.
+ *
+ * `getAuth()` caches the Better Auth instance per isolate, whereas Cloudflare
+ * Workers (`runWithRequestDb`) bind a fresh `postgres` connection per request
+ * and close it when the request finishes. Passing a direct `getDb()` instance
+ * into `drizzleAdapter` would pin Request #1's closed socket into the cached
+ * Better Auth instance and fail subsequent requests with CONNECTION_ENDED.
+ */
+function createDynamicDb(connectionString?: string): ReturnType<typeof getDb> {
+  return new Proxy({} as ReturnType<typeof getDb>, {
+    get(_target, prop) {
+      const activeDb = getDb(connectionString);
+      const value = Reflect.get(activeDb, prop, activeDb);
+      return typeof value === "function" ? value.bind(activeDb) : value;
+    },
+  });
+}
+
+/**
  * Builds a Better Auth instance. Called at most once per process — see
  * `getAuth()` for the cache.
  */
 function buildAuth(env: ReturnType<typeof getEnv>) {
-  const db = getDb(env.DATABASE_URL);
+  const db = createDynamicDb(env.DATABASE_URL);
   const adminEmails = getAdminEmails(env);
 
   const googleClientId = env.GOOGLE_CLIENT_ID;
@@ -72,6 +92,10 @@ function buildAuth(env: ReturnType<typeof getEnv>) {
       maxPasswordLength: 128,
       autoSignIn: true,
       resetPasswordTokenExpiresIn: 60 * 60,
+      password: {
+        hash: hashPassword,
+        verify: verifyPassword,
+      },
       sendResetPassword: async ({ user, url }) => {
         // Better Auth only calls this when an email provider is configured;
         // without one the forgot-password page shows a "configure email"

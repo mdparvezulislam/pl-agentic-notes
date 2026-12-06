@@ -195,7 +195,15 @@ export function AuthForm({ mode, googleEnabled = false, next, notice }: AuthForm
         });
         if (result.error) {
           const message = result.error.message?.toLowerCase() ?? "";
-          if (message.includes("exist")) {
+          if (result.error.status && result.error.status >= 500) {
+            setServerError(
+              "Server error while creating account. Please try again. / সার্ভার সমস্যার কারণে অ্যাকাউন্ট তৈরি করা যায়নি।",
+            );
+          } else if (result.error.status === 429) {
+            setServerError(
+              "Too many attempts. Please wait a minute and try again. / অনেকবার চেষ্টা করা হয়েছে, কিছুক্ষণ পর আবার চেষ্টা করুন।",
+            );
+          } else if (message.includes("exist")) {
             setErrors({ email: "An account with this email already exists." });
           } else {
             setServerError(result.error.message || "Could not create your account. Try again.");
@@ -229,7 +237,21 @@ export function AuthForm({ mode, googleEnabled = false, next, notice }: AuthForm
         rememberMe: true,
       });
       if (result.error) {
-        setServerError("Email or password is incorrect. / ইমেইল বা পাসওয়ার্ড সঠিক নয়।");
+        if (result.error.status && result.error.status >= 500) {
+          setServerError(
+            "Server error while signing in. Please try again. / সার্ভার সমস্যার কারণে লগইন করা যায়নি।",
+          );
+        } else if (result.error.status === 429) {
+          setServerError(
+            "Too many login attempts. Please wait a minute. / অনেকবার চেষ্টা করা হয়েছে, কিছুক্ষণ পর আবার চেষ্টা করুন।",
+          );
+        } else if (result.error.code === "EMAIL_NOT_VERIFIED") {
+          setServerError(
+            "Please verify your email before signing in. / লগইন করার আগে ইমেইল ভেরিফাই করুন।",
+          );
+        } else {
+          setServerError("Email or password is incorrect. / ইমেইল বা পাসওয়ার্ড সঠিক নয়।");
+        }
         return;
       }
       window.location.assign(nextTarget);

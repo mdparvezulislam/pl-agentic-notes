@@ -137,9 +137,15 @@ export function getDb(connectionString: string | undefined = process.env.DATABAS
   }
 
   if (!singletonDb) {
+    // `max: 2` is deliberate. postgres.js pipelines concurrent queries over a
+    // single connection (measured: 5 parallel reads ≈ one round trip), so a
+    // bigger pool buys no latency but does open extra TCP+TLS connections —
+    // each costing ~2s to a remote database and risking pooler rejection.
+    // Keeping the pool tiny means one warm connection serves the whole app.
     singletonSql = postgres(connectionString, {
-      max: 5,
-      idle_timeout: 20,
+      max: 2,
+      idle_timeout: 30,
+      max_lifetime: 60 * 10,
       connect_timeout: 10,
       prepare: false,
     });

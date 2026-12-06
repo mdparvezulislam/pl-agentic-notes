@@ -10,17 +10,19 @@
       "custom_domain": true
     }
   ],
-  // ── Hyperdrive (recommended) ────────────────────────────────────────────
-  // Without this binding every request pays a ~2s TCP+TLS handshake to the
-  // remote Postgres, because workerd cannot reuse sockets across requests.
-  // Create it once, then uncomment the binding below:
-  //
-  //   npx wrangler hyperdrive create pan-db \
-  //     --connection-string="postgresql://USER:PASSWORD@HOST:PORT/DB?sslmode=require"
-  //
-  // "hyperdrive": [
-  //   { "binding": "HYPERDRIVE", "id": "<id printed by the command above>" }
-  // ],
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "38ff1c3985eb468e92e97bf968eff95c"
+    }
+  ],
+  // ── Hyperdrive (warm Postgres pool) ─────────────────────────────────────
+  // workerd cannot reuse TCP sockets across requests, so without this binding
+  // every request pays a ~2s TCP+TLS handshake to the remote Postgres.
+  // Config: pan-agentic-notebook (created 2026-12-06).
+  "hyperdrive": [
+    { "binding": "HYPERDRIVE", "id": "38ff1c3985eb468e92e97bf968eff95c" }
+  ],
   "assets": {
     "not_found_handling": "none",
     "binding": "ASSETS"
