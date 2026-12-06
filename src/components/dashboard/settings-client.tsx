@@ -256,8 +256,9 @@ export function SettingsClient({
       }
       await authClient.signOut().catch(() => undefined);
       toast.success("আপনার অ্যাকাউন্ট এবং সব ডেটা ডিলিট হয়েছে।");
-      router.push("/");
-      router.refresh();
+      // Full navigation on purpose: a deleted account must not keep any
+      // cached dashboard state in the client router.
+      window.location.assign("/");
     } catch {
       toast.error("নেটওয়ার্ক সমস্যা হয়েছে।");
     } finally {

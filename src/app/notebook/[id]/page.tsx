@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
-import { asc, eq, inArray } from "drizzle-orm";
-import { getSession } from "@/lib/auth";
+import { asc, eq, getTableColumns } from "drizzle-orm";
+import { getAuthIdentity, getUserRecord } from "@/lib/auth";
 import { getNotebookForRead } from "@/lib/notebooks/access";
 import { getDb } from "@/db";
 import { pageElements, pages } from "@/db/schema";
@@ -15,36 +15,50 @@ export default async function NotebookWorkspacePage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const ctx = await getSession();
-  if (!ctx) {
+  // Identity from the signed cookie: no database round trip to decide access.
+  const identity = await getAuthIdentity();
+  if (!identity) {
+    redirect("/login");
+  }
+  const userId = identity.userId;
+
+  const { id } = await params;
+  const db = getDb();
+
+  // Opening a notebook used to cost four sequential database round trips
+  // (~300 ms each to the remote Postgres). The page rows, the access check and
+  // the elements are now issued together, so postgres.js pipelines them over
+  // the one request connection and the whole load costs a single round trip.
+  //
+  // The elements are fetched by notebook id through a join instead of waiting
+  // for the page list first, which is what removed the last dependency.
+  const userPromise = getUserRecord(userId);
+  const [user, access, notebookPages, rawElements] = await Promise.all([
+    userPromise,
+    getNotebookForRead(userId, id),
+    db
+      .select()
+      .from(pages)
+      .where(eq(pages.notebookId, id))
+      .orderBy(asc(pages.pageNumber)),
+    db
+      .select(getTableColumns(pageElements))
+      .from(pageElements)
+      .innerJoin(pages, eq(pageElements.pageId, pages.id))
+      .where(eq(pages.notebookId, id))
+      .orderBy(asc(pages.pageNumber), asc(pageElements.zIndex)),
+  ]);
+
+  if (!user) {
     redirect("/login");
   }
 
-  const { id } = await params;
-  // Access resolution covers the owner plus accepted view/edit collaborators.
-  const { notebook, role } = await getNotebookForRead(ctx.user.id, id);
+  const { notebook, role } = access;
   if (role === "view") {
     // Read-only collaborators get the dedicated reader, not an editable canvas.
     if (notebook.shareToken) redirect(`/share/${notebook.shareToken}`);
     redirect("/dashboard");
   }
-
-  const db = getDb();
-  const notebookPages = await db
-    .select()
-    .from(pages)
-    .where(eq(pages.notebookId, notebook.id))
-    .orderBy(asc(pages.pageNumber));
-
-  const pageIds = notebookPages.map((p) => p.id);
-  const rawElements =
-    pageIds.length > 0
-      ? await db
-          .select()
-          .from(pageElements)
-          .where(inArray(pageElements.pageId, pageIds))
-          .orderBy(asc(pageElements.zIndex))
-      : [];
 
   const elements: CanvasElement[] = rawElements.map((el) => ({
     id: el.id,
@@ -61,12 +75,12 @@ export default async function NotebookWorkspacePage({
     createdBy: el.createdBy as "user" | "agent" | "voice" | "import",
   }));
 
-  const dp = ctx.user.settings?.documentProfile;
+  const dp = user.settings?.documentProfile;
   const userProfile = {
     fullNameBn: dp?.fullNameBn,
-    fullNameEn: dp?.fullNameEn || ctx.user.name || undefined,
+    fullNameEn: dp?.fullNameEn || user.name || undefined,
     phone: dp?.phone,
-    email: dp?.email || ctx.user.email || undefined,
+    email: dp?.email || user.email || undefined,
     address: dp?.address,
     organization: dp?.organization,
     designation: dp?.designation,
@@ -78,7 +92,7 @@ export default async function NotebookWorkspacePage({
       notebookId={notebook.id}
       notebookTitle={notebook.title}
       defaultTemplate={notebook.defaultTemplate}
-      initialToolSettings={ctx.user.settings?.toolSettings ?? null}
+      initialToolSettings={user.settings?.toolSettings ?? null}
       userProfile={userProfile}
       initialPages={notebookPages.map((p) => ({
         id: p.id,

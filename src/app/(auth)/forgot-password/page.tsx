@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { getSession, isPasswordResetEnabled } from "@/lib/auth";
+import { getAuthIdentity, isPasswordResetEnabled } from "@/lib/auth";
 import { ForgotPasswordScreen } from "@/components/auth/auth-form";
 
 export const dynamic = "force-dynamic";
@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 };
 
 export default async function ForgotPasswordPage() {
-  const ctx = await getSession().catch(() => null);
+  const ctx = await getAuthIdentity().catch(() => null);
   if (ctx) redirect("/dashboard");
 
   return <ForgotPasswordScreen emailConfigured={isPasswordResetEnabled()} />;

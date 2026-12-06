@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { desc, eq } from "drizzle-orm";
-import { getSession } from "@/lib/auth";
+import { getAuthIdentity, getUserRecord } from "@/lib/auth";
 import { getDb } from "@/db";
 import { bkashPayments } from "@/db/schema";
 import { PLAN_LIMITS, getUsageSummary } from "@/lib/quotas";
@@ -19,21 +19,28 @@ interface BillingPageProps {
 
 /** Pricing & Upgrade page (server shell) for signed-in users. */
 export default async function BillingPage({ searchParams }: BillingPageProps) {
-  const ctx = await getSession();
-  if (!ctx) {
+  const identity = await getAuthIdentity();
+  if (!identity) {
     redirect("/login?next=/dashboard/billing");
   }
 
   const params = await searchParams;
-  const [usage, subscription, payments] = await Promise.all([
-    getUsageSummary(ctx.user.id),
-    getSubscriptionForUser(ctx.user.id),
+  const userId = identity.userId;
+  const userPromise = getUserRecord(userId);
+  const [user, usage, subscription, payments] = await Promise.all([
+    userPromise,
+    getUsageSummary(userId, userPromise),
+    getSubscriptionForUser(userId),
     getDb()
       .select()
       .from(bkashPayments)
-      .where(eq(bkashPayments.userId, ctx.user.id))
+      .where(eq(bkashPayments.userId, userId))
       .orderBy(desc(bkashPayments.createdAt)),
   ]);
+
+  if (!user) {
+    redirect("/login?next=/dashboard/billing");
+  }
 
   const env = getEnv();
   const pricing = getPlanPricing(env);
@@ -64,7 +71,7 @@ export default async function BillingPage({ searchParams }: BillingPageProps) {
         <BillingClient
           plans={plans}
           currentPlan={currentPlan}
-          planExpiresAt={ctx.user.planExpiresAt}
+          planExpiresAt={user.planExpiresAt}
           bkashNumber={env.NEXT_PUBLIC_BKASH_NUMBER}
           usage={{
             aiActionsUsed: usage.aiActionsUsed,

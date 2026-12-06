@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { getSession, isGoogleAuthEnabled } from "@/lib/auth";
+import { getAuthIdentity, isGoogleAuthEnabled } from "@/lib/auth";
 import { resolveNextPath } from "@/lib/auth/validation";
 import { AuthForm } from "@/components/auth/auth-form";
 
@@ -19,7 +19,7 @@ export default async function RegisterPage({
   const params = await searchParams;
   const next = resolveNextPath(params.next);
 
-  const ctx = await getSession().catch(() => null);
+  const ctx = await getAuthIdentity().catch(() => null);
   if (ctx) redirect(next);
 
   return <AuthForm mode="register" next={next} googleEnabled={isGoogleAuthEnabled()} />;

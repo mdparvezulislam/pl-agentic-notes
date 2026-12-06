@@ -196,7 +196,14 @@ export const getAuthIdentity = cache(async () => {
   const hdrs = await headers();
   const session = await auth.api.getSession({ headers: hdrs });
   if (!session) return null;
-  return { session: session.session, userId: session.user.id };
+  // The cookie cache also carries the basic profile, so callers that only need
+  // "who is this" (nav state, share acceptance) never touch the database.
+  return {
+    session: session.session,
+    userId: session.user.id,
+    email: session.user.email,
+    name: session.user.name,
+  };
 });
 
 /** One `users` row read. Safe to call in parallel with other data queries. */

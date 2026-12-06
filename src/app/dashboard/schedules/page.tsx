@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { and, desc, eq, isNull } from "drizzle-orm";
-import { getSession } from "@/lib/auth";
+import { getAuthIdentity, getUserRecord } from "@/lib/auth";
 import { getDb } from "@/db";
 import { notebooks, scheduledTasks, taskRuns } from "@/db/schema";
 import { PLAN_LIMITS, getUsageSummary } from "@/lib/quotas";
@@ -14,31 +14,39 @@ export const dynamic = "force-dynamic";
 
 /** Scheduled agent page: list, edit, run history. */
 export default async function SchedulesPage() {
-  const ctx = await getSession();
-  if (!ctx) {
+  const identity = await getAuthIdentity();
+  if (!identity) {
     redirect("/login?next=/dashboard/schedules");
   }
 
+  const userId = identity.userId;
   const db = getDb();
-  const [taskRows, runRows, notebookRows, usage] = await Promise.all([
+  // One database round trip for the user row plus all three lists.
+  const userPromise = getUserRecord(userId);
+  const [user, taskRows, runRows, notebookRows, usage] = await Promise.all([
+    userPromise,
     db
       .select()
       .from(scheduledTasks)
-      .where(eq(scheduledTasks.userId, ctx.user.id))
+      .where(eq(scheduledTasks.userId, userId))
       .orderBy(desc(scheduledTasks.createdAt)),
     db
       .select()
       .from(taskRuns)
-      .where(eq(taskRuns.userId, ctx.user.id))
+      .where(eq(taskRuns.userId, userId))
       .orderBy(desc(taskRuns.startedAt))
       .limit(60),
     db
       .select({ id: notebooks.id, title: notebooks.title })
       .from(notebooks)
-      .where(and(eq(notebooks.userId, ctx.user.id), isNull(notebooks.archivedAt)))
+      .where(and(eq(notebooks.userId, userId), isNull(notebooks.archivedAt)))
       .orderBy(desc(notebooks.updatedAt)),
-    getUsageSummary(ctx.user.id),
+    getUsageSummary(userId, userPromise),
   ]);
+
+  if (!user) {
+    redirect("/login?next=/dashboard/schedules");
+  }
 
   const env = getEnv();
   const plans = buildPlanCards(getPlanPricing(env), PLAN_LIMITS);
@@ -56,7 +64,7 @@ export default async function SchedulesPage() {
     >
         <div className="mb-5 rounded-[var(--radius-lg)] border border-line bg-surface p-4 shadow-paper">
           <p className="text-sm font-medium text-ink">
-            Runs on {ctx.user.settings.locale === "en" ? "the platform" : "CloudHike / the platform"} —
+            Runs on {user.settings.locale === "en" ? "the platform" : "CloudHike / the platform"} —
             fair-use quotas apply per plan.
           </p>
           <p lang="bn" className="mt-0.5 text-xs leading-relaxed text-ink-soft">

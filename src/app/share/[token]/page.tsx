@@ -6,7 +6,7 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { ArrowLeft01Icon, Download04Icon, Share08Icon } from "@hugeicons/core-free-icons";
 import { getDb } from "@/db";
 import { assets, notebooks, pageElements, pages, users } from "@/db/schema";
-import { getSession } from "@/lib/auth";
+import { getAuthIdentity } from "@/lib/auth";
 import { acceptShareForViewer, getNotebookAccessOrNull } from "@/lib/notebooks/access";
 import { buildShareUrl, parseShareToken, type ShareRole } from "@/lib/notebooks/share-access";
 import { getEnv } from "@/lib/env";
@@ -97,15 +97,15 @@ export default async function SharedNotebookPage({
     .limit(1);
 
   // Session is optional: signed-out readers get the same content.
-  const ctx = await getSession().catch(() => null);
+  const ctx = await getAuthIdentity().catch(() => null);
 
   let viewerRole: ShareRole | null = null;
   if (ctx) {
-    const access = await getNotebookAccessOrNull(ctx.user.id, notebook.id);
+    const access = await getNotebookAccessOrNull(ctx.userId, notebook.id);
     viewerRole = access?.role ?? null;
     if (viewerRole === "edit" || viewerRole === "view") {
       // First view by an invitee → remember acceptance (idempotent).
-      await acceptShareForViewer(notebook.id, ctx.user.id, ctx.user.email);
+      await acceptShareForViewer(notebook.id, ctx.userId, ctx.email);
     }
   }
 
@@ -146,7 +146,7 @@ export default async function SharedNotebookPage({
   }));
 
   const canEdit =
-    viewerRole === "owner" || viewerRole === "edit" || notebook.userId === ctx?.user.id;
+    viewerRole === "owner" || viewerRole === "edit" || notebook.userId === ctx?.userId;
   const coverBackgroundValue = await resolveCoverBackground(notebook.coverUrl, notebook.id);
   const shareUrl = buildShareUrl(getEnv().APP_URL, token);
   const workspaceHref = `/notebook/${notebook.id}`;

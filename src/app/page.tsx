@@ -20,7 +20,7 @@ import {
 } from "@/components/landing/workflow-diagram";
 import { LandingTemplateShowcase } from "@/components/landing/template-showcase";
 import { getEnv, getPlanPricing } from "@/lib/env";
-import { getSession } from "@/lib/auth";
+import { getAuthIdentity } from "@/lib/auth";
 import { PAGE_TEMPLATES, type PageTemplateDef } from "@/lib/notebooks/templates";
 import { INSERT_LAYOUT_PRESETS } from "@/lib/notebooks/insert-layouts";
 import { PLAN_LIMITS } from "@/lib/quotas";
@@ -235,7 +235,9 @@ function HeroMockup() {
 
 export default async function HomePage() {
   const pricing = getPlanPricing(getEnv());
-  const ctx = await getSession().catch(() => null);
+  // Only a yes/no is needed here, so this stays a cookie read with no
+  // database round trip — the landing page is the most visited route.
+  const ctx = await getAuthIdentity().catch(() => null);
   const templates = PAGE_TEMPLATES.slice(0, 12);
 
   return (

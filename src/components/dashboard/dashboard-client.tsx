@@ -473,9 +473,11 @@ export function DashboardClient({
   }
 
   async function handleSignOut() {
+    // `signOut` clears the session cookie; the login page then renders straight
+    // away. The old `router.refresh()` re-rendered the dashboard we were
+    // leaving, which added a full server pass to every sign-out.
     await authClient.signOut();
-    router.push("/login");
-    router.refresh();
+    router.replace("/login");
   }
 
   const initials = user.name

@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { getSession } from "@/lib/auth";
+import { getAuthIdentity, getUserRecord } from "@/lib/auth";
 import { PLAN_LIMITS, getUsageSummary } from "@/lib/quotas";
 import { getEnv, getPlanPricing } from "@/lib/env";
 import { buildPlanCards } from "@/lib/billing/plans";
@@ -12,15 +12,22 @@ export const dynamic = "force-dynamic";
 
 /** Settings shell: server guard + data loading, client handles the forms. */
 export default async function SettingsPage() {
-  const ctx = await getSession();
-  if (!ctx) {
+  const identity = await getAuthIdentity();
+  if (!identity) {
     redirect("/login?next=/dashboard/settings");
   }
 
-  const [usage, subscription] = await Promise.all([
-    getUsageSummary(ctx.user.id),
-    getSubscriptionForUser(ctx.user.id),
+  const userId = identity.userId;
+  const userPromise = getUserRecord(userId);
+  const [user, usage, subscription] = await Promise.all([
+    userPromise,
+    getUsageSummary(userId, userPromise),
+    getSubscriptionForUser(userId),
   ]);
+
+  if (!user) {
+    redirect("/login?next=/dashboard/settings");
+  }
 
   const env = getEnv();
   const pricing = getPlanPricing(env);
@@ -36,20 +43,20 @@ export default async function SettingsPage() {
     >
       <SettingsClient
           user={{
-            id: ctx.user.id,
-            name: ctx.user.name,
-            email: ctx.user.email,
-            image: ctx.user.image,
-            role: ctx.user.role,
-            plan: ctx.user.plan,
-            createdAt: ctx.user.createdAt,
+            id: user.id,
+            name: user.name,
+            email: user.email,
+            image: user.image,
+            role: user.role,
+            plan: user.plan,
+            createdAt: user.createdAt,
             settings: {
-              theme: ctx.user.settings.theme,
-              locale: ctx.user.settings.locale,
-              banglaDigits: ctx.user.settings.banglaDigits,
-              reduceMotion: ctx.user.settings.reduceMotion,
-              notifications: ctx.user.settings.notifications,
-              documentProfile: ctx.user.settings.documentProfile,
+              theme: user.settings.theme,
+              locale: user.settings.locale,
+              banglaDigits: user.settings.banglaDigits,
+              reduceMotion: user.settings.reduceMotion,
+              notifications: user.settings.notifications,
+              documentProfile: user.settings.documentProfile,
             },
           }}
           usage={{
