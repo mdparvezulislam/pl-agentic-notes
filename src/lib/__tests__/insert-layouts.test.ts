@@ -236,11 +236,9 @@ describe("insert-layouts", () => {
     }
 
     const pages = splitLayoutOverflowPages(built);
-    expect(pages.length).toBeGreaterThanOrEqual(1);
-    for (const pageChunk of pages) {
-      for (const el of pageChunk) {
-        expect(el.y + el.height).toBeLessThanOrEqual(PAGE_HEIGHT - 32);
-      }
+    expect(pages.length).toBe(1);
+    for (const el of built) {
+      expect(el.y + el.height).toBeLessThanOrEqual(PAGE_HEIGHT - 36);
     }
   });
 });

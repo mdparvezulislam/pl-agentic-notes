@@ -205,6 +205,7 @@ export function AiAgentDrawer({ userProfile = null }: { userProfile?: GuidedUser
   const [messages, setMessages] = useState<ChatMessage[]>(() => initialSnapshot?.messages ?? []);
   const [input, setInput] = useState("");
   const [streaming, setStreaming] = useState(false);
+  const [streamElapsedSec, setStreamElapsedSec] = useState(0);
   const [documents, setDocuments] = useState<AttachedDocument[]>(
     () => initialSnapshot?.documents ?? [],
   );
@@ -661,13 +662,40 @@ export function AiAgentDrawer({ userProfile = null }: { userProfile?: GuidedUser
     });
   }, []);
 
+  useEffect(() => {
+    if (!streaming) {
+      setStreamElapsedSec(0);
+      return;
+    }
+    const startedAt = Date.now();
+    const timer = window.setInterval(() => {
+      setStreamElapsedSec(Math.max(1, Math.floor((Date.now() - startedAt) / 1000)));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [streaming]);
+
+  const jumpToPage = useCallback(
+    (targetPageId?: string) => {
+      const pageId = targetPageId ?? activePage?.id;
+      if (pageId) {
+        useNotebookDoc.getState().setActivePage(pageId);
+      }
+      if (typeof window !== "undefined" && window.innerWidth < 768) {
+        setAiDrawerOpen(false);
+      }
+    },
+    [activePage?.id, setAiDrawerOpen],
+  );
+
   const handleKeepPreview = useCallback(() => {
     const batch = uncommittedRunRef.current;
+    const targetPageId = previewInfo?.pageIds.at(-1);
     commitPreview();
     uncommittedRunRef.current = null;
     setPreviewInfo(null);
     if (batch) toast.success(`${batch.ids.length}টি এলিমেন্ট পেজে যোগ হয়েছে। (Kept.)`);
-  }, [commitPreview]);
+    jumpToPage(targetPageId);
+  }, [commitPreview, jumpToPage, previewInfo]);
 
   const handleDiscardPreview = useCallback(() => {
     const batch = uncommittedRunRef.current;
@@ -1179,9 +1207,9 @@ export function AiAgentDrawer({ userProfile = null }: { userProfile?: GuidedUser
         >
           {(
             [
-              { value: "chat", label: "Reply in chat" },
-              { value: "write", label: "Write to notebook" },
-              { value: "browser", label: "Research web" },
+              { value: "chat", label: "Reply in chat", shortLabel: "Reply" },
+              { value: "write", label: "Write to notebook", shortLabel: "Write" },
+              { value: "browser", label: "Research web", shortLabel: "Web" },
             ] as const
           ).map((option) => (
             <button
@@ -1189,11 +1217,12 @@ export function AiAgentDrawer({ userProfile = null }: { userProfile?: GuidedUser
               type="button"
               aria-pressed={mode === option.value}
               onClick={() => setMode(option.value)}
-              className={`rounded-[4px] px-2 py-1 font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ai/50 ${
+              className={`rounded-[4px] px-2.5 py-1 font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ai/50 ${
                 mode === option.value ? "bg-ai text-white" : "text-ink-soft hover:bg-paper-deep"
               }`}
             >
-              {option.label}
+              <span className="sm:hidden">{option.shortLabel}</span>
+              <span className="hidden sm:inline">{option.label}</span>
             </button>
           ))}
         </div>
@@ -1334,10 +1363,36 @@ export function AiAgentDrawer({ userProfile = null }: { userProfile?: GuidedUser
             <div className="whitespace-pre-wrap leading-relaxed">
               {message.content ||
                 (message.role === "assistant" && message.status === "streaming" ? (
-                  <span className="inline-flex items-center gap-1.5 text-xs text-muted">
-                    <HugeiconsIcon icon={Loading03Icon} size={13} className="animate-spin" />
-                    <span lang="bn">ভাবছি…</span>
-                  </span>
+                  (() => {
+                    const estTotal = mode === "browser" ? 14 : mode === "write" ? 8 : 5;
+                    const remaining = Math.max(1, estTotal - streamElapsedSec);
+                    const pct = Math.min(92, Math.max(14, Math.round((streamElapsedSec / estTotal) * 100)));
+                    return (
+                      <div className="space-y-1.5 py-0.5">
+                        <div className="flex items-center justify-between gap-2 text-xs">
+                          <span className="inline-flex items-center gap-1.5 font-medium text-ink">
+                            <HugeiconsIcon icon={Loading03Icon} size={13} className="animate-spin text-ai" />
+                            <span lang="bn">
+                              {mode === "write"
+                                ? "পেজে সুন্দরভাবে সাজানো হচ্ছে…"
+                                : mode === "browser"
+                                  ? "লাইভ ওয়েবে খোঁজা হচ্ছে…"
+                                  : "উত্তর তৈরি হচ্ছে…"}
+                            </span>
+                          </span>
+                          <span lang="bn" className="shrink-0 text-[11px] font-medium text-ai">
+                            {streamElapsedSec < estTotal ? `~${remaining} সেঃ বাকি` : "প্রায় শেষ…"}
+                          </span>
+                        </div>
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-ai/15">
+                          <div
+                            className="h-full rounded-full bg-ai transition-all duration-700 ease-out"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })()
                 ) : (
                   ""
                 ))}
@@ -1362,9 +1417,18 @@ export function AiAgentDrawer({ userProfile = null }: { userProfile?: GuidedUser
             {message.role === "assistant" && message.content && !streaming && (
               <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-line pt-2">
                 {message.wroteToPage ? (
-                  <span className="inline-flex items-center gap-1 rounded-[var(--radius-sm)] bg-success/15 px-2 py-1 text-[11px] font-medium text-success">
-                    Added to notebook page
-                  </span>
+                  <>
+                    <span className="inline-flex items-center gap-1 rounded-[var(--radius-sm)] bg-success/15 px-2 py-1 text-[11px] font-medium text-success">
+                      Added to notebook page
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => jumpToPage(previewInfo?.pageIds.at(-1) ?? activePage?.id)}
+                      className="inline-flex items-center gap-1 rounded-[var(--radius-sm)] border border-ai/30 bg-ai-tint/70 px-2 py-1 text-[11px] font-medium text-ai hover:bg-ai-tint"
+                    >
+                      <span lang="bn">পেজ দেখুন →</span>
+                    </button>
+                  </>
                 ) : (
                   <button
                     type="button"
@@ -1419,9 +1483,9 @@ export function AiAgentDrawer({ userProfile = null }: { userProfile?: GuidedUser
             <button
               type="button"
               onClick={handleKeepPreview}
-              className="rounded-full bg-ai px-2.5 py-1 text-[11px] font-medium text-white hover:opacity-95"
+              className="rounded-full bg-ai px-3 py-1 text-[11px] font-medium text-white hover:opacity-95"
             >
-              Keep
+              Keep &amp; View
             </button>
             <button
               type="button"

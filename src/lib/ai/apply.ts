@@ -20,6 +20,7 @@ import {
 import { PAGE_TEMPLATES } from "@/lib/notebooks/templates";
 import {
   buildInsertLayoutElements,
+  isSinglePageLayout,
   positionLayoutInPageSpace,
   splitLayoutOverflowPages,
   type LayoutSlotValues,
@@ -663,9 +664,11 @@ export async function applyAgentLayout(params: {
     }));
   }
 
-  // If a filled template still overflows a single A4 page, split cleanly onto overflow page(s)
-  // rather than clipping the bottom elements at 1123 px.
-  const chunks = splitLayoutOverflowPages(finalElements);
+  // Multi-page notes can spill onto overflow pages; 1-page CVs, applications,
+  // and vouchers stay compacted on a single A4 page.
+  const chunks = isSinglePageLayout(params.layoutId)
+    ? [finalElements]
+    : splitLayoutOverflowPages(finalElements);
   if (chunks.length > 1) {
     const remainingBudget = Math.max(0, pageBudget - createdPages.length);
     const [firstChunk, ...extraChunks] = chunks;

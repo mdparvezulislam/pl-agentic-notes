@@ -597,36 +597,76 @@ function unescapeSlotText(value: string): string {
   return value.replace(/\\r\\n/g, "\n").replace(/\\n/g, "\n").replace(/\\t/g, "  ").trim();
 }
 
+const SINGLE_PAGE_LAYOUT_IDS = new Set([
+  "bd_modern_cv",
+  "bd_executive_cv",
+  "bd_ats_tech_cv",
+  "bd_biodata",
+  "marriage_family_biodata",
+  "cover_letter_bd",
+  "bangla_application",
+  "english_application",
+  "police_bank_application",
+  "noc_experience_cert",
+  "employee_appointment_offer",
+  "cash_memo_voucher",
+  "purchase_order_bd",
+  "salary_payslip_bd",
+  "daily_expense_voucher",
+  "rent_service_agreement",
+  "office_notice_circular",
+  "daily_attendance_handover",
+  "project_brief",
+  "quotation_tender_bd",
+  "campaign_planner",
+  "invoice_quote",
+  "meeting_summary",
+  "bug_report",
+  "api_spec",
+  "daily_routine",
+  "budget_tracker",
+]);
+
+export function isSinglePageLayout(layoutId: string): boolean {
+  return SINGLE_PAGE_LAYOUT_IDS.has(layoutId);
+}
+
 function hasBanglaChars(text: string): boolean {
   return /[\u0980-\u09FF]/.test(text);
 }
 
-function estimateElementHeight(el: BuiltLayoutElement, shrinkToFit = false): number {
+function estimateElementHeight(
+  el: BuiltLayoutElement,
+  shrinkToFit = false,
+  compactScale = 1,
+): number {
   const { content, width, height, style } = el;
   if (content.kind === "text" || content.kind === "sticky") {
     const fontSize = style.fontSize ?? (content.kind === "sticky" ? 13 : 14);
-    const lineHeight = fontSize * (fontSize >= 18 ? 1.45 : 1.65);
+    const lineHeight = fontSize * (fontSize >= 18 ? 1.45 : 1.65) * compactScale;
     const charWidth = fontSize * (hasBanglaChars(content.text) ? 0.66 : 0.57);
     const charsPerLine = Math.max(14, Math.floor((width - 24) / charWidth));
     const lines = content.text.split("\n").reduce(
       (sum, line) => sum + Math.max(1, Math.ceil(Math.max(1, line.length) / charsPerLine)),
       0,
     );
-    const estimated = Math.ceil(lines * lineHeight + 22);
-    return shrinkToFit ? Math.max(38, estimated) : Math.max(height, estimated);
+    const estimated = Math.ceil(lines * lineHeight + (compactScale < 1 ? 14 : 22));
+    return shrinkToFit ? Math.max(34, estimated) : Math.max(height, estimated);
   }
 
   if (content.kind === "list") {
     const allText = content.items.map((i) => i.text).join(" ");
-    const charWidth = hasBanglaChars(allText) ? 9.2 : 8.0;
+    const charWidth = (hasBanglaChars(allText) ? 9.2 : 8.0) * compactScale;
     const charsPerLine = Math.max(14, Math.floor((width - 48) / charWidth));
+    const rowStep = Math.round(23 * compactScale);
+    const itemPad = compactScale < 1 ? 5 : 8;
     const totalHeight = content.items.reduce((sum, item) => {
       const wrapped = item.text
         .split("\n")
         .reduce((lines, part) => lines + Math.max(1, Math.ceil(Math.max(1, part.length) / charsPerLine)), 0);
-      return sum + wrapped * 23 + 8;
-    }, 26);
-    return shrinkToFit ? Math.max(64, totalHeight) : Math.max(height, totalHeight);
+      return sum + wrapped * rowStep + itemPad;
+    }, compactScale < 1 ? 18 : 26);
+    return shrinkToFit ? Math.max(56, totalHeight) : Math.max(height, totalHeight);
   }
 
   if (content.kind === "table") {
@@ -634,14 +674,16 @@ function estimateElementHeight(el: BuiltLayoutElement, shrinkToFit = false): num
     const colWidth = Math.max(48, Math.floor(width / colCount) - 18);
     const allCells = content.rows.flat().join(" ");
     const charsPerLine = Math.max(7, Math.floor(colWidth / (hasBanglaChars(allCells) ? 8.2 : 7.0)));
+    const rowStep = Math.round(18 * compactScale);
+    const rowPad = compactScale < 1 ? 10 : 14;
     const totalHeight = content.rows.reduce((sum, row) => {
       const maxLines = Math.max(
         1,
         ...row.map((cell) => Math.max(1, Math.ceil((cell || " ").length / charsPerLine))),
       );
-      return sum + maxLines * 18 + 14;
+      return sum + maxLines * rowStep + rowPad;
     }, 10);
-    return shrinkToFit ? Math.max(72, totalHeight) : Math.max(height, totalHeight);
+    return shrinkToFit ? Math.max(64, totalHeight) : Math.max(height, totalHeight);
   }
 
   return height;
@@ -684,34 +726,54 @@ function reflowAfterSlotValues(
   original: BuiltLayoutElement[],
   updated: BuiltLayoutElement[],
   replacedMask: boolean[],
+  layoutId: string,
 ): BuiltLayoutElement[] {
   const sized = updated.map((el, idx) => ({
     ...el,
-    height: estimateElementHeight(el, replacedMask[idx]),
+    height: estimateElementHeight(el, replacedMask[idx], 1),
   }));
 
   let placed = layoutWithGap(original, sized, 12);
+  const pageLimit = PAGE_HEIGHT - 36;
   const maxBottom = Math.max(...placed.map((el) => el.y + el.height));
 
-  if (maxBottom > PAGE_HEIGHT - 36) {
-    // Compact gaps first, then slightly tighten body font sizes if still taller than 1 A4 page.
-    placed = layoutWithGap(original, sized, 8);
-    const afterGapBottom = Math.max(...placed.map((el) => el.y + el.height));
-    if (afterGapBottom > PAGE_HEIGHT - 36) {
-      const tightened = sized.map((el, idx) => {
-        if (idx > 0 && el.content.kind === "text") {
-          const currentSize = el.style.fontSize ?? 13;
-          if (currentSize > 11) {
-            const nextEl = {
-              ...el,
-              style: { ...el.style, fontSize: Math.max(11, currentSize - 1) },
-            };
-            return { ...nextEl, height: estimateElementHeight(nextEl, replacedMask[idx]) };
-          }
+  if (maxBottom > pageLimit) {
+    const passes: Array<{ gap: number; minBodyFont: number; scale: number; step: number }> =
+      isSinglePageLayout(layoutId)
+        ? [
+            { gap: 8, minBodyFont: 11, scale: 1, step: 0 },
+            { gap: 7, minBodyFont: 11, scale: 0.94, step: 1 },
+            { gap: 6, minBodyFont: 10, scale: 0.88, step: 2 },
+            { gap: 5, minBodyFont: 10, scale: 0.82, step: 3 },
+          ]
+        : [
+            { gap: 8, minBodyFont: 11, scale: 1, step: 0 },
+            { gap: 8, minBodyFont: 11, scale: 0.96, step: 1 },
+          ];
+
+    for (const pass of passes) {
+      const compacted = sized.map((el, idx) => {
+        if (idx > 0 && (el.content.kind === "text" || el.content.kind === "sticky")) {
+          const currentSize = el.style.fontSize ?? (el.content.kind === "sticky" ? 13 : 14);
+          const nextSize = Math.max(pass.minBodyFont, currentSize - pass.step);
+          const nextEl = {
+            ...el,
+            style: { ...el.style, fontSize: nextSize },
+          };
+          return {
+            ...nextEl,
+            height: estimateElementHeight(nextEl, replacedMask[idx], pass.scale),
+          };
         }
-        return el;
+        return {
+          ...el,
+          height: estimateElementHeight(el, replacedMask[idx], pass.scale),
+        };
       });
-      placed = layoutWithGap(original, tightened, 8);
+      placed = layoutWithGap(original, compacted, pass.gap);
+      if (Math.max(...placed.map((el) => el.y + el.height)) <= pageLimit) {
+        break;
+      }
     }
   }
 
@@ -753,6 +815,7 @@ export function splitLayoutOverflowPages<T extends { y: number; height: number }
 function applySlotValues(
   elements: BuiltLayoutElement[],
   slotValues: LayoutSlotValues | undefined,
+  layoutId: string,
 ): BuiltLayoutElement[] {
   if (!slotValues) return elements;
 
@@ -876,7 +939,7 @@ function applySlotValues(
     return item;
   });
 
-  return reflowAfterSlotValues(elements, updated, replacedMask);
+  return reflowAfterSlotValues(elements, updated, replacedMask, layoutId);
 }
 
 /**
@@ -4076,5 +4139,5 @@ export function buildInsertLayoutElements(
     }
   })();
 
-  return applySlotValues(raw, slotValues);
+  return applySlotValues(raw, slotValues, layoutId);
 }
