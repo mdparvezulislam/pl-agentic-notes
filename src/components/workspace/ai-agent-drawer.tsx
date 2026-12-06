@@ -1073,16 +1073,21 @@ export function AiAgentDrawer() {
             </div>
 
             <div className="space-y-2 border-t border-line pt-3">
-              <p lang="bn" className="text-[11px] font-medium text-muted">
-                রেডি লেআউট টেমপ্লেট দিয়ে তৈরি করুন:
-              </p>
+              <div className="flex items-center justify-between gap-2">
+                <p lang="bn" className="text-[11px] font-medium text-muted">
+                  রেডি টেমপ্লেট AI দিয়ে পূরণ করুন (ক্লিক বা ভয়েস ব্যবহার করুন):
+                </p>
+              </div>
               <div className="grid grid-cols-2 gap-1.5">
                 {layoutSuggestions.map((chip) => (
                   <button
                     key={chip.label}
                     type="button"
-                    onClick={() => void sendPrompt(chip.prompt)}
-                    className="flex items-center justify-between gap-1 rounded-[var(--radius-sm)] border border-line bg-paper px-2.5 py-1.5 text-left text-xs text-ink hover:border-ai/40 hover:bg-paper-deep"
+                    onClick={() => {
+                      if (mode === "chat") setMode("write");
+                      void sendPrompt(chip.prompt);
+                    }}
+                    className="flex min-h-9 items-center justify-between gap-1 rounded-[var(--radius-sm)] border border-line bg-paper px-2.5 py-1.5 text-left text-xs text-ink hover:border-ai/40 hover:bg-paper-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ai/40"
                   >
                     <span className="truncate font-medium">{chip.label}</span>
                     {chip.badge && (
@@ -1093,6 +1098,9 @@ export function AiAgentDrawer() {
                   </button>
                 ))}
               </div>
+              <p lang="bn" className="text-[11px] leading-relaxed text-muted">
+                টিপস: নিচের মাইক্রোফোনে ভয়েস দিয়ে বলুন — যেমন &ldquo;আমার প্রোডাক্টের জন্য Ads Campaign টেমপ্লেট পূরণ করো&rdquo;।
+              </p>
             </div>
           </div>
         )}

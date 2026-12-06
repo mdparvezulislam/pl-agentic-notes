@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ElementContentSchema, ElementStyleSchema } from "@/lib/notebooks/elements";
 import { PAGE_HEIGHT, PAGE_WIDTH } from "@/lib/notebooks/geometry";
+import { boxesOverlap } from "@/lib/notebooks/placement";
 import {
   INSERT_LAYOUT_PRESETS,
   buildInsertLayoutElements,
@@ -9,14 +10,19 @@ import {
 } from "@/lib/notebooks/insert-layouts";
 
 describe("insert-layouts", () => {
-  it("builds valid, non-overflowing elements for every preset", () => {
-    expect(INSERT_LAYOUT_PRESETS.length).toBeGreaterThanOrEqual(20);
+  it("builds valid, non-overlapping, in-bounds elements for every unique preset", () => {
+    expect(INSERT_LAYOUT_PRESETS.length).toBeGreaterThanOrEqual(24);
+    const seenIds = new Set<string>();
 
     for (const preset of INSERT_LAYOUT_PRESETS) {
+      expect(seenIds.has(preset.id)).toBe(false);
+      seenIds.add(preset.id);
+
       const elements = buildInsertLayoutElements(preset.id, "page-1", 1);
       expect(elements.length).toBeGreaterThan(0);
 
-      for (const el of elements) {
+      for (let i = 0; i < elements.length; i++) {
+        const el = elements[i];
         expect(el.pageId).toBe("page-1");
         expect(el.x).toBeGreaterThanOrEqual(0);
         expect(el.y).toBeGreaterThanOrEqual(0);
@@ -24,7 +30,47 @@ describe("insert-layouts", () => {
         expect(el.y + el.height).toBeLessThanOrEqual(PAGE_HEIGHT);
         expect(() => ElementContentSchema.parse(el.content)).not.toThrow();
         expect(() => ElementStyleSchema.parse(el.style)).not.toThrow();
+
+        for (let j = i + 1; j < elements.length; j++) {
+          expect(boxesOverlap(el, elements[j], 2)).toBe(false);
+        }
       }
+    }
+  });
+
+  it("replaces placeholder slots cleanly via slotValues for AI and voice fill", () => {
+    const filled = buildInsertLayoutElements(
+      "campaign_planner",
+      "page-1",
+      1,
+      "agent",
+      undefined,
+      {
+        heading: "Sneaker Launch — Facebook Ads Plan",
+        texts: ["Dhaka Youth 18-30", "Flat 25% Launch Offer"],
+        lists: [{ items: [{ text: "Install Meta CAPI", checked: true }] }],
+        tables: [{ rows: [["Ad Set", "Budget"], ["Retargeting", "৳1500"]] }],
+      },
+    );
+
+    expect(filled[0].content).toEqual({
+      kind: "text",
+      text: "Sneaker Launch — Facebook Ads Plan",
+      lang: "bn",
+    });
+    expect(filled[1].content.kind).toBe("sticky");
+    if (filled[1].content.kind === "sticky") {
+      expect(filled[1].content.text).toBe("Dhaka Youth 18-30");
+    }
+    const listEl = filled.find((e) => e.type === "list");
+    expect(listEl?.content.kind).toBe("list");
+    if (listEl?.content.kind === "list") {
+      expect(listEl.content.items[0]?.text).toBe("Install Meta CAPI");
+    }
+    const tableEl = filled.find((e) => e.type === "table");
+    expect(tableEl?.content.kind).toBe("table");
+    if (tableEl?.content.kind === "table") {
+      expect(tableEl.content.rows[1]?.[0]).toBe("Retargeting");
     }
   });
 

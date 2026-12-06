@@ -490,7 +490,7 @@ function insertIntoFocusedEditable(text: string): boolean {
       role="region"
       aria-label="Voice note recorder"
       onMouseDown={(event) => event.preventDefault()}
-      className="fixed left-1/2 top-16 z-40 flex max-w-[calc(100vw-16px)] -translate-x-1/2 flex-col items-center gap-1.5"
+      className="fixed left-1/2 top-24 z-40 flex max-w-[calc(100vw-16px)] -translate-x-1/2 flex-col items-center gap-1.5 md:top-16"
     >
       <div className="flex flex-wrap items-center justify-center gap-2 rounded-full border border-ai/40 bg-surface/95 px-3 py-1.5 shadow-lift backdrop-blur-md sm:gap-2.5 sm:px-4 sm:py-2">
         <span

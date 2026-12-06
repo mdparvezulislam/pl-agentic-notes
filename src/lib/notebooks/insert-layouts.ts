@@ -1,7 +1,15 @@
+import { z } from "zod";
 import type { ElementContent, ElementStyle, ElementType } from "@/lib/notebooks/elements";
 import { PAGE_HEIGHT } from "@/lib/notebooks/geometry";
 
-export type LayoutCategory = "Study" | "Teacher" | "Planning" | "Analysis" | "Tech" | "Daily";
+export type LayoutCategory =
+  | "Study"
+  | "Teacher"
+  | "Business"
+  | "Planning"
+  | "Analysis"
+  | "Tech"
+  | "Daily";
 
 export interface BuiltLayoutElement {
   id: string;
@@ -23,24 +31,93 @@ export interface InsertLayoutPreset {
   name: string;
   nameBn: string;
   description: string;
+  structure: string;
   category: LayoutCategory;
   badge: string;
 }
+
+export const LayoutSlotValuesSchema = z.object({
+  heading: z.string().min(1).max(160).optional(),
+  texts: z.array(z.string().max(4000)).max(12).optional(),
+  lists: z
+    .array(
+      z.object({
+        items: z
+          .array(
+            z.object({
+              text: z.string().min(1).max(600),
+              checked: z.boolean().optional(),
+            }),
+          )
+          .min(1)
+          .max(20),
+      }),
+    )
+    .max(6)
+    .optional(),
+  tables: z
+    .array(
+      z.object({
+        rows: z.array(z.array(z.string().max(400)).min(1).max(8)).min(1).max(15),
+      }),
+    )
+    .max(4)
+    .optional(),
+  codes: z
+    .array(
+      z.object({
+        code: z.string().max(4000),
+        language: z.string().min(1).max(40).optional(),
+      }),
+    )
+    .max(4)
+    .optional(),
+  equations: z
+    .array(
+      z.object({
+        latex: z.string().min(1).max(1000),
+      }),
+    )
+    .max(4)
+    .optional(),
+  diagrams: z
+    .array(
+      z.object({
+        title: z.string().max(120).optional(),
+        nodes: z
+          .array(
+            z.object({
+              id: z.string().optional(),
+              label: z.string().min(1).max(80),
+            }),
+          )
+          .min(1)
+          .max(8)
+          .optional(),
+      }),
+    )
+    .max(2)
+    .optional(),
+});
+
+export type LayoutSlotValues = z.infer<typeof LayoutSlotValuesSchema>;
 
 export const INSERT_LAYOUT_PRESETS: InsertLayoutPreset[] = [
   {
     id: "cornell_notes",
     name: "Cornell Study Notes",
     nameBn: "কর্নেল স্টাডি নোটস",
-    description: "Cues, main lecture notes & summary",
+    description: "Topic banner, split cues column, lecture area & summary",
+    structure: "Banner · 2-Col Split · Summary",
     category: "Study",
     badge: "Study",
   },
   {
     id: "cq_mcq_sheet",
-    name: "CQ & MCQ Sheet",
+    name: "CQ & MCQ Exam Sheet",
     nameBn: "সৃজনশীল ও MCQ শিট",
-    description: "উদ্দীপক, ক-ঘ প্রশ্ন ও MCQ ছক",
+    description: "Stimulus, 2-col ক-ঘ questions, OMR table & score box",
+    structure: "Stimulus · 2-Col CQ · OMR + Score",
     category: "Study",
     badge: "Exam",
   },
@@ -48,7 +125,8 @@ export const INSERT_LAYOUT_PRESETS: InsertLayoutPreset[] = [
     id: "formula_sheet",
     name: "Formula & Derivation",
     nameBn: "সূত্র ও সমীকরণ শিট",
-    description: "KaTeX equation + variable table",
+    description: "Dual KaTeX equations, variable units, worked example & tips",
+    structure: "2× Equation · Units · Example",
     category: "Study",
     badge: "Math",
   },
@@ -56,7 +134,8 @@ export const INSERT_LAYOUT_PRESETS: InsertLayoutPreset[] = [
     id: "exam_revision",
     name: "Exam Revision Plan",
     nameBn: "পরীক্ষার রিভিশন প্ল্যান",
-    description: "Chapter checklist + weak topics table",
+    description: "Mastery table, priority checklist, weak log & review flow",
+    structure: "Matrix · 2-Col List/Notes · Flow",
     category: "Study",
     badge: "Prep",
   },
@@ -64,7 +143,8 @@ export const INSERT_LAYOUT_PRESETS: InsertLayoutPreset[] = [
     id: "lab_report",
     name: "Lab / Practical Report",
     nameBn: "ল্যাব ও ব্যবহারিক রিপোর্ট",
-    description: "Aim, apparatus, observation table & result",
+    description: "Aim + apparatus split, procedure diagram, readings & result",
+    structure: "2-Col Setup · Flow · Readings",
     category: "Study",
     badge: "Lab",
   },
@@ -72,7 +152,8 @@ export const INSERT_LAYOUT_PRESETS: InsertLayoutPreset[] = [
     id: "lesson_plan",
     name: "Teacher Lesson Plan",
     nameBn: "পাঠ পরিকল্পনা (শিক্ষক)",
-    description: "Objectives, timeline table & class activity",
+    description: "3-card meta strip, 45-min timeline, activity & homework",
+    structure: "3-Col Meta · Timeline · Activity",
     category: "Teacher",
     badge: "Class",
   },
@@ -80,47 +161,80 @@ export const INSERT_LAYOUT_PRESETS: InsertLayoutPreset[] = [
     id: "grading_rubric",
     name: "Grading Rubric",
     nameBn: "মূল্যায়ন ও নম্বর বণ্টন",
-    description: "Criteria matrix + feedback notes",
+    description: "Scale header, criteria rubric, 3-col feedback & sign-off",
+    structure: "Scale · Rubric · 3-Col Feedback",
     category: "Teacher",
     badge: "Rubric",
   },
   {
     id: "assignment_sheet",
-    name: "Assignment / Homework",
-    nameBn: "অ্যাসাইনমেন্ট ও হোমওয়ার্ক",
-    description: "Instructions, tasks & submission checklist",
+    name: "Worksheet & Homework",
+    nameBn: "ওয়ার্কশিট ও হোমওয়ার্ক",
+    description: "Instructions banner, 2-col tasks + answer space & grading",
+    structure: "Brief · 2-Col Tasks/Work · Score",
     category: "Teacher",
     badge: "Task",
+  },
+  {
+    id: "project_brief",
+    name: "Client Project Proposal",
+    nameBn: "ক্লায়েন্ট প্রজেক্ট প্রপোজাল",
+    description: "Goal + deliverables, delivery workflow, pricing & sign-off",
+    structure: "2-Col Scope · Workflow · Pricing",
+    category: "Business",
+    badge: "Client",
+  },
+  {
+    id: "campaign_planner",
+    name: "Ads & Marketing Campaign",
+    nameBn: "বিজ্ঞাপন ও মার্কেটিং প্ল্যান",
+    description: "3-col audience/hook/funnel, ad copy, landing checklist & KPIs",
+    structure: "3-Col Hook · Copy/LP · KPI Table",
+    category: "Business",
+    badge: "Ads",
+  },
+  {
+    id: "invoice_quote",
+    name: "Invoice / Price Quotation",
+    nameBn: "ইনভয়েস ও কোটেশন শিট",
+    description: "From/Bill-to headers, itemized billing table & bKash/bank terms",
+    structure: "2-Col Party · Bill Table · Terms",
+    category: "Business",
+    badge: "Billing",
+  },
+  {
+    id: "meeting_summary",
+    name: "Meeting & Action Notes",
+    nameBn: "মিটিং ও অ্যাকশন সামারি",
+    description: "Attendees strip, notes vs decisions split & owners table",
+    structure: "Meta · 2-Col Notes/Decisions · Owners",
+    category: "Business",
+    badge: "Meeting",
   },
   {
     id: "kanban_board",
     name: "Kanban Sprint Board",
     nameBn: "কানবান প্রজেক্ট বোর্ড",
-    description: "To Do, In Progress & Done columns",
+    description: "3 tall workflow columns, sprint checklist, blockers & check-ins",
+    structure: "3-Col Board · Blocker · Table",
     category: "Planning",
     badge: "Board",
   },
   {
     id: "weekly_planner",
-    name: "Weekly Planner",
+    name: "7-Day Weekly Planner",
     nameBn: "সাপ্তাহিক প্ল্যানার",
-    description: "7-day schedule + top priorities",
+    description: "Weekly theme, full Sun-Sat schedule & 2-col priorities/wins",
+    structure: "Focus · 7-Day Grid · 2-Col Review",
     category: "Planning",
     badge: "Planner",
   },
   {
-    id: "meeting_summary",
-    name: "Meeting / Lecture Notes",
-    nameBn: "মিটিং ও লেকচার সামারি",
-    description: "Agenda table + action checklist",
-    category: "Planning",
-    badge: "Notes",
-  },
-  {
     id: "goal_okr",
-    name: "Goal & Milestone Tracker",
-    nameBn: "লক্ষ্য ও মাইলফলক ট্র্যাকার",
-    description: "Objective sticky + key results table",
+    name: "Goal & OKR Roadmap",
+    nameBn: "লক্ষ্য ও OKR রোডম্যাপ",
+    description: "North Star banner, milestone flow, KR metrics & habits/risks",
+    structure: "Goal · Flow Diagram · KR · Risks",
     category: "Planning",
     badge: "OKR",
   },
@@ -128,15 +242,17 @@ export const INSERT_LAYOUT_PRESETS: InsertLayoutPreset[] = [
     id: "swot_grid",
     name: "SWOT Analysis 2×2",
     nameBn: "SWOT বিশ্লেষণ গ্রিড",
-    description: "Strengths, Weaknesses, Opportunities, Threats",
+    description: "4-quadrant strengths/weaknesses/opportunities/threats + action",
+    structure: "2×2 Matrix · Action Checklist",
     category: "Analysis",
     badge: "2×2",
   },
   {
     id: "comparison_matrix",
-    name: "Pros & Cons / Matrix",
-    nameBn: "তুলনামূলক ছক ও বিশ্লেষণ",
-    description: "Structured comparison table + takeaway",
+    name: "Decision & Pros/Cons",
+    nameBn: "সিদ্ধান্ত ও তুলনামূলক ছক",
+    description: "Decision framing, green/pink Pros-Cons split, scoring & verdict",
+    structure: "Pros/Cons 2-Col · Matrix · Verdict",
     category: "Analysis",
     badge: "Matrix",
   },
@@ -144,49 +260,64 @@ export const INSERT_LAYOUT_PRESETS: InsertLayoutPreset[] = [
     id: "mind_map",
     name: "Concept Mind Map",
     nameBn: "আইডিয়া ও কনসেপ্ট ম্যাপ",
-    description: "Connected central hub & branches",
+    description: "Hub-and-spoke diagram, 2-col branch deep-dives & synthesis",
+    structure: "Hub Map · 2-Col Branches · Synthesis",
     category: "Analysis",
     badge: "Map",
   },
   {
     id: "tech_architecture",
-    name: "System & Code Spec",
-    nameBn: "সিস্টেম ডিজাইন ও কোড",
-    description: "Architecture flowchart + code snippet",
+    name: "System Architecture Spec",
+    nameBn: "সিস্টেম ডিজাইন ও আর্কিটেকচার",
+    description: "Request diagram, code contract + route table split & ops list",
+    structure: "Flow · Code/Table Split · Ops",
     category: "Tech",
     badge: "Dev",
   },
   {
     id: "bug_report",
-    name: "Bug Report & Debug Log",
+    name: "Bug & Root-Cause Log",
     nameBn: "বাগ রিপোর্ট ও ডিবাগ লগ",
-    description: "Repro steps, stack trace & fix checklist",
+    description: "Expected vs actual split, stack trace code, repro & verify",
+    structure: "2-Col Diff · Trace · Repro/Fix",
     category: "Tech",
     badge: "Debug",
   },
   {
     id: "api_spec",
-    name: "API Endpoint Spec",
+    name: "REST API Contract",
     nameBn: "API ডকুমেন্টেশন শিট",
-    description: "Route params table + JSON payload example",
+    description: "Endpoint schema table, request/response JSON pair & errors",
+    structure: "Params · 2-Col JSON · Error Codes",
     category: "Tech",
     badge: "API",
   },
   {
     id: "daily_routine",
-    name: "Daily Routine & Habits",
-    nameBn: "দৈনিক রুটিন ও অভ্যাস",
-    description: "Time blocks, habit checklist & reflection",
+    name: "Daily Focus & Journal",
+    nameBn: "দৈনিক রুটিন ও জার্নাল",
+    description: "Morning focus, hourly time-blocks, habits/gratitude & next day",
+    structure: "Intention · Schedule · 2-Col Habits",
     category: "Daily",
     badge: "Daily",
   },
   {
     id: "book_notes",
-    name: "Book / Article Notes",
-    nameBn: "বই ও আর্টিকেল নোটস",
-    description: "Key quotes, chapter takeaways & actions",
+    name: "Book & Video Digest",
+    nameBn: "বই ও ভিডিও নোটস",
+    description: "Thesis/quotes 2-col top, numbered takeaways, critique & actions",
+    structure: "2-Col Thesis/Quote · List · Actions",
     category: "Daily",
     badge: "Read",
+  },
+  {
+    id: "budget_tracker",
+    name: "Monthly Budget & Expense",
+    nameBn: "মাসিক আয়-ব্যয় ও সেভিংস",
+    description: "3-col income/bills/savings cards, ledger table & cutbacks",
+    structure: "3-Col KPIs · Ledger · Bills/Save",
+    category: "Daily",
+    badge: "Money",
   },
 ];
 
@@ -220,9 +351,7 @@ function makeBase(
   };
 }
 
-/**
- * Computes the next available vertical Y coordinate below all existing elements.
- */
+/** Computes the next available vertical Y coordinate below all existing elements. */
 export function findNextSpaceY(
   existingElements: ReadonlyArray<{ y: number; height: number }>,
   defaultTopY = 64,
@@ -262,8 +391,129 @@ export function positionLayoutInPageSpace(
 }
 
 /**
+ * Applies AI/Voice-supplied slot overrides cleanly onto any layout skeleton
+ * without breaking column coordinates or exceeding page bounds.
+ */
+function applySlotValues(
+  elements: BuiltLayoutElement[],
+  slotValues: LayoutSlotValues | undefined,
+): BuiltLayoutElement[] {
+  if (!slotValues) return elements;
+
+  let textIdx = 0;
+  let listIdx = 0;
+  let tableIdx = 0;
+  let codeIdx = 0;
+  let eqIdx = 0;
+  let diagIdx = 0;
+
+  return elements.map((item, idx) => {
+    if (idx === 0 && item.content.kind === "text" && slotValues.heading?.trim()) {
+      return {
+        ...item,
+        content: { ...item.content, text: slotValues.heading.trim() },
+      };
+    }
+
+    if (idx > 0 && (item.content.kind === "text" || item.content.kind === "sticky")) {
+      const replacement = slotValues.texts?.[textIdx++];
+      if (typeof replacement === "string" && replacement.trim()) {
+        return {
+          ...item,
+          content:
+            item.content.kind === "sticky"
+              ? { ...item.content, text: replacement.trim() }
+              : { ...item.content, text: replacement.trim() },
+        };
+      }
+      return item;
+    }
+
+    if (item.content.kind === "list") {
+      const replacement = slotValues.lists?.[listIdx++];
+      if (replacement && replacement.items.length > 0) {
+        return {
+          ...item,
+          content: {
+            ...item.content,
+            items: replacement.items.map((entry) => ({
+              text: entry.text,
+              ...(item.content.kind === "list" && item.content.variant === "checklist"
+                ? { checked: Boolean(entry.checked) }
+                : {}),
+            })),
+          },
+        };
+      }
+      return item;
+    }
+
+    if (item.content.kind === "table") {
+      const replacement = slotValues.tables?.[tableIdx++];
+      if (replacement && replacement.rows.length > 0) {
+        return {
+          ...item,
+          content: { ...item.content, rows: replacement.rows },
+        };
+      }
+      return item;
+    }
+
+    if (item.content.kind === "code") {
+      const replacement = slotValues.codes?.[codeIdx++];
+      if (replacement) {
+        return {
+          ...item,
+          content: {
+            kind: "code",
+            code: replacement.code,
+            language: replacement.language ?? item.content.language,
+          },
+        };
+      }
+      return item;
+    }
+
+    if (item.content.kind === "equation") {
+      const replacement = slotValues.equations?.[eqIdx++];
+      if (replacement) {
+        return {
+          ...item,
+          content: {
+            ...item.content,
+            latex: replacement.latex,
+          },
+        };
+      }
+      return item;
+    }
+
+    if (item.content.kind === "diagram") {
+      const replacement = slotValues.diagrams?.[diagIdx++];
+      if (replacement) {
+        const updatedNodes = item.content.nodes.map((node, nodeIdx) => ({
+          ...node,
+          label: replacement.nodes?.[nodeIdx]?.label ?? node.label,
+        }));
+        return {
+          ...item,
+          content: {
+            ...item.content,
+            title: replacement.title ?? item.content.title,
+            nodes: updatedNodes,
+          },
+        };
+      }
+      return item;
+    }
+
+    return item;
+  });
+}
+
+/**
  * Generates a ready-to-insert multi-element layout sized to fit cleanly within
- * an A4 page (794 × 1123 px) with 48-56 px margins.
+ * an A4 page (794 × 1123 px) with 48-56 px margins and zero internal overlap.
  */
 export function buildInsertLayoutElements(
   layoutId: string,
@@ -271,6 +521,7 @@ export function buildInsertLayoutElements(
   startZIndex: number,
   createdBy: "user" | "agent" = "user",
   customTitle?: string,
+  slotValues?: LayoutSlotValues,
 ): BuiltLayoutElement[] {
   let z = startZIndex;
   const nextZ = () => z++;
@@ -288,655 +539,1637 @@ export function buildInsertLayoutElements(
   const heading = (defaultText: string, lang: "bn" | "en" = "bn", color = "#1B1712") =>
     el(
       56,
-      64,
+      56,
       682,
-      52,
+      48,
       "text",
       { kind: "text", text: customTitle?.trim() || defaultText, lang },
       { fontSize: 21, fontFamily: lang === "bn" ? "bn" : "sans", color },
     );
 
-  switch (layoutId) {
-    case "cornell_notes":
-      return [
-        heading("Cornell Notes — Topic / বিষয়", "bn"),
-        el(
-          56,
-          132,
-          210,
-          340,
-          "sticky",
-          {
-            kind: "sticky",
-            text: "Key Cues & Questions\n\n• মূল প্রশ্ন ১?\n• মূল শব্দ / সূত্র:\n• পরীক্ষার টিপস:",
-            lang: "bn",
-          },
-          { stickyColor: "yellow", fontSize: 14 },
-        ),
-        el(
-          282,
-          132,
-          456,
-          340,
-          "list",
-          {
-            kind: "list",
-            variant: "bullet",
-            items: [
-              { text: "মূল ধারণা ও ব্যাখ্যা এখানে লিখুন…" },
-              { text: "উদাহরণ এবং গুরুত্বপূর্ণ পয়েন্ট" },
-              { text: "সংশ্লিষ্ট সূত্র বা রেফারেন্স" },
-            ],
-          },
-          { fontSize: 15 },
-        ),
-        el(
-          56,
-          492,
-          682,
-          126,
-          "sticky",
-          {
-            kind: "sticky",
-            text: "Summary / সারসংক্ষেপ:\nএই টপিকের মূল ২-৩টি বাক্যে সারাংশ লিখুন…",
-            lang: "bn",
-          },
-          { stickyColor: "green", fontSize: 14 },
-        ),
-      ];
+  const raw = (() => {
+    switch (layoutId) {
+      case "cornell_notes":
+        return [
+          heading("Cornell Study Notes — [Topic / অধ্যায়ের নাম]", "bn", "#0F766E"),
+          el(
+            56,
+            118,
+            682,
+            76,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "Subject / বিষয়: [এখানে লিখুন]   |   Date: [তারিখ]   |   Chapter / Source: [অধ্যায় / বই]",
+              lang: "bn",
+            },
+            { stickyColor: "yellow", fontSize: 13 },
+          ),
+          el(
+            56,
+            210,
+            216,
+            590,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "KEY CUES & QUESTIONS\n\n1. [মূল প্রশ্ন ১?]\n\n2. [সংজ্ঞা / কীওয়ার্ড]\n\n3. [গুরুত্বপূর্ণ সূত্র বা তারিখ]\n\n4. [বোর্ড পরীক্ষার সম্ভাব্য প্রশ্ন]",
+              lang: "bn",
+            },
+            { stickyColor: "blue", fontSize: 13 },
+          ),
+          el(
+            288,
+            210,
+            450,
+            310,
+            "text",
+            {
+              kind: "text",
+              text: "MAIN LECTURE NOTES (মূল আলোচনা):\n\n• [মূল ধারণা ১ — সহজ ভাষায় ব্যাখ্যা]\n\n• [গুরুত্বপূর্ণ নিয়ম / প্রক্রিয়া]\n\n• [বাস্তব উদাহরণ ও সমাধান এখানে লিখুন…]",
+              lang: "bn",
+            },
+            { fontSize: 15, fontFamily: "bn" },
+          ),
+          el(
+            288,
+            536,
+            450,
+            264,
+            "list",
+            {
+              kind: "list",
+              variant: "bullet",
+              items: [
+                { text: "Key Point 1: [১ম গুরুত্বপূর্ণ তথ্য লিখুন]" },
+                { text: "Key Point 2: [২য় গুরুত্বপূর্ণ তথ্য লিখুন]" },
+                { text: "Example / Reference: [উদাহরণ বা পৃষ্ঠা নং]" },
+                { text: "Exam Hint: [মনে রাখার কৌশল]" },
+              ],
+            },
+            { fontSize: 14 },
+          ),
+          el(
+            56,
+            816,
+            682,
+            160,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "SUMMARY / সারসংক্ষেপ (নিজের ভাষায় ৩-৪ লাইনে লিখুন):\n• [পুরো লেকচারের মূল শিক্ষা…]\n• [রিভিশনের সময় যেটি অবশ্যই মনে রাখতে হবে…]",
+              lang: "bn",
+            },
+            { stickyColor: "green", fontSize: 14 },
+          ),
+        ];
 
-    case "cq_mcq_sheet":
-      return [
-        heading("সৃজনশীল (CQ) ও MCQ অনুশীলন শিট", "bn", "#0F766E"),
-        el(
-          56,
-          132,
-          682,
-          128,
-          "sticky",
-          {
-            kind: "sticky",
-            text: "উদ্দীপক (Stimulus):\nএখানে উদ্দীপক বা মূল পরিস্থিতি লিখুন…",
-            lang: "bn",
-          },
-          { stickyColor: "blue", fontSize: 14 },
-        ),
-        el(
-          56,
-          278,
-          682,
-          184,
-          "list",
-          {
+      case "cq_mcq_sheet":
+        return [
+          heading("সৃজনশীল (CQ) ও MCQ অনুশীলন শিট — [বিষয়]", "bn", "#0F766E"),
+          el(
+            56,
+            118,
+            682,
+            140,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "উদ্দীপক (Stimulus):\n[এখানে একটি পূর্ণাঙ্গ উদ্দীপক, ঘটনা, চিত্রের বর্ণনা বা অনুচ্ছেদ লিখুন যার ওপর ভিত্তি করে ক-ঘ প্রশ্ন উত্তর দেওয়া হবে…]",
+              lang: "bn",
+            },
+            { stickyColor: "blue", fontSize: 14 },
+          ),
+          el(
+            56,
+            274,
+            332,
+            240,
+            "text",
+            {
+              kind: "text",
+              text: "ক) জ্ঞানমূলক (১ নম্বর):\n[১ বাক্যে সরাসরি প্রশ্ন ও উত্তর লিখুন…]\n\nখ) অনুধাবনমূলক (২ নম্বর):\n[জ্ঞান + মূল ব্যাখ্যা ৩-৪ বাক্যে লিখুন…]",
+              lang: "bn",
+            },
+            { fontSize: 14, fontFamily: "bn" },
+          ),
+          el(
+            406,
+            274,
+            332,
+            240,
+            "text",
+            {
+              kind: "text",
+              text: "গ) প্রয়োগমূলক (৩ নম্বর):\n[উদ্দীপকের সূত্র ধরে ব্যাখ্যা/সমাধান…]\n\nঘ) উচ্চতর দক্ষতা (৪ নম্বর):\n[বিশ্লেষণ, তুলনা ও চূড়ান্ত মতামত…]",
+              lang: "bn",
+            },
+            { fontSize: 14, fontFamily: "bn" },
+          ),
+          el(56, 530, 446, 260, "table", {
+            kind: "table",
+            hasHeader: true,
+            rows: [
+              ["নং", "MCQ প্রশ্ন", "উত্তর", "ব্যাখ্যা"],
+              ["১", "[MCQ ১ লিখুন…]", "ক/খ/গ/ঘ", "[সংক্ষিপ্ত কারণ]"],
+              ["২", "[MCQ ২ লিখুন…]", "ক/খ/গ/ঘ", "[সংক্ষিপ্ত কারণ]"],
+              ["৩", "[MCQ ৩ লিখুন…]", "ক/খ/গ/ঘ", "[সংক্ষিপ্ত কারণ]"],
+              ["৪", "[MCQ ৪ লিখুন…]", "ক/খ/গ/ঘ", "[সংক্ষিপ্ত কারণ]"],
+            ],
+          }),
+          el(
+            518,
+            530,
+            220,
+            260,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "SELF-CHECK SCORE\n\n• CQ Score:  __ / 10\n• MCQ Score: __ / 4\n\nভুল হয়েছে যেগুলো:\n• [টপিক লিখুন]",
+              lang: "bn",
+            },
+            { stickyColor: "green", fontSize: 13 },
+          ),
+          el(56, 806, 682, 150, "list", {
             kind: "list",
             variant: "checklist",
             items: [
-              { text: "ক) জ্ঞানমূলক প্রশ্ন (১ নম্বর)", checked: false },
-              { text: "খ) অনুধাবনমূলক প্রশ্ন (২ নম্বর)", checked: false },
-              { text: "গ) প্রয়োগমূলক প্রশ্ন (৩ নম্বর)", checked: false },
-              { text: "ঘ) উচ্চতর দক্ষতামূলক প্রশ্ন (৪ নম্বর)", checked: false },
+              { text: "উদ্দীপকের সাথে উত্তর সঠিকভাবে মিলিয়েছি", checked: false },
+              { text: "প্রয়োজনীয় একক ও চিত্র যুক্ত করেছি", checked: false },
+              { text: "সময়ের মধ্যে লেখা শেষ করতে পেরেছি", checked: false },
             ],
-          },
-          { fontSize: 14 },
-        ),
-        el(56, 480, 682, 178, "table", {
-          kind: "table",
-          hasHeader: true,
-          rows: [
-            ["নং", "MCQ প্রশ্ন", "সঠিক উত্তর", "ব্যাখ্যা"],
-            ["১", "প্রশ্ন লিখুন…", "ক / খ / গ / ঘ", "সংক্ষিপ্ত নোট"],
-            ["২", "প্রশ্ন লিখুন…", "ক / খ / গ / ঘ", "সংক্ষিপ্ত নোট"],
-          ],
-        }),
-      ];
+          }),
+        ];
 
-    case "formula_sheet":
-      return [
-        heading("Formula & Derivation Sheet — সূত্রাবলি", "bn"),
-        el(56, 132, 682, 100, "equation", {
-          kind: "equation",
-          latex: "F = ma \\quad|\\quad v^2 = u^2 + 2as",
-          displayMode: true,
-        }),
-        el(56, 252, 682, 192, "table", {
-          kind: "table",
-          hasHeader: true,
-          rows: [
-            ["Symbol / প্রতীক", "Meaning / অর্থ", "Unit / একক"],
-            ["F", "Force (বল)", "N (Newton)"],
-            ["m", "Mass (ভর)", "kg"],
-            ["a", "Acceleration (ত্বরণ)", "m/s²"],
-          ],
-        }),
-        el(
-          56,
-          464,
-          682,
-          118,
-          "sticky",
-          {
-            kind: "sticky",
-            text: "Note / শর্ত:\n• কখন এই সূত্র প্রযোজ্য এবং বিশেষ টিপস…",
-            lang: "bn",
-          },
-          { stickyColor: "orange", fontSize: 14 },
-        ),
-      ];
+      case "formula_sheet":
+        return [
+          heading("Formula & Derivation Sheet — [Chapter / অধ্যায়]", "bn", "#2563EB"),
+          el(56, 118, 332, 110, "equation", {
+            kind: "equation",
+            latex: "F = ma \\quad\\Rightarrow\\quad a = \\frac{F}{m}",
+            displayMode: true,
+          }),
+          el(56, 118, 332, 110, "equation", {
+            kind: "equation",
+            latex: "v^2 = u^2 + 2as",
+            displayMode: true,
+          }).x === 56
+            ? el(406, 118, 332, 110, "equation", {
+                kind: "equation",
+                latex: "v^2 = u^2 + 2as",
+                displayMode: true,
+              })
+            : el(406, 118, 332, 110, "equation", {
+                kind: "equation",
+                latex: "s = ut + \\frac{1}{2}at^2",
+                displayMode: true,
+              }),
+          el(56, 244, 682, 240, "table", {
+            kind: "table",
+            hasHeader: true,
+            rows: [
+              ["Symbol / প্রতীক", "Physical Quantity / রাশি", "SI Unit / একক", "Dimension / মাত্রা"],
+              ["F", "[বল / Force]", "N (kg·m/s²)", "[MLT⁻²]"],
+              ["m", "[ভর / Mass]", "kg", "[M]"],
+              ["a", "[ত্বরণ / Acceleration]", "m/s²", "[LT⁻²]"],
+              ["s", "[সরণ / Displacement]", "m", "[L]"],
+            ],
+          }),
+          el(
+            56,
+            500,
+            682,
+            250,
+            "text",
+            {
+              kind: "text",
+              text: "WORKED EXAMPLE / গাণিতিক উদাহরণ:\n\nপ্রশ্ন: [সমস্যাটি এখানে লিখুন…]\nদেওয়া আছে (Given): u = ..., a = ..., t = ...\nসমাধান (Step-by-step):\n১) প্রযোজ্য সূত্র বসিয়ে মান নির্ণয় করুন\n২) সঠিক SI এককসহ চূড়ান্ত উত্তর লিখুন…",
+              lang: "bn",
+            },
+            { fontSize: 14, fontFamily: "bn" },
+          ),
+          el(
+            56,
+            766,
+            682,
+            150,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "CONDITIONS & COMMON MISTAKES (সতর্কতা):\n• [কখন সূত্রটি প্রযোজ্য হবে (যেমন: সমত্বরণ)?]\n• [একক রূপান্তর — যেমন km/h থেকে m/s ভুল করবেন না]",
+              lang: "bn",
+            },
+            { stickyColor: "orange", fontSize: 13 },
+          ),
+        ];
 
-    case "exam_revision":
-      return [
-        heading("Exam Revision Plan — পরীক্ষার প্রস্তুতি", "bn", "#D98324"),
-        el(56, 132, 682, 210, "table", {
-          kind: "table",
-          hasHeader: true,
-          rows: [
-            ["Chapter / অধ্যায়", "Confidence (১-৫)", "Practice Done", "Notes"],
-            ["অধ্যায় ১", "৩ / ৫", "MCQ + CQ", "সূত্র রিভিশন বাকি"],
-            ["অধ্যায় ২", "৪ / ৫", "হ্যাঁ", ""],
-            ["অধ্যায় ৩", "২ / ৫", "না", "আবার পড়তে হবে"],
-          ],
-        }),
-        el(56, 362, 682, 164, "list", {
-          kind: "list",
-          variant: "checklist",
-          items: [
-            { text: "বিগত বছরের বোর্ড প্রশ্ন সমাধান", checked: false },
-            { text: "সব সূত্র এক নজরে রিভিশন", checked: false },
-            { text: "মডেল টেস্ট (সময় ধরে)", checked: false },
-          ],
-        }),
-      ];
+      case "exam_revision":
+        return [
+          heading("Exam Revision Mastery — [Subject / পরীক্ষা]", "bn", "#D98324"),
+          el(56, 118, 682, 270, "table", {
+            kind: "table",
+            hasHeader: true,
+            rows: [
+              ["Chapter / অধ্যায়", "Read Done?", "MCQ/CQ Practice", "Confidence (1-5)", "Focus Needed"],
+              ["[অধ্যায় ১]", "হ্যাঁ / না", "৩০ MCQ + ৩ CQ", "৩ / ৫", "[দুর্বল অংশ]"],
+              ["[অধ্যায় ২]", "হ্যাঁ / না", "২০ MCQ + ২ CQ", "৪ / ৫", "[সূত্র রিভিশন]"],
+              ["[অধ্যায় ৩]", "হ্যাঁ / না", "বাকি আছে", "২ / ৫", "[পুরো অধ্যায়]"],
+              ["[অধ্যায় ৪]", "হ্যাঁ / না", "হ্যাঁ", "৫ / ৫", "[মডেল টেস্ট]"],
+            ],
+          }),
+          el(56, 404, 332, 280, "list", {
+            kind: "list",
+            variant: "checklist",
+            items: [
+              { text: "[বোর্ড প্রশ্ন ২০১৯-২০২৫ সমাধান]", checked: false },
+              { text: "[সব অধ্যায়ের সংজ্ঞা ও পার্থক্য রিভিশন]", checked: false },
+              { text: "[সময় ধরে ২টি পূর্ণাঙ্গ মডেল টেস্ট]", checked: false },
+              { text: "[কঠিন গাণিতিক সমস্যাগুলো আবার করা]", checked: false },
+            ],
+          }),
+          el(
+            406,
+            404,
+            332,
+            280,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "WEAK TOPICS & MISTAKE LOG\n\n• ভুল ১: [যে প্রশ্নে বারবার ভুল হয়]\n• ভুল ২: [যে কনসেপ্ট বুঝতে সমস্যা]\n• সমাধান পরিকল্পনা: [কবে আবার পড়ব]",
+              lang: "bn",
+            },
+            { stickyColor: "pink", fontSize: 13 },
+          ),
+          el(56, 700, 682, 230, "diagram", {
+            kind: "diagram",
+            title: "Spaced Repetition Cycle / রিভিশন চক্র",
+            nodes: [
+              { id: "d1", label: "Day 1: প্রথম পাঠ", x: 18, y: 42, width: 146, height: 54 },
+              { id: "d2", label: "Day 3: প্রশ্ন সমাধান", x: 184, y: 42, width: 148, height: 54 },
+              { id: "d3", label: "Day 7: দ্রুত রিভিশন", x: 352, y: 42, width: 148, height: 54 },
+              { id: "d4", label: "Exam: মক টেস্ট", x: 520, y: 42, width: 144, height: 54 },
+            ],
+            edges: [
+              { from: "d1", to: "d2" },
+              { from: "d2", to: "d3" },
+              { from: "d3", to: "d4" },
+            ],
+          }),
+        ];
 
-    case "lab_report":
-      return [
-        heading("Lab / Practical Report — ব্যবহারিক খাতা", "bn", "#0F766E"),
-        el(
-          56,
-          132,
-          682,
-          112,
-          "sticky",
-          {
-            kind: "sticky",
-            text: "পরীক্ষণের নাম (Aim):\nযন্ত্রপাতি (Apparatus): ",
-            lang: "bn",
-          },
-          { stickyColor: "blue", fontSize: 14 },
-        ),
-        el(56, 264, 682, 188, "table", {
-          kind: "table",
-          hasHeader: true,
-          rows: [
-            ["পর্যবেক্ষণ নং", "পাঠ ১ (Reading 1)", "পাঠ ২ (Reading 2)", "গড় (Mean)"],
-            ["১", "", "", ""],
-            ["২", "", "", ""],
-            ["৩", "", "", ""],
-          ],
-        }),
-        el(
-          56,
-          472,
-          682,
-          118,
-          "sticky",
-          {
-            kind: "sticky",
-            text: "ফলাফল ও সতর্কতা (Result & Precautions):\n• ",
-            lang: "bn",
-          },
-          { stickyColor: "green", fontSize: 14 },
-        ),
-      ];
+      case "lab_report":
+        return [
+          heading("Lab / Practical Experiment Report — [পরীক্ষণ নং]", "bn", "#0F766E"),
+          el(
+            56,
+            118,
+            332,
+            160,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "AIM & HYPOTHESIS (উদ্দেশ্য ও অনুমিতি):\n• উদ্দেশ্য: [পরীক্ষণটির মূল লক্ষ্য লিখুন…]\n• মূল তত্ত্ব / সূত্র: [ব্যবহৃত সমীকরণ…]",
+              lang: "bn",
+            },
+            { stickyColor: "blue", fontSize: 13 },
+          ),
+          el(406, 118, 332, 160, "list", {
+            kind: "list",
+            variant: "checklist",
+            items: [
+              { text: "[যন্ত্রপাতি ১ — স্কেল/মাল্টিমিটার]", checked: false },
+              { text: "[যন্ত্রপাতি ২ — স্টপওয়াচ/বিকার]", checked: false },
+              { text: "[যান্ত্রিক ত্রুটি ও শূন্য দাগ পরীক্ষা]", checked: false },
+            ],
+          }),
+          el(56, 294, 682, 190, "diagram", {
+            kind: "diagram",
+            title: "Procedure Flow / কাজের ধারা",
+            nodes: [
+              { id: "p1", label: "১. যন্ত্র সেটআপ", x: 24, y: 36, width: 170, height: 54 },
+              { id: "p2", label: "২. পাঠ গ্রহণ (৩ বার)", x: 248, y: 36, width: 186, height: 54 },
+              { id: "p3", label: "৩. হিসাব ও গ্রাফ", x: 486, y: 36, width: 170, height: 54 },
+            ],
+            edges: [
+              { from: "p1", to: "p2" },
+              { from: "p2", to: "p3" },
+            ],
+          }),
+          el(56, 500, 682, 220, "table", {
+            kind: "table",
+            hasHeader: true,
+            rows: [
+              ["পর্যবেক্ষণ", "পাঠ ১ (Reading 1)", "পাঠ ২ (Reading 2)", "গড় (Mean)", "Calculated Value"],
+              ["১", "[মান]", "[মান]", "[গড়]", "[ফলাফল]"],
+              ["২", "[মান]", "[মান]", "[গড়]", "[ফলাফল]"],
+              ["৩", "[মান]", "[মান]", "[গড়]", "[ফলাফল]"],
+            ],
+          }),
+          el(
+            56,
+            736,
+            682,
+            170,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "RESULT & ERROR ANALYSIS (ফলাফল ও সতর্কতা):\n• প্রাপ্ত ফলাফল: [চূড়ান্ত মান ও শতকরা ত্রুটি %]\n• প্রধান সতর্কতা: [পাঠ নেওয়ার সময় কোন বিষয় খেয়াল রাখতে হবে…]",
+              lang: "bn",
+            },
+            { stickyColor: "green", fontSize: 13 },
+          ),
+        ];
 
-    case "lesson_plan":
-      return [
-        heading("Teacher Lesson Plan — পাঠ পরিকল্পনা", "bn", "#0F766E"),
-        el(
-          56,
-          132,
-          682,
-          112,
-          "sticky",
-          {
-            kind: "sticky",
-            text: "Class / শ্রেণি:   |   Subject / বিষয়:   |   Duration: ৪৫ মিনিট\nশিখনফল (Learning Objectives): এই ক্লাস শেষে শিক্ষার্থীরা…",
-            lang: "bn",
-          },
-          { stickyColor: "yellow", fontSize: 14 },
-        ),
-        el(56, 264, 682, 196, "table", {
-          kind: "table",
-          hasHeader: true,
-          rows: [
-            ["সময়", "ধাপ (Stage)", "শিক্ষকের কার্যক্রম", "উপকরণ"],
-            ["০-৫ মি.", "পূর্বজ্ঞান যাচাই", "প্রশ্নোত্তর ও ভূমিকা", "বোর্ড"],
-            ["৫-৩০ মি.", "মূল আলোচনা", "উদাহরণসহ ব্যাখ্যা", "ডায়াগ্রাম / স্লাইড"],
-            ["৩০-৪৫ মি.", "মূল্যায়ন ও বাড়ির কাজ", "কুইজ / অনুশীলনী", "ওয়ার্কশিট"],
-          ],
-        }),
-        el(56, 480, 682, 136, "list", {
-          kind: "list",
-          variant: "checklist",
-          items: [
-            { text: "প্রয়োজনীয় হ্যান্ডআউট বা প্রশ্ন প্রস্তুত", checked: false },
-            { text: "বাড়ির কাজ (Homework) নির্ধারণ", checked: false },
-          ],
-        }),
-      ];
+      case "lesson_plan":
+        return [
+          heading("Teacher Lesson Plan — [শ্রেণি ও বিষয়]", "bn", "#0F766E"),
+          el(
+            56,
+            118,
+            216,
+            150,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "CLASS META\n• Class / শ্রেণি: [যেমন ৯ম]\n• Subject: [বিষয়]\n• Duration: ৪৫ মিনিট\n• Date: [তারিখ]",
+              lang: "bn",
+            },
+            { stickyColor: "yellow", fontSize: 13 },
+          ),
+          el(
+            289,
+            118,
+            216,
+            150,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "LEARNING OUTCOMES\nএই পাঠ শেষে শিক্ষার্থীরা:\n• [শিখনফল ১…]\n• [শিখনফল ২…]",
+              lang: "bn",
+            },
+            { stickyColor: "green", fontSize: 13 },
+          ),
+          el(
+            522,
+            118,
+            216,
+            150,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "TEACHING AIDS\n• [বোর্ড ও মার্কার]\n• [মডেল / স্লাইড]\n• [প্রিন্টেড ওয়ার্কশিট]",
+              lang: "bn",
+            },
+            { stickyColor: "blue", fontSize: 13 },
+          ),
+          el(56, 284, 682, 260, "table", {
+            kind: "table",
+            hasHeader: true,
+            rows: [
+              ["সময়", "ধাপ (Stage)", "শিক্ষকের কার্যক্রম", "শিক্ষার্থীর কাজ", "উপকরণ"],
+              ["০-৫ মি.", "পূর্বজ্ঞান যাচাই", "[প্রশ্নোত্তর দিয়ে শুরু]", "উত্তর দেওয়া", "বোর্ড"],
+              ["৫-২০ মি.", "মূল ধারণা ব্যাখ্যা", "[উদাহরণসহ আলোচনা]", "নোট নেওয়া", "ডায়াগ্রাম"],
+              ["২০-৩৫ মি.", "দলীয় অনুশীলন", "[সমস্যা দেওয়া ও তদারকি]", "দলে সমাধান", "ওয়ার্কশিট"],
+              ["৩৫-৪৫ মি.", "মূল্যায়ন ও সমাপ্তি", "[সংক্ষিপ্ত কুইজ ও সারসংক্ষেপ]", "প্রশ্ন করা", "কুইজ"],
+            ],
+          }),
+          el(
+            56,
+            560,
+            332,
+            230,
+            "text",
+            {
+              kind: "text",
+              text: "BOARD EXAMPLES / CLASS ACTIVITY:\n\n১) [বোর্ডে লেখার মূল উদাহরণ বা চিত্র]\n২) [শিক্ষার্থীদের দিয়ে করানোর কাজ]\n৩) [কঠিন অংশের সহজ ব্যাখ্যা]",
+              lang: "bn",
+            },
+            { fontSize: 14, fontFamily: "bn" },
+          ),
+          el(406, 560, 332, 230, "list", {
+            kind: "list",
+            variant: "ordered",
+            items: [
+              { text: "বাড়ির কাজ ১: [পাঠ্যবই অনুশীলনী প্রশ্ন নং…]" },
+              { text: "বাড়ির কাজ ২: [একটি সৃজনশীল প্রশ্ন সমাধান]" },
+              { text: "জমা দেওয়ার তারিখ: [আগামী ক্লাসে]" },
+            ],
+          }),
+          el(
+            56,
+            806,
+            682,
+            130,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "POST-CLASS TEACHER REFLECTION (ক্লাস পরবর্তী নোট):\n• কোন অংশ শিক্ষার্থীরা ভালো বুঝেছে? আগামী ক্লাসে কী পুনরালোচনা করতে হবে?",
+              lang: "bn",
+            },
+            { stickyColor: "purple", fontSize: 13 },
+          ),
+        ];
 
-    case "grading_rubric":
-      return [
-        heading("Grading Rubric — মূল্যায়ন ছক", "bn", "#7C3AED"),
-        el(56, 132, 682, 236, "table", {
-          kind: "table",
-          hasHeader: true,
-          rows: [
-            ["Criteria / মানদণ্ড", "Excellent (Full)", "Good (75%)", "Needs Work (50%)"],
-            ["Concept Clarity / ধারণা", "স্পষ্ট ও নির্ভুল", "মোটামুটি সঠিক", "অস্পষ্ট"],
-            ["Presentation / উপস্থাপনা", "গোছানো ও চিত্রসহ", "পরিচ্ছন্ন", "অগোছালো"],
-            ["Examples / উদাহরণ", "সঠিক ও প্রাসঙ্গিক", "১টি উদাহরণ", "উদাহরণ নেই"],
-          ],
-        }),
-        el(
-          56,
-          388,
-          682,
-          120,
-          "sticky",
-          {
-            kind: "sticky",
-            text: "Teacher Feedback / মন্তব্য:\n• ভালো দিক:\n• উন্নতির জায়গা:",
-            lang: "bn",
-          },
-          { stickyColor: "purple", fontSize: 14 },
-        ),
-      ];
+      case "grading_rubric":
+        return [
+          heading("Grading & Assessment Rubric — [অ্যাসাইনমেন্ট/প্রজেক্ট]", "bn", "#7C3AED"),
+          el(
+            56,
+            118,
+            682,
+            92,
+            "text",
+            {
+              kind: "text",
+              text: "ASSESSMENT CRITERIA & SCALE:   Total Marks: [১০০]   |   Student / Group: [নাম]   |   Pass Mark: [৪০%]",
+              lang: "bn",
+            },
+            { fontSize: 15, fontFamily: "bn" },
+          ),
+          el(56, 226, 682, 320, "table", {
+            kind: "table",
+            hasHeader: true,
+            rows: [
+              ["Criteria / মানদণ্ড", "Weight", "Excellent (90-100%)", "Good (70-89%)", "Needs Work (<70%)", "Score"],
+              ["[মূল ধারণা ও সঠিকতা]", "40%", "সম্পূর্ণ নির্ভুল ও গভীর", "মোটামুটি সঠিক", "ভুল বা অস্পষ্ট", "__ / 40"],
+              ["[উপস্থাপনা ও গঠন]", "25%", "সুন্দর, পরিচ্ছন্ন ও চিত্রসহ", "গোছানো", "অগোছালো", "__ / 25"],
+              ["[বাস্তব উদাহরণ ও ব্যাখ্যা]", "20%", "প্রাসঙ্গিক ও মৌলিক", "১টি সাধারণ উদাহরণ", "উদাহরণ নেই", "__ / 20"],
+              ["[সময়মতো জমা ও পরিপূর্ণতা]", "15%", "সব অংশ সম্পূর্ণ", "সামান্য বাকি", "অসম্পূর্ণ", "__ / 15"],
+            ],
+          }),
+          el(
+            56,
+            562,
+            216,
+            220,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "STRENGTHS (ভালো দিক)\n\n• [১ম ভালো দিক লিখুন]\n• [২য় ভালো দিক লিখুন]",
+              lang: "bn",
+            },
+            { stickyColor: "green", fontSize: 13 },
+          ),
+          el(
+            289,
+            562,
+            216,
+            220,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "AREAS TO IMPROVE\n\n• [যে অংশে উন্নতি দরকার]\n• [পুনরায় দেখার বিষয়]",
+              lang: "bn",
+            },
+            { stickyColor: "orange", fontSize: 13 },
+          ),
+          el(
+            522,
+            562,
+            216,
+            220,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "FINAL SCORE & GRADE\n\nTotal:  ___ / 100\nGrade: [A+ / A / B]\nTeacher Sign: _____",
+              lang: "bn",
+            },
+            { stickyColor: "purple", fontSize: 13 },
+          ),
+          el(56, 798, 682, 140, "list", {
+            kind: "list",
+            variant: "checklist",
+            items: [
+              { text: "সবগুলো মানদণ্ড অনুযায়ী নম্বর যোগ যাচাই করা হয়েছে", checked: false },
+              { text: "শিক্ষার্থীকে মৌখিক/লিখিত ফিডব্যাক দেওয়া হয়েছে", checked: false },
+            ],
+          }),
+        ];
 
-    case "assignment_sheet":
-      return [
-        heading("Assignment / Homework Brief", "bn", "#2563EB"),
-        el(
-          56,
-          132,
-          682,
-          120,
-          "sticky",
-          {
-            kind: "sticky",
-            text: "Submission Deadline / জমা দেওয়ার তারিখ:\nনির্দেশনা (Instructions): পরিষ্কারভাবে সমাধান করে জমা দিতে হবে।",
-            lang: "bn",
-          },
-          { stickyColor: "blue", fontSize: 14 },
-        ),
-        el(56, 284, 682, 180, "list", {
-          kind: "list",
-          variant: "ordered",
-          items: [
-            { text: "প্রথম প্রশ্ন / কাজ এখানে লিখুন…" },
-            { text: "দ্বিতীয় প্রশ্ন / কাজ এখানে লিখুন…" },
-            { text: "তৃতীয় প্রশ্ন / কাজ এখানে লিখুন…" },
-          ],
-        }),
-      ];
+      case "assignment_sheet":
+        return [
+          heading("Worksheet & Homework Sheet — [অধ্যায় / টপিক]", "bn", "#2563EB"),
+          el(
+            56,
+            118,
+            682,
+            112,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "INSTRUCTIONS & DEADLINE (নির্দেশনা ও জমার সময়):\n• জমা দেওয়ার শেষ তারিখ: [তারিখ লিখুন]   |   পূর্ণমান: [২০ নম্বর]\n• নির্দেশনা: [প্রতিটি প্রশ্নের উত্তর পরিষ্কারভাবে ও প্রয়োজনীয় চিত্রসহ লিখুন…]",
+              lang: "bn",
+            },
+            { stickyColor: "blue", fontSize: 13 },
+          ),
+          el(56, 246, 332, 290, "list", {
+            kind: "list",
+            variant: "ordered",
+            items: [
+              { text: "[প্রশ্ন ১: মূল সংজ্ঞা ও উদাহরণ লিখুন…]" },
+              { text: "[প্রশ্ন ২: তুলনা বা পার্থক্য ব্যাখ্যা করুন…]" },
+              { text: "[প্রশ্ন ৩: নিচের গাণিতিক সমস্যাটি সমাধান করুন…]" },
+              { text: "[প্রশ্ন ৪: বাস্তব জীবনে এর প্রয়োগ লিখুন…]" },
+            ],
+          }),
+          el(
+            406,
+            246,
+            332,
+            290,
+            "text",
+            {
+              kind: "text",
+              text: "WORK SPACE / DRAFT ANSWER AREA:\n\n[শিক্ষার্থী এখানে খসড়া সমাধান, সূত্র বা গুরুত্বপূর্ণ পয়েন্ট নোট করবে…]\n\n• Step 1:\n• Step 2:\n• Answer:",
+              lang: "bn",
+            },
+            { fontSize: 14, fontFamily: "bn" },
+          ),
+          el(56, 552, 682, 220, "table", {
+            kind: "table",
+            hasHeader: true,
+            rows: [
+              ["Question / প্রশ্ন", "Max Marks", "Student Self-Check", "Marks Awarded"],
+              ["প্রশ্ন ১", "৫", "[সমাপ্ত / বাকি]", ""],
+              ["প্রশ্ন ২", "৫", "[সমাপ্ত / বাকি]", ""],
+              ["প্রশ্ন ৩ ও ৪", "১০", "[সমাপ্ত / বাকি]", ""],
+            ],
+          }),
+          el(
+            56,
+            788,
+            682,
+            130,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "TEACHER COMMENT & DOUBTS (শিক্ষকের মন্তব্য / ছাত্রের প্রশ্ন):\n• [এখানে শিক্ষার্থীর কোনো প্রশ্ন থাকলে বা শিক্ষকের মন্তব্য লিখুন…]",
+              lang: "bn",
+            },
+            { stickyColor: "yellow", fontSize: 13 },
+          ),
+        ];
 
-    case "kanban_board":
-      return [
-        heading("Kanban Sprint Board — প্রজেক্ট বোর্ড", "bn"),
-        el(
-          56,
-          132,
-          216,
-          240,
-          "sticky",
-          {
-            kind: "sticky",
-            text: "TO DO / করণীয়\n\n• Task 1\n• Task 2\n• Task 3",
-            lang: "bn",
-          },
-          { stickyColor: "yellow", fontSize: 14 },
-        ),
-        el(
-          289,
-          132,
-          216,
-          240,
-          "sticky",
-          {
-            kind: "sticky",
-            text: "IN PROGRESS / চলমান\n\n• Active task 1\n• Review item",
-            lang: "bn",
-          },
-          { stickyColor: "blue", fontSize: 14 },
-        ),
-        el(
-          522,
-          132,
-          216,
-          240,
-          "sticky",
-          {
-            kind: "sticky",
-            text: "DONE / সম্পন্ন\n\n• Completed task 1\n• Verified milestone",
-            lang: "bn",
-          },
-          { stickyColor: "green", fontSize: 14 },
-        ),
-        el(56, 392, 682, 140, "list", {
-          kind: "list",
-          variant: "checklist",
-          items: [
-            { text: "Next milestone check / পরবর্তী ধাপ", checked: false },
-            { text: "Team sync & blocker review", checked: false },
-          ],
-        }),
-      ];
+      case "project_brief":
+        return [
+          heading("Client Project Proposal & Brief — [Project Name]", "bn", "#0F766E"),
+          el(
+            56,
+            118,
+            332,
+            170,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "CLIENT & PROBLEM STATEMENT\n• Client: [ক্লায়েন্ট / কোম্পানি নাম]\n• Objective: [মূল সমস্যা ও সমাধান লক্ষ্য]\n• Target Users: [টার্গেট অডিয়েন্স]",
+              lang: "bn",
+            },
+            { stickyColor: "yellow", fontSize: 13 },
+          ),
+          el(406, 118, 332, 170, "list", {
+            kind: "list",
+            variant: "checklist",
+            items: [
+              { text: "Deliverable 1: [UI/UX ও ওয়্যারফ্রেম ডিজাইন]", checked: false },
+              { text: "Deliverable 2: [ডেভেলপমেন্ট ও API ইন্টিগ্রেশন]", checked: false },
+              { text: "Deliverable 3: [টেস্টিং ও লাইভ ডেপ্লয়মেন্ট]", checked: false },
+            ],
+          }),
+          el(56, 304, 682, 200, "diagram", {
+            kind: "diagram",
+            title: "Project Delivery Workflow / কাজের ধাপ",
+            nodes: [
+              { id: "ph1", label: "১. Discovery", x: 18, y: 42, width: 146, height: 54 },
+              { id: "ph2", label: "২. Design", x: 184, y: 42, width: 146, height: 54 },
+              { id: "ph3", label: "৩. Build & QA", x: 350, y: 42, width: 150, height: 54 },
+              { id: "ph4", label: "৪. Launch", x: 520, y: 42, width: 144, height: 54 },
+            ],
+            edges: [
+              { from: "ph1", to: "ph2" },
+              { from: "ph2", to: "ph3" },
+              { from: "ph3", to: "ph4" },
+            ],
+          }),
+          el(56, 520, 682, 240, "table", {
+            kind: "table",
+            hasHeader: true,
+            rows: [
+              ["Milestone / ধাপ", "Deliverables", "Timeline", "Fee / পেমেন্ট"],
+              ["Phase 1: Kickoff & Design", "[Figma / Wireframe]", "[Week 1]", "[৩০% অগ্রিম]"],
+              ["Phase 2: Core Build", "[Working Staging App]", "[Week 2-3]", "[৪০% মিড]"],
+              ["Phase 3: Handover & Launch", "[Live Domain + Docs]", "[Week 4]", "[৩০% ফাইনাল]"],
+            ],
+          }),
+          el(
+            56,
+            776,
+            682,
+            140,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "SCOPE BOUNDARIES & APPROVAL:\n• Out of scope: [যা এই বাজেটের বাইরে]\n• Client Approval & Date: ________________________",
+              lang: "bn",
+            },
+            { stickyColor: "green", fontSize: 13 },
+          ),
+        ];
 
-    case "weekly_planner":
-      return [
-        heading("Weekly Planner — সাপ্তাহিক পরিকল্পনা", "bn", "#2563EB"),
-        el(56, 132, 682, 272, "table", {
-          kind: "table",
-          hasHeader: true,
-          rows: [
-            ["Day / বার", "Morning / সকাল", "Afternoon / বিকাল", "Evening / সন্ধ্যা"],
-            ["রবি / Sun", "", "", ""],
-            ["সোম / Mon", "", "", ""],
-            ["মঙ্গল / Tue", "", "", ""],
-            ["বুধ / Wed", "", "", ""],
-            ["বৃহঃ / Thu", "", "", ""],
-          ],
-        }),
-        el(56, 424, 682, 152, "list", {
-          kind: "list",
-          variant: "checklist",
-          items: [
-            { text: "Top Priority 1 / সপ্তাহের প্রধান লক্ষ্য ১", checked: false },
-            { text: "Top Priority 2 / প্রধান লক্ষ্য ২", checked: false },
-            { text: "Weekly Review / সপ্তাহ শেষে পর্যালোচনা", checked: false },
-          ],
-        }),
-      ];
+      case "campaign_planner":
+        return [
+          heading("Marketing & Ads Campaign Planner — [Product / Brand]", "bn", "#2563EB"),
+          el(
+            56,
+            118,
+            216,
+            170,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "TARGET AUDIENCE\n• Age / Location: [১৮-৩৫, ঢাকা/সারাদেশ]\n• Interests: [আগ্রহ ও আচরণ]\n• Core Pain Point: [সমস্যা]",
+              lang: "bn",
+            },
+            { stickyColor: "blue", fontSize: 13 },
+          ),
+          el(
+            289,
+            118,
+            216,
+            170,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "HOOK & MAIN OFFER\n• Hook (3 sec): [প্রথম আকর্ষণ]\n• Offer: [যেমন ২০% ছাড় / ফ্রি ডেলিভারি]\n• Urgency: [সীমিত সময়]",
+              lang: "bn",
+            },
+            { stickyColor: "orange", fontSize: 13 },
+          ),
+          el(
+            522,
+            118,
+            216,
+            170,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "CONVERSION FUNNEL\n• Ad -> [Landing Page]\n• Primary CTA: [Order Now / অর্ডার করুন]\n• Pixel / CAPI: Active",
+              lang: "bn",
+            },
+            { stickyColor: "green", fontSize: 13 },
+          ),
+          el(
+            56,
+            304,
+            332,
+            230,
+            "text",
+            {
+              kind: "text",
+              text: "PRIMARY AD COPY & SCRIPT:\n\nHeadline: [আকর্ষণীয় শিরোনাম লিখুন…]\nBody: [সমস্যা -> সমাধান -> পণ্যের ২টি প্রধান সুবিধা -> কল টু অ্যাকশন…]\nVisual Cue: [ভিডিও বা ছবিতে কী দেখাবে]",
+              lang: "bn",
+            },
+            { fontSize: 14, fontFamily: "bn" },
+          ),
+          el(406, 304, 332, 230, "list", {
+            kind: "list",
+            variant: "checklist",
+            items: [
+              { text: "Landing Page 3 সেকেন্ডের নিচে লোড হয়", checked: false },
+              { text: "Meta Pixel / Purchase Event ভেরিফায়েড", checked: false },
+              { text: "মোবাইলে অর্ডার ফর্ম ও ক্যাশ-অন-ডেলিভারি স্পষ্ট", checked: false },
+              { text: "৩টি ভিন্ন ক্রিয়েটিভ (Video/Static) রেডি", checked: false },
+            ],
+          }),
+          el(56, 550, 682, 250, "table", {
+            kind: "table",
+            hasHeader: true,
+            rows: [
+              ["Ad Set / Channel", "Audience Type", "Daily Budget", "Target CPA", "Target ROAS"],
+              ["Ad Set 1: Broad", "[Broad + Open Targeting]", "[$20 / ৳২৪০০]", "[৳১৮০]", "[3.5x]"],
+              ["Ad Set 2: Interest", "[Stacked Niche Interests]", "[$15 / ৳১৮০০]", "[৳১৬০]", "[4.0x]"],
+              ["Ad Set 3: Retargeting", "[7-Day Viewers & Cart]", "[$10 / ৳১২০০]", "[৳৯০]", "[6.0x]"],
+            ],
+          }),
+          el(
+            56,
+            816,
+            682,
+            130,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "A/B TEST & OPTIMIZATION LOG:\n• Winner Creative: [কোড লিখুন]   |   Action after 72h: [Scale +20% / Pause weak ad sets]",
+              lang: "bn",
+            },
+            { stickyColor: "purple", fontSize: 13 },
+          ),
+        ];
 
-    case "meeting_summary":
-      return [
-        heading("Meeting / Lecture Summary", "bn"),
-        el(56, 132, 682, 172, "table", {
-          kind: "table",
-          hasHeader: true,
-          rows: [
-            ["Topic / বিষয়", "Key Decision / মূল সিদ্ধান্ত", "Owner / দায়িত্ব"],
-            ["Agenda 1", "Summary note…", "Name"],
-            ["Agenda 2", "Summary note…", "Name"],
-          ],
-        }),
-        el(56, 324, 682, 160, "list", {
-          kind: "list",
-          variant: "checklist",
-          items: [
-            { text: "Action item 1 — করণীয় কাজ ১", checked: false },
-            { text: "Action item 2 — করণীয় কাজ ২", checked: false },
-            { text: "Follow-up date নির্ধারণ", checked: false },
-          ],
-        }),
-      ];
+      case "invoice_quote":
+        return [
+          heading("INVOICE / QUOTATION — #[INV-2026-001]", "en", "#1B1712"),
+          el(
+            56,
+            118,
+            332,
+            140,
+            "text",
+            {
+              kind: "text",
+              text: "FROM (Vendor / আপনার তথ্য):\n[Your Name / Studio Name]\nPhone: [+880 1XXX-XXXXXX]\nEmail: [you@example.com]\nAddress: [Dhaka, Bangladesh]",
+              lang: "bn",
+            },
+            { fontSize: 13, fontFamily: "bn" },
+          ),
+          el(
+            406,
+            118,
+            332,
+            140,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "BILL TO (ক্লায়েন্ট তথ্য):\n[Client / Company Name]\nPhone / Email: [যোগাযোগ]\nIssue Date: [তারিখ]  |  Due Date: [তারিখ]",
+              lang: "bn",
+            },
+            { stickyColor: "blue", fontSize: 13 },
+          ),
+          el(56, 274, 682, 320, "table", {
+            kind: "table",
+            hasHeader: true,
+            rows: [
+              ["#", "Item / Service Description", "Qty", "Unit Price", "Total"],
+              ["1", "[সার্ভিস বা পণ্যের বিবরণ ১]", "1", "[৳১০,০০০]", "[৳১০,০০০]"],
+              ["2", "[সার্ভিস বা পণ্যের বিবরণ ২]", "1", "[৳৫,০০০]", "[৳৫,০০০]"],
+              ["3", "[অতিরিক্ত ফিচার / মেইনটেন্যান্স]", "1", "[৳২,০০০]", "[৳২,০০০]"],
+              ["", "Discount / Advance Paid", "", "-", "[৳০]"],
+              ["", "NET PAYABLE TOTAL", "", "", "[৳১৭,০০০]"],
+            ],
+          }),
+          el(
+            56,
+            610,
+            332,
+            170,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "PAYMENT DETAILS (পেমেন্ট মাধ্যম):\n• bKash / Nagad Personal: [01XXXXXXXXX]\n• Bank A/C: [Bank Name, Branch, A/C No]\n• Reference: [INV-2026-001]",
+              lang: "bn",
+            },
+            { stickyColor: "yellow", fontSize: 13 },
+          ),
+          el(406, 610, 332, 170, "list", {
+            kind: "list",
+            variant: "checklist",
+            items: [
+              { text: "Advance / Booking Paid (৫০%)", checked: false },
+              { text: "Work Delivered & Reviewed", checked: false },
+              { text: "Final Balance Settled & Receipt Sent", checked: false },
+            ],
+          }),
+          el(
+            56,
+            796,
+            682,
+            100,
+            "text",
+            {
+              kind: "text",
+              text: "TERMS & AUTHORIZED SIGNATURE:\n• ধন্যবাদ আপনার ব্যবসার জন্য। পেমেন্ট সংক্রান্ত কোনো প্রশ্ন থাকলে সরাসরি যোগাযোগ করুন।   Signature: ________________",
+              lang: "bn",
+            },
+            { fontSize: 13, fontFamily: "bn" },
+          ),
+        ];
 
-    case "goal_okr":
-      return [
-        heading("Goal & Milestone Tracker — লক্ষ্য নির্ধারণ", "bn", "#0F766E"),
-        el(
-          56,
-          132,
-          682,
-          104,
-          "sticky",
-          {
-            kind: "sticky",
-            text: "Main Objective / মূল লক্ষ্য:\nএই মাসে বা সেমিস্টারে আমি কী অর্জন করতে চাই…",
-            lang: "bn",
-          },
-          { stickyColor: "green", fontSize: 14 },
-        ),
-        el(56, 256, 682, 196, "table", {
-          kind: "table",
-          hasHeader: true,
-          rows: [
-            ["Key Result / মাইলফলক", "Target / লক্ষ্য", "Progress", "Due Date"],
-            ["ধাপ ১", "১০০%", "০%", ""],
-            ["ধাপ ২", "১০০%", "০%", ""],
-            ["ধাপ ৩", "১০০%", "০%", ""],
-          ],
-        }),
-      ];
+      case "meeting_summary":
+        return [
+          heading("Meeting & Action Summary — [মিটিং বিষয়]", "bn", "#0F766E"),
+          el(
+            56,
+            118,
+            682,
+            100,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "DATE: [তারিখ ও সময়]   |   HOST: [পরিচালক]   |   ATTENDEES: [উপস্থিত সদস্যগণ]\nMEETING GOAL: [এই মিটিংয়ের মূল লক্ষ্য কী?]",
+              lang: "bn",
+            },
+            { stickyColor: "yellow", fontSize: 13 },
+          ),
+          el(56, 234, 332, 260, "list", {
+            kind: "list",
+            variant: "bullet",
+            items: [
+              { text: "[আলোচ্য বিষয় ১ — মূল আপডেট লিখুন]" },
+              { text: "[আলোচ্য বিষয় ২ — সমস্যা বা বাধা]" },
+              { text: "[আলোচ্য বিষয় ৩ — ক্লায়েন্ট/টিম ফিডব্যাক]" },
+              { text: "[আলোচ্য বিষয় ৪ — বাজেট বা সময়সীমা]" },
+            ],
+          }),
+          el(
+            406,
+            234,
+            332,
+            260,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "KEY DECISIONS AGREED (চূড়ান্ত সিদ্ধান্তসমূহ):\n\n1. [সিদ্ধান্ত ১ লিখুন…]\n\n2. [সিদ্ধান্ত ২ লিখুন…]\n\n3. [পরবর্তী মিটিংয়ের তারিখ…]",
+              lang: "bn",
+            },
+            { stickyColor: "green", fontSize: 13 },
+          ),
+          el(56, 510, 682, 250, "table", {
+            kind: "table",
+            hasHeader: true,
+            rows: [
+              ["Action Item / করণীয় কাজ", "Owner / দায়িত্বশীল", "Deadline", "Priority"],
+              ["[টাস্ক ১ লিখুন]", "[নাম]", "[তারিখ]", "High"],
+              ["[টাস্ক ২ লিখুন]", "[নাম]", "[তারিখ]", "Medium"],
+              ["[টাস্ক ৩ লিখুন]", "[নাম]", "[তারিখ]", "Normal"],
+            ],
+          }),
+          el(56, 776, 682, 140, "list", {
+            kind: "list",
+            variant: "checklist",
+            items: [
+              { text: "মিটিং সামারি সব সদস্যকে শেয়ার করা হয়েছে", checked: false },
+              { text: "পরবর্তী ফলো-আপ ক্যালেন্ডারে যুক্ত করা হয়েছে", checked: false },
+            ],
+          }),
+        ];
 
-    case "swot_grid":
-      return [
-        heading("SWOT Analysis — সবলতা ও দুর্বলতা বিশ্লেষণ", "bn"),
-        el(
-          56,
-          132,
-          332,
-          200,
-          "sticky",
-          { kind: "sticky", text: "Strengths (সবলতা)\n\n• \n• ", lang: "bn" },
-          { stickyColor: "green", fontSize: 14 },
-        ),
-        el(
-          406,
-          132,
-          332,
-          200,
-          "sticky",
-          { kind: "sticky", text: "Weaknesses (দুর্বলতা)\n\n• \n• ", lang: "bn" },
-          { stickyColor: "orange", fontSize: 14 },
-        ),
-        el(
-          56,
-          350,
-          332,
-          200,
-          "sticky",
-          { kind: "sticky", text: "Opportunities (সুযোগ)\n\n• \n• ", lang: "bn" },
-          { stickyColor: "blue", fontSize: 14 },
-        ),
-        el(
-          406,
-          350,
-          332,
-          200,
-          "sticky",
-          { kind: "sticky", text: "Threats (ঝুঁকি)\n\n• \n• ", lang: "bn" },
-          { stickyColor: "pink", fontSize: 14 },
-        ),
-      ];
+      case "kanban_board":
+        return [
+          heading("Kanban Sprint Board — [প্রজেক্ট / Sprint #]", "bn", "#2563EB"),
+          el(
+            56,
+            118,
+            216,
+            360,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "TO DO / করণীয়\n\n• [টাস্ক ১ — অগ্রাধিকার]\n• [টাস্ক ২]\n• [টাস্ক ৩]\n• [টাস্ক ৪]\n• [টাস্ক ৫]",
+              lang: "bn",
+            },
+            { stickyColor: "yellow", fontSize: 13 },
+          ),
+          el(
+            289,
+            118,
+            216,
+            360,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "IN PROGRESS / চলমান\n\n• [বর্তমানে চলছে ১]\n  Owner: [নাম]\n\n• [রিভিউ পর্যায়ে ১]\n  Owner: [নাম]",
+              lang: "bn",
+            },
+            { stickyColor: "blue", fontSize: 13 },
+          ),
+          el(
+            522,
+            118,
+            216,
+            360,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "DONE / সম্পন্ন ✓\n\n• [শেষ হওয়া কাজ ১]\n• [শেষ হওয়া কাজ ২]\n• [ভেরিফায়েড টাস্ক]",
+              lang: "bn",
+            },
+            { stickyColor: "green", fontSize: 13 },
+          ),
+          el(56, 494, 332, 220, "list", {
+            kind: "list",
+            variant: "checklist",
+            items: [
+              { text: "সব কাজ রিভিউ ও টেস্ট সম্পন্ন", checked: false },
+              { text: "ডকুমেন্টেশন আপডেট করা হয়েছে", checked: false },
+              { text: "স্প্রিন্ট ডেমো / রিপোর্ট রেডি", checked: false },
+            ],
+          }),
+          el(
+            406,
+            494,
+            332,
+            220,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "BLOCKERS & RISKS (বাধা ও সমাধান):\n• Blocker 1: [আটকে থাকা বিষয়]\n• Needed From: [কার সাহায্য দরকার]",
+              lang: "bn",
+            },
+            { stickyColor: "pink", fontSize: 13 },
+          ),
+          el(56, 730, 682, 210, "table", {
+            kind: "table",
+            hasHeader: true,
+            rows: [
+              ["Member / সদস্য", "Focus Today / আজকের কাজ", "ETA", "Status"],
+              ["[নাম ১]", "[টাস্ক লিখুন]", "[আজ বিকাল]", "On Track"],
+              ["[নাম ২]", "[টাস্ক লিখুন]", "[আগামীকাল]", "Needs Review"],
+            ],
+          }),
+        ];
 
-    case "comparison_matrix":
-      return [
-        heading("Comparison Matrix — তুলনামূলক ছক", "bn"),
-        el(56, 132, 682, 220, "table", {
-          kind: "table",
-          hasHeader: true,
-          rows: [
-            ["Criteria / মানদণ্ড", "Option A / বিকল্প ক", "Option B / বিকল্প খ"],
-            ["Cost / খরচ", "", ""],
-            ["Speed / গতি", "", ""],
-            ["Pros / সুবিধা", "", ""],
-            ["Cons / অসুবিধা", "", ""],
-          ],
-        }),
-        el(
-          56,
-          372,
-          682,
-          118,
-          "sticky",
-          {
-            kind: "sticky",
-            text: "Final Verdict / চূড়ান্ত সিদ্ধান্ত:\nকোন অপশনটি সেরা এবং কেন…",
-            lang: "bn",
-          },
-          { stickyColor: "purple", fontSize: 14 },
-        ),
-      ];
+      case "weekly_planner":
+        return [
+          heading("7-Day Weekly Planner — [সপ্তাহ / তারিখ]", "bn", "#2563EB"),
+          el(
+            56,
+            118,
+            682,
+            96,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "WEEKLY THEME / মূল লক্ষ্য: [এই সপ্তাহে সবচেয়ে বড় কী অর্জন করতে চান?]\nTOP METRIC: [সফলতা মাপার মাপকাঠি]",
+              lang: "bn",
+            },
+            { stickyColor: "blue", fontSize: 13 },
+          ),
+          el(56, 230, 682, 390, "table", {
+            kind: "table",
+            hasHeader: true,
+            rows: [
+              ["Day / বার", "Morning / সকাল (Deep Work)", "Afternoon / বিকাল (Meetings/Tasks)", "Evening / সন্ধ্যা (Review/Life)"],
+              ["রবি / Sun", "[মূল কাজ ১]", "[মিটিং / ফলো-আপ]", "[পড়া / ব্যায়াম]"],
+              ["সোম / Mon", "[মূল কাজ ২]", "[প্রজেক্ট কাজ]", "[রিভিশন]"],
+              ["মঙ্গল / Tue", "[মূল কাজ ৩]", "[টিম সিঙ্ক]", "[হালকা কাজ]"],
+              ["বুধ / Wed", "[মিড-উইক পুশ]", "[ডেলিভারি]", "[পরিবার / বিশ্রাম]"],
+              ["বৃহঃ / Thu", "[টাস্ক শেষ করা]", "[ক্লায়েন্ট আপডেট]", "[সাপ্তাহিক প্রস্তুতি]"],
+              ["শুক্র / Fri", "[হালকা রুটিন]", "[নামাজ ও পরিবার]", "[পরিকল্পনা]"],
+              ["শনি / Sat", "[স্কিল শেখা]", "[রিভিউ ও প্ল্যানিং]", "[বিশ্রাম]"],
+            ],
+          }),
+          el(56, 636, 332, 220, "list", {
+            kind: "list",
+            variant: "checklist",
+            items: [
+              { text: "Priority 1: [সপ্তাহের ১নং জরুরি কাজ]", checked: false },
+              { text: "Priority 2: [২নং জরুরি কাজ]", checked: false },
+              { text: "Priority 3: [৩নং জরুরি কাজ]", checked: false },
+              { text: "Weekly Inbox Zero & Backup", checked: false },
+            ],
+          }),
+          el(
+            406,
+            636,
+            332,
+            220,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "WEEKLY WINS & REFLECTION:\n• সেরা সাফল্য: [কী ভালো হলো?]\n• পরের সপ্তাহে বদলাব: [কী আরও ভালো করা যায়?]",
+              lang: "bn",
+            },
+            { stickyColor: "green", fontSize: 13 },
+          ),
+        ];
 
-    case "mind_map":
-      return [
-        heading("Concept Mind Map — আইডিয়া ম্যাপ", "bn", "#0F766E"),
-        el(56, 132, 682, 290, "diagram", {
-          kind: "diagram",
-          title: "Central Concept Hub",
-          nodes: [
-            { id: "hub", label: "মূল ধারণা / Core Idea", x: 240, y: 24, width: 180, height: 56 },
-            { id: "b1", label: "শাখা ১ / Branch A", x: 24, y: 140, width: 168, height: 52 },
-            { id: "b2", label: "শাখা ২ / Branch B", x: 246, y: 140, width: 168, height: 52 },
-            { id: "b3", label: "শাখা ৩ / Branch C", x: 468, y: 140, width: 168, height: 52 },
-          ],
-          edges: [
-            { from: "hub", to: "b1" },
-            { from: "hub", to: "b2" },
-            { from: "hub", to: "b3" },
-          ],
-        }),
-      ];
+      case "goal_okr":
+        return [
+          heading("Goal & OKR Execution Roadmap — [Quarter / সাল]", "bn", "#0F766E"),
+          el(
+            56,
+            118,
+            682,
+            100,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "NORTH STAR OBJECTIVE (মূল লক্ষ্য):\n[আগামী ৯০ দিন / সেমিস্টারে আমি কোন বড় ফলাফলটি অর্জন করতে চাই ও কেন?]",
+              lang: "bn",
+            },
+            { stickyColor: "green", fontSize: 14 },
+          ),
+          el(56, 234, 682, 200, "diagram", {
+            kind: "diagram",
+            title: "Milestone Dependency Path / ধাপে ধাপে অগ্রগতি",
+            nodes: [
+              { id: "m1", label: "Month 1: ভিত্তি", x: 24, y: 38, width: 174, height: 54 },
+              { id: "m2", label: "Month 2: গতি ও স্কেল", x: 246, y: 38, width: 186, height: 54 },
+              { id: "m3", label: "Month 3: চূড়ান্ত লক্ষ্য", x: 482, y: 38, width: 174, height: 54 },
+            ],
+            edges: [
+              { from: "m1", to: "m2" },
+              { from: "m2", to: "m3" },
+            ],
+          }),
+          el(56, 450, 682, 240, "table", {
+            kind: "table",
+            hasHeader: true,
+            rows: [
+              ["Key Result (পরিমাপযোগ্য ফলাফল)", "Baseline", "Target", "Current", "Status"],
+              ["KR 1: [যেমন মাসে ৩০টি অর্ডার / ৯০% নম্বর]", "[০]", "[৩০]", "[০]", "In Progress"],
+              ["KR 2: [২য় মাপকাঠি লিখুন]", "[০]", "[১০০%]", "[০%]", "Planned"],
+              ["KR 3: [৩য় মাপকাঠি লিখুন]", "[০]", "[১০]", "[০]", "Planned"],
+            ],
+          }),
+          el(56, 706, 332, 200, "list", {
+            kind: "list",
+            variant: "checklist",
+            items: [
+              { text: "প্রতি শুক্রবার ১৫ মিনিট KR স্কোর আপডেট", checked: false },
+              { text: "প্রতিদিন ১ ঘণ্টা মূল লক্ষ্যের পেছনে সময়", checked: false },
+              { text: "মাস শেষে অগ্রগতি পর্যালোচনা", checked: false },
+            ],
+          }),
+          el(
+            406,
+            706,
+            332,
+            200,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "RISKS & MITIGATION (বাধা ও প্রতিকার):\n• সম্ভাব্য বাধা: [সময় / রিসোর্স / মনোযোগ]\n• সমাধান কৌশল: [বাধা আসলে কী করব?]",
+              lang: "bn",
+            },
+            { stickyColor: "orange", fontSize: 13 },
+          ),
+        ];
 
-    case "bug_report":
-      return [
-        heading("Bug Report & Debug Log", "en", "#DC2626"),
-        el(
-          56,
-          132,
-          682,
-          120,
-          "sticky",
-          {
-            kind: "sticky",
-            text: "Symptom / Expected vs Actual:\n• Expected:\n• Actual:",
-            lang: "en",
-          },
-          { stickyColor: "pink", fontSize: 14 },
-        ),
-        el(56, 272, 682, 168, "code", {
-          kind: "code",
-          language: "typescript",
-          code: "// Stack trace or failing repro snippet\nthrow new Error('Unexpected state in handler');",
-        }),
-        el(56, 460, 682, 148, "list", {
-          kind: "list",
-          variant: "checklist",
-          items: [
-            { text: "Reproduce locally with minimal test case", checked: false },
-            { text: "Identify root cause & apply fix", checked: false },
-            { text: "Add regression test & verify", checked: false },
-          ],
-        }),
-      ];
+      case "swot_grid":
+        return [
+          heading("SWOT Analysis 2×2 — [Project / Business / Career]", "bn", "#1B1712"),
+          el(
+            56,
+            118,
+            332,
+            240,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "STRENGTHS (নিজস্ব সবলতা)\n\n• [দক্ষতা বা সুবিধা ১]\n• [অভিজ্ঞতা / টিম / বাজেট]\n• [ইউনিক সেলিং পয়েন্ট]",
+              lang: "bn",
+            },
+            { stickyColor: "green", fontSize: 14 },
+          ),
+          el(
+            406,
+            118,
+            332,
+            240,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "WEAKNESSES (নিজস্ব দুর্বলতা)\n\n• [সীমাবদ্ধতা ১]\n• [সময় বা রিসোর্স ঘাটতি]\n• [যেখানে উন্নতি দরকার]",
+              lang: "bn",
+            },
+            { stickyColor: "orange", fontSize: 14 },
+          ),
+          el(
+            56,
+            374,
+            332,
+            240,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "OPPORTUNITIES (বাহ্যিক সুযোগ)\n\n• [বাজার চাহিদা বা নতুন ট্রেন্ড]\n• [পার্টনারশিপ / নতুন প্রযুক্তি]\n• [গ্রাহকের নতুন প্রয়োজন]",
+              lang: "bn",
+            },
+            { stickyColor: "blue", fontSize: 14 },
+          ),
+          el(
+            406,
+            374,
+            332,
+            240,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "THREATS (বাহ্যিক ঝুঁকি)\n\n• [প্রতিযোগী / বাজার পরিবর্তন]\n• [খরচ বৃদ্ধি বা নীতিগত চ্যালেঞ্জ]\n• [সম্ভাব্য ঝুঁকি]",
+              lang: "bn",
+            },
+            { stickyColor: "pink", fontSize: 14 },
+          ),
+          el(56, 630, 682, 200, "list", {
+            kind: "list",
+            variant: "checklist",
+            items: [
+              { text: "SO Strategy: সবলতা ব্যবহার করে [সুযোগটি] কাজে লাগানো", checked: false },
+              { text: "WO Fix: দুর্বলতা কাটাতে [পদক্ষেপ] নেওয়া", checked: false },
+              { text: "Risk Shield: ঝুঁকি মোকাবেলায় ব্যাকআপ প্ল্যান তৈরি রাখা", checked: false },
+            ],
+          }),
+        ];
 
-    case "api_spec":
-      return [
-        heading("API Endpoint Specification", "en", "#2563EB"),
-        el(56, 132, 682, 188, "table", {
-          kind: "table",
-          hasHeader: true,
-          rows: [
-            ["Field", "Type", "Required", "Description"],
-            ["Authorization", "Bearer JWT", "Yes", "User session token"],
-            ["id", "string (uuid)", "Yes", "Resource identifier"],
-            ["limit", "number", "No", "Max items (default 20)"],
-          ],
-        }),
-        el(56, 340, 682, 176, "code", {
-          kind: "code",
-          language: "json",
-          code: '{\n  "ok": true,\n  "data": {\n    "id": "00000000-0000-0000-0000-000000000000",\n    "status": "ready"\n  }\n}',
-        }),
-      ];
+      case "comparison_matrix":
+        return [
+          heading("Decision & Weighted Comparison — [বিকল্পসমূহ]", "bn", "#7C3AED"),
+          el(
+            56,
+            118,
+            682,
+            86,
+            "text",
+            {
+              kind: "text",
+              text: "DECISION QUESTION: [কোন টুল, পণ্য, কৌশল বা ক্যারিয়ার অপশনটি বেছে নেব এবং সিদ্ধান্তের মূল মাপকাঠি কী?]",
+              lang: "bn",
+            },
+            { fontSize: 15, fontFamily: "bn" },
+          ),
+          el(
+            56,
+            220,
+            332,
+            200,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "PROS / সুবিধাসমূহ (Leading Choice)\n\n• [সুবিধা ১ — খরচ বা সময় বাঁচায়]\n• [সুবিধা ২ — দীর্ঘমেয়াদি লাভ]\n• [সুবিধা ৩]",
+              lang: "bn",
+            },
+            { stickyColor: "green", fontSize: 13 },
+          ),
+          el(
+            406,
+            220,
+            332,
+            200,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "CONS / ঝুঁকি ও অসুবিধা\n\n• [অসুবিধা ১ — শেখার সময় / খরচ]\n• [অসুবিধা ২ — লুকানো সীমাবদ্ধতা]\n• [বিকল্প চিন্তা]",
+              lang: "bn",
+            },
+            { stickyColor: "pink", fontSize: 13 },
+          ),
+          el(56, 436, 682, 260, "table", {
+            kind: "table",
+            hasHeader: true,
+            rows: [
+              ["Criteria / মানদণ্ড", "Weight", "Option A", "Option B", "Option C"],
+              ["Cost / বাজেট", "30%", "[উচ্চ / সাশ্রয়ী]", "[মাঝারি]", "[কম]"],
+              ["Speed / সময়", "25%", "[দ্রুত]", "[সাধারণ]", "[ধীর]"],
+              ["Quality / স্থায়িত্ব", "30%", "[উন্নত]", "[ভালো]", "[গড়]"],
+              ["Support / সাপোর্ট", "15%", "[২৪/৭]", "[সীমিত]", "[কমিউনিটি]"],
+            ],
+          }),
+          el(
+            56,
+            712,
+            682,
+            140,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "FINAL VERDICT / চূড়ান্ত সিদ্ধান্ত:\n• নির্বাচিত বিকল্প: [Option A / B]   |   কারণ: [সংক্ষিপ্ত যুক্তি ও পরবর্তী পদক্ষেপ…]",
+              lang: "bn",
+            },
+            { stickyColor: "purple", fontSize: 14 },
+          ),
+        ];
 
-    case "daily_routine":
-      return [
-        heading("Daily Routine & Habit Tracker — দৈনিক রুটিন", "bn", "#D98324"),
-        el(56, 132, 682, 224, "table", {
-          kind: "table",
-          hasHeader: true,
-          rows: [
-            ["সময় (Time)", "কাজ (Task / Focus Block)", "Done?"],
-            ["সকাল ৬:০০ - ৮:০০", "ফজর, ব্যায়াম ও সকালের পড়া", "☐"],
-            ["সকাল ৯:০০ - ১:০০", "মূল পড়া / প্রজেক্ট ওয়ার্ক", "☐"],
-            ["বিকাল ৪:০০ - ৬:০০", "রিভিশন ও অনুশীলন", "☐"],
-            ["রাত ৮:০০ - ১০:০০", "আগামীকালের প্রস্তুতি", "☐"],
-          ],
-        }),
-        el(56, 376, 682, 160, "list", {
-          kind: "list",
-          variant: "checklist",
-          items: [
-            { text: "পানি পান ও স্বাস্থ্যকর খাবার", checked: false },
-            { text: "কমপক্ষে ২ ঘণ্টা ফোকাসড স্টাডি / কাজ", checked: false },
-            { text: "দিনের শেষে ১০ মিনিট আত্মমূল্যায়ন", checked: false },
-          ],
-        }),
-      ];
+      case "mind_map":
+        return [
+          heading("Concept Mind Map — [মূল ধারণা / Topic]", "bn", "#0F766E"),
+          el(56, 118, 682, 290, "diagram", {
+            kind: "diagram",
+            title: "Central Concept Hub",
+            nodes: [
+              { id: "hub", label: "মূল ধারণা / Core", x: 246, y: 24, width: 186, height: 56 },
+              { id: "b1", label: "শাখা ১ / Concept A", x: 18, y: 148, width: 152, height: 52 },
+              { id: "b2", label: "শাখা ২ / Concept B", x: 184, y: 148, width: 152, height: 52 },
+              { id: "b3", label: "শাখা ৩ / Concept C", x: 350, y: 148, width: 152, height: 52 },
+              { id: "b4", label: "শাখা ৪ / Concept D", x: 516, y: 148, width: 152, height: 52 },
+            ],
+            edges: [
+              { from: "hub", to: "b1" },
+              { from: "hub", to: "b2" },
+              { from: "hub", to: "b3" },
+              { from: "hub", to: "b4" },
+            ],
+          }),
+          el(
+            56,
+            424,
+            332,
+            220,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "BRANCHES 1 & 2 NOTES:\n• শাখা ১ বিস্তারিত: [এখানে লিখুন]\n• শাখা ২ বিস্তারিত: [এখানে লিখুন]",
+              lang: "bn",
+            },
+            { stickyColor: "yellow", fontSize: 13 },
+          ),
+          el(
+            406,
+            424,
+            332,
+            220,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "BRANCHES 3 & 4 NOTES:\n• শাখা ৩ বিস্তারিত: [এখানে লিখুন]\n• শাখা ৪ বিস্তারিত: [এখানে লিখুন]",
+              lang: "bn",
+            },
+            { stickyColor: "blue", fontSize: 13 },
+          ),
+          el(
+            56,
+            660,
+            682,
+            160,
+            "text",
+            {
+              kind: "text",
+              text: "CORE SYNTHESIS (শাখাগুলোর পারস্পরিক সম্পর্ক):\n[এই সব ধারণা কীভাবে একে অপরের সাথে যুক্ত হয়ে পূর্ণাঙ্গ চিত্র তৈরি করে তা নিজের ভাষায় লিখুন…]",
+              lang: "bn",
+            },
+            { fontSize: 14, fontFamily: "bn" },
+          ),
+        ];
 
-    case "book_notes":
-      return [
-        heading("Book / Article Notes — বই ও পাঠ নোটস", "bn", "#7C3AED"),
-        el(
-          56,
-          132,
-          682,
-          112,
-          "sticky",
-          {
-            kind: "sticky",
-            text: "Title / Author:\nমূল প্রতিপাদ্য (Core Thesis):",
-            lang: "bn",
-          },
-          { stickyColor: "yellow", fontSize: 14 },
-        ),
-        el(56, 264, 682, 172, "list", {
-          kind: "list",
-          variant: "bullet",
-          items: [
-            { text: "Key Insight 1 / গুরুত্বপূর্ণ শিক্ষা ১…" },
-            { text: "Key Insight 2 / গুরুত্বপূর্ণ শিক্ষা ২…" },
-            { text: "Memorable Quote / প্রিয় উক্তি…" },
-          ],
-        }),
-        el(
-          56,
-          456,
-          682,
-          118,
-          "sticky",
-          {
-            kind: "sticky",
-            text: "Actionable Takeaway / বাস্তব জীবনে প্রয়োগ:\n• ",
-            lang: "bn",
-          },
-          { stickyColor: "green", fontSize: 14 },
-        ),
-      ];
+      case "tech_architecture":
+        return [
+          heading("System Architecture & Code Spec — [Service Name]", "en", "#1B1712"),
+          el(56, 118, 682, 210, "diagram", {
+            kind: "diagram",
+            title: "End-to-End Request Flow",
+            nodes: [
+              { id: "client", label: "Client / Mobile", x: 20, y: 42, width: 156, height: 54 },
+              { id: "api", label: "Edge API / Worker", x: 244, y: 42, width: 168, height: 54 },
+              { id: "db", label: "Postgres / R2", x: 472, y: 42, width: 170, height: 54 },
+            ],
+            edges: [
+              { from: "client", to: "api" },
+              { from: "api", to: "db" },
+            ],
+          }),
+          el(56, 344, 366, 270, "code", {
+            kind: "code",
+            language: "typescript",
+            code: "export async function handleRequest(input: unknown) {\n  // 1. Authenticate & check ownership\n  // 2. Validate input with zod schema\n  // 3. Execute transaction cleanly\n  return { ok: true, data: input };\n}",
+          }),
+          el(438, 344, 300, 270, "table", {
+            kind: "table",
+            hasHeader: true,
+            rows: [
+              ["Layer", "Choice", "Limit"],
+              ["Runtime", "CF Workers", "50ms CPU"],
+              ["Auth", "Session Cookie", "Strict"],
+              ["DB", "Neon Postgres", "Pooled"],
+              ["Storage", "R2 Object", "Presigned"],
+            ],
+          }),
+          el(56, 630, 682, 180, "list", {
+            kind: "list",
+            variant: "checklist",
+            items: [
+              { text: "Boundary Zod validation & ownership checks enforced", checked: false },
+              { text: "Rate limits & quota guards verified on write endpoints", checked: false },
+              { text: "Secrets kept server-side (zero NEXT_PUBLIC leaks)", checked: false },
+            ],
+          }),
+          el(
+            56,
+            826,
+            682,
+            120,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "DEPLOYMENT & ROLLBACK NOTES:\n• Required Env: DATABASE_URL, AUTH_SECRET   |   Healthcheck: /api/health",
+              lang: "en",
+            },
+            { stickyColor: "blue", fontSize: 13 },
+          ),
+        ];
 
-    case "tech_architecture":
-    default:
-      return [
-        heading("System Architecture & Code Note", "en"),
-        el(56, 132, 682, 200, "diagram", {
-          kind: "diagram",
-          title: "Request Flow",
-          nodes: [
-            { id: "client", label: "Client / UI", x: 20, y: 36, width: 156, height: 54 },
-            { id: "api", label: "API / Worker", x: 240, y: 36, width: 156, height: 54 },
-            { id: "db", label: "Database / Cache", x: 460, y: 36, width: 170, height: 54 },
-          ],
-          edges: [
-            { from: "client", to: "api" },
-            { from: "api", to: "db" },
-          ],
-        }),
-        el(56, 352, 682, 180, "code", {
-          kind: "code",
-          language: "typescript",
-          code: "export async function handleRequest(input: unknown) {\n  // Validate at the boundary, then execute\n  return { ok: true, data: input };\n}",
-        }),
-      ];
-  }
+      case "bug_report":
+        return [
+          heading("Bug Report & Root-Cause Log — [Issue #]", "en", "#DC2626"),
+          el(
+            56,
+            118,
+            332,
+            160,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "EXPECTED BEHAVIOR\n• Severity: [Critical / High / Medium]\n• Environment: [Browser / Prod / Mobile]\n• Should happen: [স্বাভাবিক ফলাফল]",
+              lang: "en",
+            },
+            { stickyColor: "green", fontSize: 13 },
+          ),
+          el(
+            406,
+            118,
+            332,
+            160,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "ACTUAL BEHAVIOR\n• Symptom: [আসলে কী ঘটছে?]\n• Console / Status: [যেমন 500 / Null error]\n• Affected Users: [কাদের হচ্ছে]",
+              lang: "en",
+            },
+            { stickyColor: "pink", fontSize: 13 },
+          ),
+          el(56, 294, 682, 220, "code", {
+            kind: "code",
+            language: "typescript",
+            code: "// Stack trace or minimal failing reproduction snippet:\nError: Failed query or unexpected state\n  at handler (/src/app/api/example/route.ts:42:15)",
+          }),
+          el(56, 530, 332, 220, "list", {
+            kind: "list",
+            variant: "ordered",
+            items: [
+              { text: "[Step 1: এই পেজে যান…]" },
+              { text: "[Step 2: এই বাটনে ক্লিক করুন…]" },
+              { text: "[Step 3: সাথে সাথে error দেখা যায়]" },
+            ],
+          }),
+          el(406, 530, 332, 220, "list", {
+            kind: "list",
+            variant: "checklist",
+            items: [
+              { text: "Reproduced locally with minimal test", checked: false },
+              { text: "Fixed root cause cleanly", checked: false },
+              { text: "Regression test & lint/build green", checked: false },
+            ],
+          }),
+          el(
+            56,
+            766,
+            682,
+            140,
+            "text",
+            {
+              kind: "text",
+              text: "ROOT CAUSE & FIX SUMMARY:\n[সমস্যাটির মূল কারণ কী ছিল এবং কী পরিবর্তন করে স্থায়ীভাবে সমাধান করা হলো…]",
+              lang: "bn",
+            },
+            { fontSize: 14, fontFamily: "bn" },
+          ),
+        ];
+
+      case "api_spec":
+        return [
+          heading("REST API Endpoint Specification — [POST /api/...]", "en", "#2563EB"),
+          el(56, 118, 682, 230, "table", {
+            kind: "table",
+            hasHeader: true,
+            rows: [
+              ["Field", "Location", "Type", "Required", "Description"],
+              ["Authorization", "Header / Cookie", "Session JWT", "Yes", "Authenticated user session"],
+              ["id", "Path / Body", "string (uuid)", "Yes", "Target resource ID"],
+              ["title", "JSON Body", "string (1..120)", "No", "Optional display title"],
+              ["limit", "Query", "number (1..100)", "No", "Page size (default 20)"],
+            ],
+          }),
+          el(56, 364, 332, 240, "code", {
+            kind: "code",
+            language: "json",
+            code: '{\n  "id": "00000000-0000-0000-0000-000000000000",\n  "title": "Sample Request",\n  "options": {\n    "dryRun": false\n  }\n}',
+          }),
+          el(406, 364, 332, 240, "code", {
+            kind: "code",
+            language: "json",
+            code: '{\n  "ok": true,\n  "data": {\n    "id": "00000000-0000-0000-0000-000000000000",\n    "status": "ready"\n  }\n}',
+          }),
+          el(56, 620, 682, 180, "table", {
+            kind: "table",
+            hasHeader: true,
+            rows: [
+              ["HTTP Status", "Error Code", "Cause & Client Handling"],
+              ["400 Bad Request", "VALIDATION_ERROR", "Highlight invalid Zod fields inline"],
+              ["401 / 403", "UNAUTHORIZED / FORBIDDEN", "Redirect to /login or show permission notice"],
+              ["402 Payment", "QUOTA_EXCEEDED", "Open Upgrade dialog or BYO settings"],
+            ],
+          }),
+          el(
+            56,
+            816,
+            682,
+            110,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "RATE LIMIT & IDEMPOTENCY NOTES:\n• Rate limit: 60 req/min per user   |   Safe retry key: `idempotencyKey` header/field",
+              lang: "en",
+            },
+            { stickyColor: "yellow", fontSize: 13 },
+          ),
+        ];
+
+      case "daily_routine":
+        return [
+          heading("Daily Focus & Reflection — [আজকের তারিখ]", "bn", "#D98324"),
+          el(
+            56,
+            118,
+            682,
+            100,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "MORNING INTENTION (সকালের লক্ষ্য):\n• আজকের ১টি কাজ যা শেষ করলেই দিনটি সফল হবে: [এখানে লিখুন…]\n• Energy Level: [৮/১০]",
+              lang: "bn",
+            },
+            { stickyColor: "yellow", fontSize: 14 },
+          ),
+          el(56, 234, 682, 300, "table", {
+            kind: "table",
+            hasHeader: true,
+            rows: [
+              ["সময় (Time Block)", "Focus Activity / কাজ", "Priority", "Done?"],
+              ["সকাল ৬:০০ - ৮:০০", "[ফজর, হাঁটা/ব্যায়াম ও পড়াশোনা]", "High", "☐"],
+              ["সকাল ৯:০০ - ১:০০", "[Deep Work — ১নং প্রজেক্ট/পড়া]", "Must", "☐"],
+              ["বিকাল ৩:০০ - ৬:০০", "[কমিউনিকেশন, কল ও রিভিশন]", "Normal", "☐"],
+              ["রাত ৮:০০ - ১০:০০", "[হালকা পড়া ও পরিবারকে সময়]", "Balance", "☐"],
+            ],
+          }),
+          el(56, 550, 332, 220, "list", {
+            kind: "list",
+            variant: "checklist",
+            items: [
+              { text: "কমপক্ষে ২ লিটার পানি পান ও স্বাস্থ্যকর খাবার", checked: false },
+              { text: "২ ঘণ্টা মোবাইল ছাড়া Deep Work", checked: false },
+              { text: "৩০ মিনিট বই পড়া বা স্কিল শেখা", checked: false },
+              { text: "রাত ১১টার মধ্যে ঘুম", checked: false },
+            ],
+          }),
+          el(
+            406,
+            550,
+            332,
+            220,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "EVENING GRATITUDE & WIN (সন্ধ্যা রিভিউ):\n• আজ যে ৩টি বিষয়ে কৃতজ্ঞ: [লিখুন…]\n• আজ কী নতুন শিখলাম: [লিখুন…]",
+              lang: "bn",
+            },
+            { stickyColor: "green", fontSize: 13 },
+          ),
+          el(
+            56,
+            786,
+            682,
+            110,
+            "text",
+            {
+              kind: "text",
+              text: "TOMORROW'S FIRST STEP (আগামীকাল সকালের প্রথম কাজ): [ঘুম থেকে উঠে সবার আগে যে কাজটি শুরু করব…]",
+              lang: "bn",
+            },
+            { fontSize: 14, fontFamily: "bn" },
+          ),
+        ];
+
+      case "book_notes":
+        return [
+          heading("Book / Podcast / Article Digest — [Title]", "bn", "#7C3AED"),
+          el(
+            56,
+            118,
+            332,
+            160,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "SOURCE & CORE THESIS\n• Title / Author: [নাম ও লেখক]\n• Category: [বই / ভিডিও / আর্টিকেল]\n• Core Message: [মূল বক্তব্য ১ লাইনে]",
+              lang: "bn",
+            },
+            { stickyColor: "yellow", fontSize: 13 },
+          ),
+          el(
+            406,
+            118,
+            332,
+            160,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "MEMORABLE QUOTES (প্রিয় উক্তি)\n\n“এখানে সবচেয়ে অনুপ্রেরণাদায়ক বা গুরুত্বপূর্ণ একটি উদ্ধৃতি লিখুন…” — (পৃষ্ঠা __)",
+              lang: "bn",
+            },
+            { stickyColor: "purple", fontSize: 13 },
+          ),
+          el(56, 294, 682, 250, "list", {
+            kind: "list",
+            variant: "ordered",
+            items: [
+              { text: "Key Insight 1: [১ম গুরুত্বপূর্ণ শিক্ষা নিজের ভাষায়]" },
+              { text: "Key Insight 2: [২য় গুরুত্বপূর্ণ শিক্ষা]" },
+              { text: "Key Insight 3: [৩য় গুরুত্বপূর্ণ শিক্ষা]" },
+              { text: "Key Insight 4: [গুরুত্বপূর্ণ ফ্রেমওয়ার্ক বা মডেল]" },
+            ],
+          }),
+          el(
+            56,
+            560,
+            682,
+            160,
+            "text",
+            {
+              kind: "text",
+              text: "PERSONAL REFLECTION & CRITIQUE (আমার মতামত):\n[লেখকের কোন যুক্তির সাথে আমি একমত, এবং কোন বিষয়টি আমার কাজ বা পড়াশোনায় ভিন্নভাবে প্রয়োগ করা উচিত…]",
+              lang: "bn",
+            },
+            { fontSize: 14, fontFamily: "bn" },
+          ),
+          el(56, 736, 682, 160, "list", {
+            kind: "list",
+            variant: "checklist",
+            items: [
+              { text: "Action 1: [এই সপ্তাহেই বাস্তবে কী প্রয়োগ করব?]", checked: false },
+              { text: "Action 2: [কার সাথে এই আইডিয়া শেয়ার করব?]", checked: false },
+              { text: "Action 3: [পরবর্তী সংশ্লিষ্ট বই/টপিক নোট]", checked: false },
+            ],
+          }),
+        ];
+
+      case "budget_tracker":
+      default:
+        return [
+          heading("Monthly Budget & Expense Ledger — [মাস ও সাল]", "bn", "#0F766E"),
+          el(
+            56,
+            118,
+            216,
+            130,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "TOTAL INCOME\n\n• Salary / Work: [৳__]\n• Freelance / Other: [৳__]\n• Total: [৳__]",
+              lang: "bn",
+            },
+            { stickyColor: "green", fontSize: 13 },
+          ),
+          el(
+            289,
+            118,
+            216,
+            130,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "FIXED BUDGET\n\n• Rent / Bills: [৳__]\n• Food / Transport: [৳__]\n• Total Cap: [৳__]",
+              lang: "bn",
+            },
+            { stickyColor: "blue", fontSize: 13 },
+          ),
+          el(
+            522,
+            118,
+            216,
+            130,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "SAVINGS GOAL\n\n• Target Savings: [৳__]\n• Emergency / DPS: [৳__]\n• Saved %: [__%]",
+              lang: "bn",
+            },
+            { stickyColor: "yellow", fontSize: 13 },
+          ),
+          el(56, 264, 682, 340, "table", {
+            kind: "table",
+            hasHeader: true,
+            rows: [
+              ["Date / তারিখ", "Category / খাত", "Description / বিবরণ", "Amount (৳)", "Paid Via"],
+              ["[০১/১২]", "Rent & Utility", "[বাসা ভাড়া / বিদ্যুৎ বিল]", "[৳১২,০০০]", "Bank"],
+              ["[০৩/১২]", "Groceries", "[বাজার ও নিত্যপ্রয়োজনীয়]", "[৳২,৫০০]", "Cash"],
+              ["[০৫/১২]", "Internet & Mobile", "[ব্রডব্যান্ড ও রিচার্জ]", "[৳১,০০০]", "bKash"],
+              ["[০৬/১২]", "Education / Tools", "[বই / সাবস্ক্রিপশন]", "[৳৫০০]", "bKash"],
+              ["", "TOTAL SPENT", "", "[৳১৬,০০০]", ""],
+            ],
+          }),
+          el(56, 620, 332, 200, "list", {
+            kind: "list",
+            variant: "checklist",
+            items: [
+              { text: "সেভিংস টাকা মাসের শুরুতেই আলাদা করা হয়েছে", checked: false },
+              { text: "বাড়ি ভাড়া, বিদ্যুৎ ও ইন্টারনেট বিল পরিশোধ", checked: false },
+              { text: "অপ্রয়োজনীয় সাবস্ক্রিপশন বাদ দেওয়া হয়েছে", checked: false },
+            ],
+          }),
+          el(
+            406,
+            620,
+            332,
+            200,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "MONTH-END SUMMARY & CUTBACKS:\n• Remaining Balance: [৳__]\n• যে খাতে পরের মাসে খরচ কমাব: [এখানে লিখুন…]",
+              lang: "bn",
+            },
+            { stickyColor: "orange", fontSize: 13 },
+          ),
+        ];
+    }
+  })();
+
+  return applySlotValues(raw, slotValues);
 }

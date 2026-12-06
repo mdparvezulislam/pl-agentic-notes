@@ -72,6 +72,7 @@ const LAYOUT_CATEGORIES: ("All" | LayoutCategory)[] = [
   "All",
   "Study",
   "Teacher",
+  "Business",
   "Planning",
   "Analysis",
   "Tech",
@@ -146,7 +147,7 @@ export function InsertMenu({
       onClose={handleClose}
       align={align}
       label="Insert layout, block, or page template"
-      className="w-[min(92vw,410px)] p-2"
+      className="w-[min(94vw,440px)] overflow-hidden p-0"
     >
       {linkMode ? (
         <form
@@ -201,8 +202,9 @@ export function InsertMenu({
           </div>
         </form>
       ) : (
-        <div className="space-y-2">
-          {/* Top segmented tabs */}
+        <div className="flex max-h-[min(76vh,540px)] flex-col">
+          {/* Pinned top segmented tabs so scrolling templates never hides tabs */}
+          <div className="shrink-0 border-b border-line bg-surface px-2.5 pb-2 pt-2.5">
           <div
             role="tablist"
             aria-label="Insert categories"
@@ -248,16 +250,18 @@ export function InsertMenu({
               Page Style
             </button>
           </div>
+          </div>
 
+          <div className="min-h-0 flex-1 overflow-y-auto p-2.5">
           {activeTab === "layouts" && (
             <div className="space-y-2">
               <input
                 type="search"
                 value={layoutQuery}
                 onChange={(event) => setLayoutQuery(event.target.value)}
-                placeholder="Search templates… (e.g. lesson, bug, CQ, SWOT)"
+                placeholder="Search 24 unique templates… (ads, invoice, lesson, bug, budget)"
                 aria-label="Search insert layouts"
-                className="h-8 w-full rounded-[var(--radius-sm)] border border-line bg-paper px-2.5 text-xs text-ink placeholder:text-muted focus:border-accent focus:outline-none"
+                className="h-9 w-full rounded-[var(--radius-sm)] border border-line bg-paper px-2.5 text-xs text-ink placeholder:text-muted focus:border-accent focus:outline-none sm:h-8"
               />
               <div className="flex flex-wrap gap-1">
                 {LAYOUT_CATEGORIES.map((category) => (
@@ -265,7 +269,7 @@ export function InsertMenu({
                     key={category}
                     type="button"
                     onClick={() => setLayoutCategory(category)}
-                    className={`rounded-full border px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                    className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
                       layoutCategory === category
                         ? "border-accent bg-accent/15 text-accent"
                         : "border-line bg-paper text-ink-soft hover:bg-paper-deep"
@@ -305,14 +309,14 @@ export function InsertMenu({
                       {preset.nameBn}
                     </span>
                     <span className="line-clamp-1 text-[11px] text-muted">
-                      {preset.description}
+                      {preset.structure}
                     </span>
                   </button>
                 ))}
               </div>
               )}
               <p lang="bn" className="px-0.5 text-[11px] leading-relaxed text-muted">
-                খালি জায়গায় বসবে; পেজে জায়গা না থাকলে স্বয়ংক্রিয়ভাবে নতুন পেজে যুক্ত হবে (Ctrl+Z দিয়ে আনডু করা যাবে)।
+                শুধু টেক্সট রিপ্লেস করে কাজ করুন, অথবা ভয়েস / AI এজেন্টকে আপনার রিকোয়ারমেন্ট বললেই টেমপ্লেটটি পূরণ করে দেবে।
               </p>
             </div>
           )}
@@ -411,6 +415,7 @@ export function InsertMenu({
               </p>
             </div>
           )}
+          </div>
         </div>
       )}
     </MenuPanel>

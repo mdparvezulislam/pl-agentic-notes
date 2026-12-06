@@ -90,52 +90,88 @@ function extractFocusSubject(elements: CanvasElement[], notebookTitle?: string):
 export function getLayoutTemplateSuggestions(): SuggestionChip[] {
   return [
     {
+      label: "Ads & Marketing",
+      badge: "Business",
+      layoutId: "campaign_planner",
+      prompt:
+        "campaign_planner টেমপ্লেট ব্যবহার করে আমাদের পণ্যের জন্য একটি পূর্ণাঙ্গ Facebook Ads Campaign ও Landing Page প্ল্যান পূরণ করে দাও",
+    },
+    {
+      label: "Client Proposal",
+      badge: "Business",
+      layoutId: "project_brief",
+      prompt:
+        "project_brief টেমপ্লেট ব্যবহার করে ক্লায়েন্ট প্রজেক্ট প্রপোজাল, ডেলিভারেবলস, মাইলফলক ও বাজেট সাজিয়ে দাও",
+    },
+    {
+      label: "Invoice / Quote",
+      badge: "Billing",
+      layoutId: "invoice_quote",
+      prompt:
+        "invoice_quote টেমপ্লেট ব্যবহার করে একটি পেশাদার সার্ভিস ইনভয়েস / প্রাইস কোটেশন (bKash ও ব্যাংক তথ্যসহ) পূরণ করো",
+    },
+    {
       label: "Cornell Notes",
       badge: "Study",
       layoutId: "cornell_notes",
-      prompt: "এই টপিকের ওপর একটি Cornell Study Notes লেআউট তৈরি করে দাও (Cues, Main Notes ও Summary সহ)",
+      prompt:
+        "cornell_notes টেমপ্লেট ব্যবহার করে এই টপিকের ওপর Cues, Main Notes ও Summary পূরণ করে দাও",
     },
     {
-      label: "CQ & MCQ Sheet",
+      label: "CQ & MCQ Exam",
       badge: "Exam",
       layoutId: "cq_mcq_sheet",
-      prompt: "এই অধ্যায়ের ওপর উদ্দীপক, ক-ঘ সৃজনশীল প্রশ্ন ও ৩টি MCQ সহ একটি প্র্যাকটিস শিট তৈরি করো",
-    },
-    {
-      label: "Formula Sheet",
-      badge: "Math",
-      layoutId: "formula_sheet",
-      prompt: "প্রয়োজনীয় সূত্র (Equation) এবং প্রতীকের অর্থ ও এককসহ একটি Formula Sheet সাজিয়ে দাও",
+      prompt:
+        "cq_mcq_sheet টেমপ্লেটে উদ্দীপক, ক-ঘ সৃজনশীল প্রশ্ন ও ৪টি MCQ সমাধানসহ সাজিয়ে দাও",
     },
     {
       label: "Lesson Plan",
       badge: "Teacher",
       layoutId: "lesson_plan",
-      prompt: "শিক্ষকদের জন্য ৪৫ মিনিটের একটি পূর্ণাঙ্গ পাঠ পরিকল্পনা (Lesson Plan) তৈরি করে দাও",
+      prompt:
+        "lesson_plan টেমপ্লেট ব্যবহার করে ৪৫ মিনিটের একটি পূর্ণাঙ্গ পাঠ পরিকল্পনা ও হোমওয়ার্ক সাজিয়ে দাও",
+    },
+    {
+      label: "Weekly Planner",
+      badge: "Plan",
+      layoutId: "weekly_planner",
+      prompt:
+        "weekly_planner টেমপ্লেট ব্যবহার করে রবি-শনি ৭ দিনের ফোকাস শিডিউল ও টপ প্রায়োরিটি সাজিয়ে দাও",
+    },
+    {
+      label: "Monthly Budget",
+      badge: "Money",
+      layoutId: "budget_tracker",
+      prompt:
+        "budget_tracker টেমপ্লেট ব্যবহার করে মাসিক আয়-ব্যয়, বিল ও সেভিংস টার্গেট হিসাব করে সাজাও",
     },
     {
       label: "Kanban Board",
-      badge: "Plan",
+      badge: "Sprint",
       layoutId: "kanban_board",
-      prompt: "To Do, In Progress ও Done কলামসহ একটি Kanban Project Board তৈরি করো",
+      prompt:
+        "kanban_board টেমপ্লেটে To Do, In Progress ও Done কলামসহ একটি প্রজেক্ট স্প্রিন্ট বোর্ড পূরণ করো",
+    },
+    {
+      label: "Formula Sheet",
+      badge: "Math",
+      layoutId: "formula_sheet",
+      prompt:
+        "formula_sheet টেমপ্লেটে সমীকরণ, রাশির একক ও ১টি সমাধান করা উদাহরণ সাজিয়ে দাও",
     },
     {
       label: "Mind Map",
       badge: "Map",
       layoutId: "mind_map",
-      prompt: "মূল ধারণা ও শাখাসমূহ দেখিয়ে একটি Concept Mind Map ডায়াগ্রাম এঁকে দাও",
-    },
-    {
-      label: "SWOT 2×2",
-      badge: "Analysis",
-      layoutId: "swot_grid",
-      prompt: "Strengths, Weaknesses, Opportunities ও Threats নিয়ে একটি SWOT বিশ্লেষণ সাজাও",
+      prompt:
+        "mind_map টেমপ্লেট ব্যবহার করে মূল ধারণা ও ৪টি শাখাসহ Concept Mind Map পূরণ করে দাও",
     },
     {
       label: "Bug / API Spec",
       badge: "Dev",
       layoutId: "api_spec",
-      prompt: "একটি পরিষ্কার API Endpoint Specification (Parameters table ও JSON response সহ) তৈরি করো",
+      prompt:
+        "api_spec টেমপ্লেট ব্যবহার করে Endpoint প্যারামিটার, JSON Request/Response ও Error কোড সাজিয়ে দাও",
     },
   ];
 }
@@ -149,16 +185,26 @@ export function getContextualSuggestions(
   const subject = extractFocusSubject(elements, notebookTitle);
   const topicRef = subject ? `“${subject}”` : "এই টপিকের";
 
-  const hasCode = elements.some((e) => e.type === "code") || /\b(code|api|bug|react|next|ts|js|python|sql|function|server)\b/.test(corpus);
+  const hasCode =
+    elements.some((e) => e.type === "code") ||
+    /\b(code|api|bug|react|next|ts|js|python|sql|function|server)\b/.test(corpus);
   const hasEquation =
     elements.some((e) => e.type === "equation") ||
-    /(physics|math|chem|গণিত|পদার্থ|রসায়ন|সূত্র|সমীকরণ|বল|বেগ|ত্বরণ|formula|equation)/.test(corpus);
-  const isTeacherContext = /(lesson|rubric|homework|assignment|class|teacher|শিক্ষক|পাঠ|শ্রেণি|অ্যাসাইনমেন্ট)/.test(
-    corpus,
-  );
-  const isPlanningContext = /(plan|sprint|kanban|weekly|routine|goal|okr|meeting|প্রজেক্ট|রুটিন|পরিকল্পনা)/.test(
-    corpus,
-  );
+    /(physics|math|chem|গণিত|পদার্থ|রসায়ন|সূত্র|সমীকরণ|বল|বেগ|ত্বরণ|formula|equation)/.test(
+      corpus,
+    );
+  const isTeacherContext =
+    /(lesson|rubric|homework|assignment|class|teacher|শিক্ষক|পাঠ|শ্রেণি|অ্যাসাইনমেন্ট)/.test(
+      corpus,
+    );
+  const isBusinessContext =
+    /(ads|facebook|campaign|marketing|client|proposal|invoice|quote|budget|sales|landing|business|মার্কেটিং|বিজ্ঞাপন|ক্লায়েন্ট|বাজেট|ইনভয়েস)/.test(
+      corpus,
+    );
+  const isPlanningContext =
+    /(plan|sprint|kanban|weekly|routine|goal|okr|meeting|প্রজেক্ট|রুটিন|পরিকল্পনা)/.test(
+      corpus,
+    );
   const hasText = elements.some(
     (e) =>
       (e.content.kind === "text" || e.content.kind === "sticky") &&
@@ -169,37 +215,50 @@ export function getContextualSuggestions(
 
   if (hasDocuments) {
     chips.push({
-      label: "Summarize PDF",
+      label: "PDF → Cornell Notes",
       badge: "PDF",
-      prompt: "সংযুক্ত PDF-এর মূল পয়েন্টগুলো পেজ নম্বরসহ Cornell Notes আকারে সাজিয়ে দাও",
+      prompt: "সংযুক্ত PDF থেকে মূল পয়েন্ট ও পেজ নম্বরসহ cornell_notes টেমপ্লেট পূরণ করে দাও",
     });
     chips.push({
-      label: "PDF → CQ/MCQ",
+      label: "PDF → CQ/MCQ Sheet",
       badge: "PDF",
-      prompt: "সংযুক্ত PDF থেকে ৩টি MCQ ও ১টি সৃজনশীল প্রশ্ন তৈরি করো (পেজ নম্বরসহ)",
+      prompt: "সংযুক্ত PDF থেকে পেজ নম্বরসহ cq_mcq_sheet টেমপ্লেট পূরণ করে দাও",
     });
   }
 
   if (mode === "browser") {
     chips.push({
-      label: "Research Topic",
+      label: "Research + Fill Notes",
       badge: "Web",
       prompt: subject
-        ? `${subject} সম্পর্কে সর্বশেষ তথ্য ও মূল পয়েন্টগুলো ওয়েব থেকে খুঁজে নোটবুকে সাজিয়ে দাও`
-        : "এই বিষয়ের ওপর নির্ভরযোগ্য তথ্য ওয়েব থেকে খুঁজে সংক্ষেপে নোটবুকে লেখো",
+        ? `${subject} সম্পর্কে নির্ভরযোগ্য তথ্য ওয়েব থেকে রিসার্চ করে পরিষ্কার টেমপ্লেট ও টেবিলসহ পেজে সাজিয়ে দাও`
+        : "এই বিষয়ের ওপর নির্ভরযোগ্য তথ্য ওয়েব থেকে খুঁজে পরিষ্কার টেবিল ও নোট আকারে পেজে লেখো",
+    });
+  }
+
+  if (isBusinessContext) {
+    chips.push({
+      label: "Fill Ads Campaign",
+      badge: "Ads",
+      prompt: `${topicRef} জন্য campaign_planner টেমপ্লেটে অডিয়েন্স, অ্যাড কপি, বাজেট ও ল্যান্ডিং চেকলিস্ট পূরণ করো`,
+    });
+    chips.push({
+      label: "Client Proposal",
+      badge: "Brief",
+      prompt: `${topicRef} ওপর project_brief টেমপ্লেট ব্যবহার করে ক্লায়েন্ট প্রপোজাল ও টাইমলাইন তৈরি করো`,
     });
   }
 
   if (hasText || elements.length > 0) {
     chips.push({
-      label: "Summarize Page",
+      label: "Summarize → Cornell",
       badge: "AI",
-      prompt: `${topicRef} নোটগুলো সংক্ষেপে Cornell Summary আকারে সাজিয়ে দাও`,
+      prompt: `${topicRef} নোটগুলো সংক্ষেপে cornell_notes টেমপ্লেটে সাজিয়ে দাও`,
     });
     chips.push({
       label: "Make CQ/MCQ",
       badge: "Exam",
-      prompt: `${topicRef} ওপর ভিত্তি করে ৩টি MCQ ও ১টি সৃজনশীল (CQ) প্রশ্ন তৈরি করো`,
+      prompt: `${topicRef} ওপর ভিত্তি করে cq_mcq_sheet টেমপ্লেটে ৪টি MCQ ও সৃজনশীল প্রশ্ন পূরণ করো`,
     });
   }
 
@@ -207,7 +266,7 @@ export function getContextualSuggestions(
     chips.push({
       label: "Formula Sheet",
       badge: "Math",
-      prompt: `${topicRef} প্রয়োজনীয় সূত্র ও গাণিতিক উদাহরণসহ একটি Formula Sheet তৈরি করো`,
+      prompt: `${topicRef} প্রয়োজনীয় সূত্র ও গাণিতিক উদাহরণসহ formula_sheet টেমপ্লেট তৈরি করো`,
     });
     chips.push({
       label: "Solve Step-by-Step",
@@ -218,14 +277,14 @@ export function getContextualSuggestions(
 
   if (hasCode) {
     chips.push({
-      label: "Explain Code",
-      badge: "Dev",
-      prompt: `${topicRef} কোড ও আর্কিটেকচার সহজ বাংলা ও ইংরেজিতে ধাপে ধাপে বুঝিয়ে দাও`,
+      label: "Bug Root-Cause",
+      badge: "Debug",
+      prompt: `${topicRef} জন্য bug_report টেমপ্লেটে কারণ ও সমাধানের ধাপ সাজিয়ে দাও`,
     });
     chips.push({
       label: "System / API Spec",
       badge: "Dev",
-      prompt: `${topicRef} জন্য একটি System Architecture Diagram ও API Spec তৈরি করো`,
+      prompt: `${topicRef} জন্য tech_architecture বা api_spec টেমপ্লেট পূরণ করে দাও`,
     });
   }
 
@@ -233,39 +292,39 @@ export function getContextualSuggestions(
     chips.push({
       label: "Lesson Plan",
       badge: "Teacher",
-      prompt: `${topicRef} ওপর ৪৫ মিনিটের একটি পূর্ণাঙ্গ Lesson Plan তৈরি করো`,
+      prompt: `${topicRef} ওপর ৪৫ মিনিটের lesson_plan টেমপ্লেট পূরণ করে দাও`,
     });
     chips.push({
       label: "Grading Rubric",
       badge: "Teacher",
-      prompt: `${topicRef} জন্য একটি মূল্যায়ন ছক (Grading Rubric) তৈরি করো`,
+      prompt: `${topicRef} জন্য grading_rubric মূল্যায়ন ছক পূরণ করে দাও`,
     });
   }
 
   if (isPlanningContext) {
     chips.push({
-      label: "Kanban / Action Plan",
+      label: "Kanban / Sprint",
       badge: "Plan",
-      prompt: `${topicRef} ওপর To Do, In Progress, Done কলামসহ একটি অ্যাকশন প্ল্যান সাজাও`,
+      prompt: `${topicRef} ওপর kanban_board টেমপ্লেটে To Do, In Progress, Done সাজিয়ে দাও`,
     });
   }
 
   chips.push({
     label: "Draw Mind Map",
     badge: "Map",
-    prompt: `${topicRef} মূল ধারণা ও শাখাসমূহ নিয়ে একটি Mind Map ডায়াগ্রাম এঁকে দাও`,
+    prompt: `${topicRef} মূল ধারণা ও শাখাসমূহ নিয়ে mind_map ডায়াগ্রাম টেমপ্লেট পূরণ করে দাও`,
   });
 
-  // Always fill up with versatile layout-template suggestions if fewer than 6
+  // Always fill up to 8 versatile starters across templates
   const defaults = getLayoutTemplateSuggestions();
   const seen = new Set(chips.map((c) => c.label));
   for (const fallback of defaults) {
-    if (chips.length >= 6) break;
+    if (chips.length >= 8) break;
     if (!seen.has(fallback.label)) {
       chips.push(fallback);
       seen.add(fallback.label);
     }
   }
 
-  return chips.slice(0, 6);
+  return chips.slice(0, 8);
 }

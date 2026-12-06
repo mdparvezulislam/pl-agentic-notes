@@ -11,7 +11,7 @@ import {
   createAgentPage,
   type AgentPageInfo,
 } from "@/lib/ai/apply";
-import { LAYOUT_IDS } from "@/lib/notebooks/insert-layouts";
+import { LAYOUT_IDS, LayoutSlotValuesSchema } from "@/lib/notebooks/insert-layouts";
 
 export interface NotebookToolContext {
   userId: string;
@@ -84,14 +84,15 @@ export function buildNotebookTools(ctx: NotebookToolContext): ToolSet {
 
     insert_layout: tool({
       description:
-        "Insert a ready-built multi-element layout template (e.g. cornell_notes, cq_mcq_sheet, formula_sheet, exam_revision, lab_report, lesson_plan, grading_rubric, assignment_sheet, kanban_board, weekly_planner, meeting_summary, goal_okr, swot_grid, comparison_matrix, mind_map, tech_architecture, bug_report, api_spec, daily_routine, book_notes) in the next open space or a new page if full. " +
-        "Use this when the user asks for a template/layout skeleton to fill in themselves; use add_elements when the user asks you to write filled-in notes/questions.",
+        "Insert one of 24 unique full-page daily working templates (Study: cornell_notes, cq_mcq_sheet, formula_sheet, exam_revision, lab_report; Teacher: lesson_plan, grading_rubric, assignment_sheet; Business: project_brief, campaign_planner, invoice_quote, meeting_summary; Planning/Analysis: kanban_board, weekly_planner, goal_okr, swot_grid, comparison_matrix, mind_map; Tech: tech_architecture, bug_report, api_spec; Daily: daily_routine, book_notes, budget_tracker). " +
+        "Pass optional `slotValues` to immediately fill/replace placeholder text, tables, checklists, code, equations, or diagram labels according to the user's request or voice transcript!",
       inputSchema: z.object({
         layoutId: z.enum(LAYOUT_IDS),
         title: z.string().min(1).max(160).optional(),
+        slotValues: LayoutSlotValuesSchema.optional(),
         pageId: z.string().min(1).optional(),
       }),
-      execute: async ({ layoutId, title, pageId }) => {
+      execute: async ({ layoutId, title, slotValues, pageId }) => {
         const targetPageId = pageId ?? ctx.pageId;
         const result = await applyAgentLayout({
           userId: ctx.userId,
@@ -100,6 +101,7 @@ export function buildNotebookTools(ctx: NotebookToolContext): ToolSet {
           agentRunId: ctx.agentRunId,
           layoutId,
           title,
+          slotValues,
           pagesAlreadyCreated: ctx.createdPages.length,
         });
         ctx.createdPages.push(...result.pages);

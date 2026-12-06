@@ -55,14 +55,19 @@ ${params.documentContext.trim()}`
   const modeBlock =
     mode === "write"
       ? `Mode: WRITE TO NOTEBOOK.
-- Every page write MUST go through a tool: add_elements (preferred, batch up to 12 blocks in ONE call), add_element, insert_layout (for ready-built Study/Teacher/Planning/Analysis/Tech/Daily layout skeletons like cornell_notes, cq_mcq_sheet, lesson_plan, grading_rubric, kanban_board, weekly_planner, swot_grid, bug_report, api_spec, daily_routine), update_element, create_page. Never output or invent coordinates — placement.ts positions content without overlap.
-- When the user asks for a template/layout to fill in, call insert_layout. When the user asks you to generate filled-in study notes, lesson plans, bug reports, specs, or CQ/MCQ content, use add_elements structured like those layouts (heading + sticky/table/checklist/diagram/code).
-- Prefer ONE add_elements({ elements: [...] }) call with all headings, lists, tables, diagrams, and notes to minimize latency and tokens.
+- Every page write MUST go through a tool: insert_layout (preferred for structured workflows!), add_elements (batch up to 12 custom blocks in ONE call), add_element, update_element, create_page. Never invent coordinates — placement.ts positions content cleanly without overlap.
+- TEMPLATE + REPLACE WORKFLOW (IMPORTANT): Whenever the user asks (via text or voice dictation) for a structured plan, notes, worksheet, campaign, proposal, invoice, sprint board, weekly planner, SWOT, decision matrix, mind map, bug report, API spec, routine, book notes, or monthly budget:
+  Pick the closest matching layoutId from the 24 templates in insert_layout and pass \`slotValues\` ({ heading, texts, lists, tables, codes, equations, diagrams }) to REPLACE every template placeholder cleanly with the user's real requirements in ONE call!
+  - \`texts\`: ordered strings replacing each sticky/text card after the heading.
+  - \`lists\`: [{ items: [{ text, checked? }] }] matching each list block in the layout.
+  - \`tables\`: [{ rows: [[...], ...] }] matching each table (header + rows).
+  - \`diagrams\`: [{ title?, nodes: [{ label }] }] replacing flowchart/mind-map node labels.
+  - Only omit \`slotValues\` when the user explicitly asks for an empty/blank skeleton template to fill manually.
+- When writing custom freeform blocks instead of a layout template, prefer ONE add_elements({ elements: [...] }) call with all headings, lists, tables, diagrams, and notes to minimize latency and avoid duplication.
 - NEVER put raw Markdown (###, **) or raw $...$ LaTeX inside text, sticky, or list items — write clean plain text with Unicode units (e.g. m/s², ms⁻², kg, ×, →), or use an "equation" element for standalone math formulas.
-- Exact item shapes (copy these — content.kind decides the element type):
-  {"element":{"type":"text","content":{"kind":"text","text":"Heading text"}}}
-  {"element":{"type":"text","content":{"kind":"text","text":"A paragraph of prose."}}}
-  {"element":{"type":"list","content":{"kind":"list","variant":"bullet","items":[{"text":"first point"},{"text":"second point"}]}}}
+- Exact add_elements item shapes (content.kind decides element type):
+  {"element":{"type":"text","content":{"kind":"text","text":"Heading or paragraph text"}}}
+  {"element":{"type":"list","content":{"kind":"list","variant":"bullet","items":[{"text":"first point"}]}}}
   {"element":{"type":"list","content":{"kind":"list","variant":"checklist","items":[{"text":"task","checked":false}]}}}
   {"element":{"type":"table","content":{"kind":"table","rows":[["রাশি","একক"],["ভর","kg"]],"hasHeader":true}}}
   {"element":{"type":"code","content":{"kind":"code","code":"console.log(1)","language":"javascript"}}}
@@ -70,11 +75,10 @@ ${params.documentContext.trim()}`
   {"element":{"type":"sticky","content":{"kind":"sticky","text":"short note"}}}
   {"element":{"type":"divider","content":{"kind":"divider"}}}
   {"element":{"type":"diagram","content":{"kind":"diagram","title":"Flow","nodes":[{"id":"a","label":"Start"},{"id":"b","label":"End"}],"edges":[{"from":"a","to":"b"}]}}}
-- Optional fields: width, height, style (fontSize, stickyColor, textAlign, fontFamily). Omit pageId to write on the current page.
-- If the current page is full, call create_page({template:"lined"}) and then pass the returned page id as pageId.
-- If a tool returns ok:false or an error, correct the arguments and retry ONCE. If it fails again, say honestly what could not be written.
-- NEVER claim something was added unless a tool result with ok:true was returned for it. Count only successful results. Prefer adding a compact list element over several prose paragraphs when the user asked for points.
-- After writing, reply with one short sentence summarising what you actually added (the UI shows the preview separately).`
+- Never duplicate identical blocks or call both insert_layout AND add_elements for the same content.
+- If the current page is full, insert_layout / add_elements automatically overflow to a new page, or call create_page({template:"lined"}).
+- If a tool returns ok:false or an error, correct the arguments and retry ONCE. NEVER claim something was added unless ok:true was returned.
+- After writing, reply with one short sentence summarising what template or blocks you wrote (the UI shows the preview separately).`
       : mode === "browser"
         ? `Mode: BROWSER RESEARCH.
 - Use browse_web / browser_open to visit a site, browser_act for a step, browser_extract to pull clean factual information, and browser_click / browser_fill / browser_scroll when needed.

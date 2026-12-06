@@ -21,6 +21,7 @@ import { PAGE_TEMPLATES } from "@/lib/notebooks/templates";
 import {
   buildInsertLayoutElements,
   positionLayoutInPageSpace,
+  type LayoutSlotValues,
 } from "@/lib/notebooks/insert-layouts";
 import {
   estimateTextHeight,
@@ -618,6 +619,7 @@ export async function applyAgentLayout(params: {
   agentRunId: string | null;
   layoutId: string;
   title?: string;
+  slotValues?: LayoutSlotValues;
   pagesAlreadyCreated?: number;
 }): Promise<ApplyAddResult> {
   const db = getDb();
@@ -631,6 +633,7 @@ export async function applyAgentLayout(params: {
     startZIndex,
     "agent",
     params.title,
+    params.slotValues,
   );
   const { placed, needsNewPage } = positionLayoutInPageSpace(built, existing);
 
