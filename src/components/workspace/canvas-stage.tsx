@@ -22,6 +22,7 @@ import {
   type TextSelectionRange,
 } from "@/components/workspace/canvas-blocks";
 import { DiagramBlock } from "@/components/workspace/diagram-block";
+import { StaticElementBody } from "@/components/workspace/static-page-elements";
 import {
   clampZoom,
   computeFitZoom,
@@ -97,6 +98,7 @@ export function CanvasStage() {
     notebookId,
     pages,
     activePageId,
+    setActivePage,
     elementsByPage,
     selectedIds,
     setSelectedIds,
@@ -134,7 +136,8 @@ export function CanvasStage() {
     null,
   );
 
-  const activePage = pages.find((p) => p.id === activePageId) ?? pages[0];
+  const orderedPages = [...pages].sort((a, b) => a.pageNumber - b.pageNumber);
+  const activePage = orderedPages.find((p) => p.id === activePageId) ?? orderedPages[0];
   const elements = activePage ? elementsByPage[activePage.id] ?? [] : [];
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -1346,35 +1349,113 @@ export function CanvasStage() {
           <span>Connect: tap target shape · Esc to cancel</span>
         </div>
       )}
-      <div
-        className="mx-auto"
-        style={{ width: PAGE_WIDTH * zoom, height: PAGE_HEIGHT * zoom }}
-      >
-        <div
-          data-zoom-layer="1"
-          style={{
-            width: PAGE_WIDTH,
-            height: PAGE_HEIGHT,
-            transform: `scale(${zoom})`,
-            transformOrigin: "top left",
-          }}
-        >
-          <div
-            id="canvas-page-stage"
-            data-page-surface="1"
-            data-page-id={activePage.id}
-            ref={stageRef}
-            onPointerDown={handleStagePointerDown}
-            onPointerMove={handlePointerMove}
-            onPointerUp={finishDrag}
-            onPointerCancel={handlePointerCancel}
-            style={{
-              width: PAGE_WIDTH,
-              height: PAGE_HEIGHT,
-              backgroundColor: "var(--canvas-paper)",
-            }}
-            className={`canvas-ink relative shrink-0 overflow-hidden rounded-[var(--radius-sm)] border border-line shadow-paper sm:rounded-[var(--radius-md)] sm:shadow-sheet ${pageTouchClass} ${cursorClass}`}
-          >
+      <div className="mx-auto flex flex-col items-center gap-6" style={{ width: PAGE_WIDTH * zoom }}>
+        {orderedPages.map((pageItem) => {
+          if (pageItem.id !== activePage.id) {
+            const pageStaticEls = [
+              ...(elementsByPage[pageItem.id] ?? []),
+              ...previewElements.filter((p) => p.pageId === pageItem.id),
+            ];
+            return (
+              <div
+                key={pageItem.id}
+                role="button"
+                tabIndex={0}
+                aria-label={`Page ${pageItem.pageNumber} of ${orderedPages.length} — click to edit`}
+                onClick={() => setActivePage(pageItem.id)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    setActivePage(pageItem.id);
+                  }
+                }}
+                className="group relative cursor-pointer"
+                style={{ width: PAGE_WIDTH * zoom, height: PAGE_HEIGHT * zoom }}
+              >
+                <div
+                  style={{
+                    width: PAGE_WIDTH,
+                    height: PAGE_HEIGHT,
+                    transform: `scale(${zoom})`,
+                    transformOrigin: "top left",
+                  }}
+                >
+                  <div
+                    style={{
+                      width: PAGE_WIDTH,
+                      height: PAGE_HEIGHT,
+                      backgroundColor: "var(--canvas-paper)",
+                    }}
+                    className="canvas-ink relative shrink-0 overflow-hidden rounded-[var(--radius-sm)] border border-line opacity-95 shadow-paper transition group-hover:border-ai/60 sm:rounded-[var(--radius-md)] sm:shadow-sheet"
+                  >
+                    <TemplateRenderer templateId={pageItem.template} />
+                    {pageStaticEls.map((el) => (
+                      <div
+                        key={el.id}
+                        style={{
+                          position: "absolute",
+                          left: el.x,
+                          top: el.y,
+                          width: el.width,
+                          height: el.height,
+                          transform: el.rotation ? `rotate(${el.rotation}deg)` : undefined,
+                          zIndex: el.zIndex,
+                        }}
+                      >
+                        <StaticElementBody content={el.content} style={el.style} />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+                <span
+                  data-editor-chrome="1"
+                  className="pointer-events-none absolute right-2 top-2 rounded-full border border-line bg-surface/90 px-2.5 py-0.5 text-[11px] font-medium text-ink-soft shadow-xs backdrop-blur-sm"
+                >
+                  Page {pageItem.pageNumber} / {orderedPages.length} · Tap to edit
+                </span>
+              </div>
+            );
+          }
+
+          return (
+            <div
+              key={pageItem.id}
+              className="relative"
+              style={{ width: PAGE_WIDTH * zoom, height: PAGE_HEIGHT * zoom }}
+            >
+              {orderedPages.length > 1 && (
+                <span
+                  data-editor-chrome="1"
+                  className="pointer-events-none absolute right-2 top-2 z-20 rounded-full border border-ai/40 bg-ai-tint/90 px-2.5 py-0.5 text-[11px] font-semibold text-ai shadow-xs backdrop-blur-sm"
+                >
+                  Page {pageItem.pageNumber} / {orderedPages.length}
+                </span>
+              )}
+              <div
+                data-zoom-layer="1"
+                style={{
+                  width: PAGE_WIDTH,
+                  height: PAGE_HEIGHT,
+                  transform: `scale(${zoom})`,
+                  transformOrigin: "top left",
+                }}
+              >
+                <div
+                  id="canvas-page-stage"
+                  data-page-surface="1"
+                  data-page-id={activePage.id}
+                  ref={stageRef}
+                  onPointerDown={handleStagePointerDown}
+                  onPointerMove={handlePointerMove}
+                  onPointerUp={finishDrag}
+                  onPointerCancel={handlePointerCancel}
+                  style={{
+                    width: PAGE_WIDTH,
+                    height: PAGE_HEIGHT,
+                    backgroundColor: "var(--canvas-paper)",
+                  }}
+                  className={`canvas-ink relative shrink-0 overflow-hidden rounded-[var(--radius-sm)] border border-line shadow-paper sm:rounded-[var(--radius-md)] sm:shadow-sheet ${pageTouchClass} ${cursorClass}`}
+                >
             <TemplateRenderer templateId={activePage.template} />
 
             {/* Committed strokes + live stroke preview (exported, so not chrome) */}
@@ -1799,8 +1880,11 @@ export function CanvasStage() {
                   : `[AI preview: ${el.type}]`}
               </div>
             ))}
-          </div>
-        </div>
+                </div>
+              </div>
+            </div>
+          );
+        })}
       </div>
 
       {/* Sticky preview actions + zoom HUD stay outside the captured surface */}

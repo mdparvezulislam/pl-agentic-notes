@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { ElementContent, ElementStyle, ElementType } from "@/lib/notebooks/elements";
+import type { ElementContent, ElementStyle, ElementType, TextRun } from "@/lib/notebooks/elements";
 import { PAGE_HEIGHT } from "@/lib/notebooks/geometry";
 
 export type LayoutCategory =
@@ -809,9 +809,76 @@ function reflowAfterSlotValues(
   return placed;
 }
 
+function buildCvStyledRuns(text: string, baseFontSize = 13.5): TextRun[] | undefined {
+  if (!text.trim()) return undefined;
+  const runs: TextRun[] = [];
+  const lines = text.split("\n");
+  lines.forEach((line, idx) => {
+    const suffix = idx < lines.length - 1 ? "\n" : "";
+    const trimmed = line.trim();
+    if (
+      /^(PROFESSIONAL SUMMARY|CAREER SUMMARY|TECHNICAL STACK|TECHNICAL SKILLS|WORK EXPERIENCE|EXPERIENCE|PROJECTS|EDUCATION & CERTIFICATIONS|EDUCATION|CORE SKILLS & TOOLS|LANGUAGES & AVAILABILITY|PERSONAL DETAILS & REFERENCE)\b/i.test(
+        trimmed,
+      )
+    ) {
+      runs.push({
+        text: line + suffix,
+        fontWeight: "bold",
+        fontSize: Math.min(16, baseFontSize + 1),
+        color: "#0F172A",
+      });
+    } else if (/^[^•\n]{3,90}\s*\|\s*[^•\n]{2,60}$/.test(trimmed) && !trimmed.includes("@")) {
+      runs.push({
+        text: line + suffix,
+        fontWeight: "bold",
+        color: "#1E293B",
+      });
+    } else if (/^•\s+[^:]{2,32}:/.test(trimmed)) {
+      const colonIdx = line.indexOf(":");
+      runs.push({ text: line.slice(0, colonIdx + 1), fontWeight: "bold", color: "#0F172A" });
+      runs.push({ text: line.slice(colonIdx + 1) + suffix });
+    } else {
+      runs.push({ text: line + suffix });
+    }
+  });
+  return runs.some((r) => r.fontWeight === "bold") ? runs : undefined;
+}
+
+function buildReportStyledRuns(text: string, baseFontSize = 15): TextRun[] | undefined {
+  if (!text.trim()) return undefined;
+  const runs: TextRun[] = [];
+  const lines = text.split("\n");
+  lines.forEach((line, idx) => {
+    const suffix = idx < lines.length - 1 ? "\n" : "";
+    const trimmed = line.trim();
+    if (/^(STORY MAP|ACTS 1–2|ACTS 3–4|SOURCE NOTES|STORY BRIEF|DECK BRIEF|GOVERNING THOUGHT|VERIFIED METRICS)/i.test(trimmed)) {
+      runs.push({
+        text: line + suffix,
+        fontWeight: "bold",
+        fontSize: Math.min(20, baseFontSize + 1),
+        color: "#0F766E",
+      });
+    } else if (/^\d+\.\s+\S/.test(trimmed)) {
+      runs.push({
+        text: line + suffix,
+        fontWeight: "bold",
+        color: "#0F172A",
+      });
+    } else if (/^•\s+[^:]{2,36}:/.test(trimmed)) {
+      const colonIdx = line.indexOf(":");
+      runs.push({ text: line.slice(0, colonIdx + 1), fontWeight: "bold", color: "#1E293B" });
+      runs.push({ text: line.slice(colonIdx + 1) + suffix });
+    } else {
+      runs.push({ text: line + suffix });
+    }
+  });
+  return runs.some((r) => r.fontWeight === "bold") ? runs : undefined;
+}
+
 /**
  * Splits a tall built layout into page-sized chunks so elements never clip
- * below the A4 page boundary (`1123px`).
+ * below the A4 page boundary (`1123px`). Multi-paragraph text blocks split
+ * cleanly at paragraph boundaries so Page 1 has no large empty bottom gap.
  */
 export function splitLayoutOverflowPages<T extends { y: number; height: number }>(
   elements: T[],
@@ -821,8 +888,78 @@ export function splitLayoutOverflowPages<T extends { y: number; height: number }
   const maxBottom = Math.max(...elements.map((el) => el.y + el.height));
   if (maxBottom <= pageHeightLimit) return [elements];
 
-  const page1 = elements.filter((el) => el.y + el.height <= pageHeightLimit);
-  const overflow = elements.filter((el) => el.y + el.height > pageHeightLimit);
+  const page1: T[] = [];
+  const overflow: T[] = [];
+
+  for (const el of elements) {
+    if (el.y + el.height <= pageHeightLimit) {
+      page1.push(el);
+      continue;
+    }
+
+    const maybeBuilt = el as unknown as BuiltLayoutElement;
+    const remainingSpace = pageHeightLimit - el.y;
+    if (
+      overflow.length === 0 &&
+      remainingSpace >= 150 &&
+      maybeBuilt.content?.kind === "text" &&
+      maybeBuilt.content.text.includes("\n\n")
+    ) {
+      const paras = maybeBuilt.content.text.split("\n\n");
+      let splitIdx = 0;
+      for (let k = 1; k < paras.length; k++) {
+        const candidateText = paras.slice(0, k).join("\n\n");
+        const candidateHeight = estimateElementHeight(
+          { ...maybeBuilt, content: { ...maybeBuilt.content, text: candidateText } },
+          true,
+          1,
+        );
+        if (candidateHeight <= remainingSpace) {
+          splitIdx = k;
+        } else {
+          break;
+        }
+      }
+
+      if (splitIdx >= 1 && splitIdx < paras.length) {
+        const headText = paras.slice(0, splitIdx).join("\n\n");
+        const tailText = paras.slice(splitIdx).join("\n\n");
+        const baseSize = maybeBuilt.style?.fontSize ?? 15;
+        const headEl: BuiltLayoutElement = {
+          ...maybeBuilt,
+          height: estimateElementHeight(
+            { ...maybeBuilt, content: { ...maybeBuilt.content, text: headText } },
+            true,
+            1,
+          ),
+          content: {
+            ...maybeBuilt.content,
+            text: headText,
+            runs: buildReportStyledRuns(headText, baseSize),
+          },
+        };
+        const tailEl: BuiltLayoutElement = {
+          ...maybeBuilt,
+          id: crypto.randomUUID(),
+          height: estimateElementHeight(
+            { ...maybeBuilt, content: { ...maybeBuilt.content, text: tailText } },
+            true,
+            1,
+          ),
+          content: {
+            ...maybeBuilt.content,
+            text: tailText,
+            runs: buildReportStyledRuns(tailText, baseSize),
+          },
+        };
+        page1.push(headEl as unknown as T);
+        overflow.push(tailEl as unknown as T);
+        continue;
+      }
+    }
+
+    overflow.push(el);
+  }
 
   if (page1.length === 0 || overflow.length === 0) {
     return [elements];
@@ -871,12 +1008,34 @@ function applySlotValues(
       if (typeof replacement === "string" && replacement.trim()) {
         replacedMask[idx] = true;
         const cleaned = unescapeSlotText(replacement);
+        const styledRuns =
+          layoutId === "case_story" || layoutId === "presentation_deck"
+            ? buildReportStyledRuns(
+                cleaned,
+                item.style.fontSize ?? (item.content.kind === "sticky" ? 13.5 : 15),
+              )
+            : layoutId === "bd_ats_tech_cv" ||
+                layoutId === "bd_modern_cv" ||
+                layoutId === "bd_executive_cv" ||
+                layoutId === "employee_appointment_offer"
+              ? buildCvStyledRuns(cleaned, item.style.fontSize ?? 13.5)
+              : undefined;
         return {
           ...item,
           content:
             item.content.kind === "sticky"
-              ? { ...item.content, text: cleaned }
-              : { ...item.content, text: cleaned },
+              ? {
+                  ...item.content,
+                  text: cleaned,
+                  lang: hasBanglaChars(cleaned) ? "bn" : "en",
+                  ...(styledRuns ? { runs: styledRuns } : {}),
+                }
+              : {
+                  ...item.content,
+                  text: cleaned,
+                  lang: hasBanglaChars(cleaned) ? "bn" : "en",
+                  ...(styledRuns ? { runs: styledRuns } : {}),
+                },
         };
       }
       return item;
@@ -2666,7 +2825,7 @@ export function buildInsertLayoutElements(
               text: "STORY BRIEF\n• Logline: [One-sentence summary of the full arc]\n• POV: [Hero / Witness / Retrospective]  |  Arc Type: [Success / Failure / Recovery / Mixed]  |  Outcome: [Stated outcome]",
               lang: "bn",
             },
-            { stickyColor: "purple", fontSize: 13 },
+            { stickyColor: "purple", fontSize: 13.5 },
           ),
           el(
             56,
@@ -2679,7 +2838,7 @@ export function buildInsertLayoutElements(
               text: "STORY MAP (START TO END)\n[One grounded paragraph summarizing the full trajectory — starting point, disruption/catalyst, critical choices, outcome, and current equilibrium.]",
               lang: "bn",
             },
-            { fontSize: 14, fontFamily: "bn" },
+            { fontSize: 15, fontFamily: "bn" },
           ),
           el(56, 326, 682, 200, "diagram", {
             kind: "diagram",
@@ -2709,7 +2868,7 @@ export function buildInsertLayoutElements(
               text: "ACTS 1–2: ORIGIN, TENSION & EARLY CHOICES\n• Context: [Where the protagonist started and what was at stake]\n• Tension: [The disruption, pressure, or opportunity]\n• Early Choices & Evidence: [Key actions taken and direct facts from input]",
               lang: "bn",
             },
-            { fontSize: 14, fontFamily: "bn" },
+            { fontSize: 15, fontFamily: "bn" },
           ),
           el(
             56,
@@ -2722,7 +2881,7 @@ export function buildInsertLayoutElements(
               text: "ACTS 3–4: TURNING POINT, OUTCOME & AFTERMATH\n• Pivotal Choice: [The make-or-break decision]\n• Evidence: [Concrete outcome, quote, or consequence]\n• New Equilibrium: [Where things stand now and lasting impact]",
               lang: "bn",
             },
-            { fontSize: 14, fontFamily: "bn" },
+            { fontSize: 15, fontFamily: "bn" },
           ),
           el(56, 896, 682, 114, "list", {
             kind: "list",
@@ -2998,74 +3157,85 @@ export function buildInsertLayoutElements(
 
       case "bd_ats_tech_cv":
         return [
-          heading("[FULL NAME] — [Software / Tech Engineer]", "en", "#1E293B"),
-          rule(100, "#1E293B"),
+          heading("[FULL NAME] — [Software / Tech Engineer]", "en", "#0F172A"),
+          rule(96, "#0F172A"),
           el(
             56,
-            114,
+            112,
             682,
-            48,
+            42,
             "text",
             {
               kind: "text",
-              text: "Dhaka, Bangladesh  |  [+880 1XXX-XXXXXX]  |  [you@example.com]\nGitHub: [github.com/username]  |  LinkedIn: [linkedin.com/in/username]  |  Portfolio: [site.dev]",
+              text: "Dhaka, Bangladesh  ·  [+880 1XXX-XXXXXX]  ·  [you@example.com]\nGitHub: [github.com/username]  ·  LinkedIn: [linkedin.com/in/username]  ·  Portfolio: [site.dev]",
               lang: "en",
             },
-            { fontSize: 12, fontFamily: "sans" },
+            { fontSize: 12.5, fontFamily: "sans" },
           ),
           el(
             56,
+            160,
+            682,
+            132,
+            "text",
+            {
+              kind: "text",
+              text: "PROFESSIONAL SUMMARY & TECHNICAL SKILLS\nFull Stack Software Engineer with 3+ years of experience building scalable TypeScript, React/Next.js, and PostgreSQL systems.\n• Languages: TypeScript, JavaScript, Python, SQL\n• Frameworks & UI: React, Next.js, Node.js, Tailwind CSS, REST/GraphQL\n• Cloud & Data: PostgreSQL, Redis, Docker, Cloudflare Workers, AWS, CI/CD",
+              lang: "en",
+            },
+            { fontSize: 13, fontFamily: "sans" },
+          ),
+          el(
+            56,
+            304,
+            682,
+            266,
+            "text",
+            {
+              kind: "text",
+              text: "WORK EXPERIENCE\nSenior Full Stack Engineer | [Company Name] (2024–Present)\n• Architected high-throughput Node.js & TypeScript services serving 50K+ daily active users with sub-80ms p95 API latency.\n• Led PostgreSQL indexing and caching optimizations, cutting database CPU load by 42%.\n\nSoftware Engineer | [Previous Company] (2022–2024)\n• Shipped 6 production React/Next.js portals, boosting Lighthouse performance scores by 35%.\n• Automated CI/CD test pipelines in GitHub Actions, reducing post-release regressions by 40%.",
+              lang: "en",
+            },
+            { fontSize: 13, fontFamily: "sans" },
+          ),
+          el(
+            56,
+            582,
+            682,
+            210,
+            "text",
+            {
+              kind: "text",
+              text: "PROJECTS\n[AI Workflow Automation Platform] | TypeScript, Next.js, Redis\n• Built streaming multi-agent workflow engine handling 2K+ daily tasks with 99.9% uptime.\n\n[E-Commerce Micro-ERP] | Node.js, PostgreSQL, Payment Gateway\n• Engineered inventory, invoicing, and analytics processing $120K+ monthly GMV.",
+              lang: "en",
+            },
+            { fontSize: 13, fontFamily: "sans" },
+          ),
+          el(
+            56,
+            804,
+            682,
             174,
-            682,
-            96,
             "text",
             {
               kind: "text",
-              text: "TECHNICAL STACK\n• Languages: TypeScript, JavaScript, Python, SQL\n• Frameworks & UI: React, Next.js, Node.js, Tailwind CSS, REST/GraphQL\n• Cloud & Data: PostgreSQL, Redis, Docker, Cloudflare Workers, AWS/GitHub Actions",
+              text: "EDUCATION & CERTIFICATIONS\nB.Sc. in Computer Science & Engineering | [University of Dhaka] (2021–2025)\n• CGPA: [3.72 / 4.00] — Focus in Distributed Systems, Databases & Software Engineering.\n\nCertifications & Secondary\n• AWS Certified Cloud Practitioner (2025)  ·  HSC (Science) — GPA 5.00/5.00 (2020)",
               lang: "en",
             },
-            { fontSize: 12, fontFamily: "sans" },
+            { fontSize: 13, fontFamily: "sans" },
           ),
-          el(56, 284, 682, 240, "list", {
-            kind: "list",
-            variant: "bullet",
-            items: [
-              { text: "Software Engineer — [Tech Company] (2024–Present): Architected full-stack web modules serving 50K+ MAU; improved API p95 latency by 45%." },
-              { text: "Junior Developer — [Agency / Startup] (2022–2024): Shipped 6 production React/Node apps, automated CI tests, and reduced bug backlog by 40%." },
-              { text: "Engineering Intern — [Company] (2021): Built reusable UI primitives and Postgres query optimizations." },
-            ],
-          }),
-          el(56, 540, 682, 200, "list", {
-            kind: "list",
-            variant: "bullet",
-            items: [
-              { text: "Project 1 — [SaaS / E-Commerce Platform]: Next.js + PostgreSQL + Stripe/bKash; handled 2K+ daily orders with 99.9% uptime." },
-              { text: "Project 2 — [AI / Automation Tool]: Built streaming LLM workflow with TypeScript, Zod, and edge caching." },
-              { text: "Open Source / Hackathon: [ICPC / NASA Space Apps / GitHub OSS contributions]." },
-            ],
-          }),
-          el(56, 756, 682, 178, "table", {
-            kind: "table",
-            hasHeader: true,
-            rows: [
-              ["Degree / Cert", "University / Issuer", "Field", "Year", "Result"],
-              ["B.Sc. in CSE", "[University]", "Computer Science", "[2023]", "[3.72 / 4.00]"],
-              ["HSC", "[Education Board]", "Science", "[2018]", "[5.00 / 5.00]"],
-              ["Cloud / Tech Cert", "[AWS / Google / Meta]", "Engineering", "[2025]", "Verified"],
-            ],
-          }),
           el(
             56,
-            950,
+            990,
             682,
-            106,
+            72,
             "text",
             {
               kind: "text",
-              text: "LANGUAGES & AVAILABILITY\nLanguages: Bangla (Native), English (Fluent)  |  Work Mode: Full-Time / Remote / Hybrid\nReference: [Engineering Manager / Tech Lead, Company, Contact]",
+              text: "LANGUAGES & AVAILABILITY\nLanguages: Bangla (Native), English (Professional Working)  ·  Availability: Immediate / 2 Weeks Notice",
               lang: "en",
             },
-            { fontSize: 12, fontFamily: "sans" },
+            { fontSize: 12.5, fontFamily: "sans" },
           ),
         ];
 

@@ -1130,15 +1130,13 @@ export const LAYOUT_GUIDES: Record<string, LayoutGuide> = {
     slotMap: {
       heading: "<FULL NAME> — <Software / Tech Role>",
       texts: [
-        "Top Links & Contact Bar: Location | Phone | Email | GitHub | LinkedIn | Portfolio",
-        "Technical Stack block: Languages, Frameworks & UI, Cloud & Data",
-        "Bottom Languages, Availability & Reference block",
+        "texts[0] TOP CONTACT BAR: Location · Phone · Email · GitHub · LinkedIn · Portfolio",
+        "texts[1] PROFESSIONAL SUMMARY & TECHNICAL SKILLS: 2-line summary + Languages, Frameworks & UI, Cloud & Data",
+        "texts[2] WORK EXPERIENCE: Bold Role | Company (Dates) + quantified impact bullets",
+        "texts[3] PROJECTS: Bold Project Name | Tech Stack + outcome bullets",
+        "texts[4] EDUCATION & CERTIFICATIONS: Bold Degree | University (Year) + CGPA + Certifications",
+        "texts[5] LANGUAGES & AVAILABILITY: Languages + Notice Period / Work Mode",
       ],
-      lists: [
-        "Engineering Experience list: 3-4 impact-first roles with latency/scale/revenue metrics",
-        "Featured Software Projects list: 3 shipped projects with stack and outcomes",
-      ],
-      tables: ["4x5 Education & Certifications table: Degree / Cert | University / Issuer | Field | Year | Result"],
     },
   },
 
