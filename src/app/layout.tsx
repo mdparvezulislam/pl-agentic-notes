@@ -39,9 +39,9 @@ const jetbrainsMono = JetBrains_Mono({
   preload: false,
 });
 
-const title = "PL Agentic Notebook — Bangla-first AI paper notebook";
+const title = "Porjukti Agentic Notes — Bangla-first AI paper notebook by Projukti Labs";
 const description =
-  "Bangla-first AI notebook for Bangladesh: Guided Smart Fill across 42 print-ready A4 templates (CV, applications, vouchers, CQ/MCQ, office notices), real paper canvas, Bangla voice dictation, PDF study assistant, A4 vector export & scheduled agents.";
+  "Porjukti Agentic Notes by Projukti Labs: Bangla-first AI notebook with Guided Smart Fill across 42 print-ready A4 templates, paper canvas, Bangla voice dictation, PDF assistant & scheduled agents.";
 
 export function generateMetadata(): Metadata {
   const appUrl = getEnv().NEXT_PUBLIC_APP_URL;
@@ -49,16 +49,18 @@ export function generateMetadata(): Metadata {
     metadataBase: new URL(appUrl),
     title: {
       default: title,
-      template: "%s · PL Agentic Notebook",
+      template: "%s · Porjukti Agentic Notes",
     },
     description,
-    applicationName: "PL Agentic Notebook",
+    applicationName: "Porjukti Agentic Notes",
     appleWebApp: {
       capable: true,
       statusBarStyle: "default",
-      title: "PL Notebook",
+      title: "Porjukti Notes",
     },
     keywords: [
+      "Porjukti Agentic Notes",
+      "Projukti Labs",
       "Bangla notebook",
       "AI notebook",
       "agentic notebook",
@@ -66,9 +68,7 @@ export function generateMetadata(): Metadata {
       "Bangla note taking",
       "digital paper notebook",
       "AI study assistant",
-      "PDF summarizer Bangla",
-      "canvas notes",
-      "Projukti Labs",
+      "A4 vector PDF export",
     ],
     authors: [{ name: "Projukti Labs" }],
     creator: "Projukti Labs",
@@ -77,16 +77,25 @@ export function generateMetadata(): Metadata {
     openGraph: {
       type: "website",
       url: appUrl,
-      siteName: "PL Agentic Notebook",
+      siteName: "Porjukti Agentic Notes",
       title,
       description,
       locale: "bn_BD",
       alternateLocale: ["en_US"],
+      images: [
+        {
+          url: "/og-image.jpg",
+          width: 1200,
+          height: 630,
+          alt: "Porjukti Agentic Notes — Bangla-first AI Paper Notebook by Projukti Labs",
+        },
+      ],
     },
     twitter: {
       card: "summary_large_image",
       title,
       description,
+      images: ["/og-image.jpg"],
     },
     robots: {
       index: true,

@@ -1,6 +1,8 @@
 export const STRINGS = {
-  brandName: "PL Agentic Notebook",
-  brandTaglineBn: "প্রযুক্তি ল্যাবস এজেন্টিক নোটবুক — সহজ বাংলা ও ইংরেজিতে স্মার্ট নোট, ড্রয়িং ও AI রিসার্চ",
+  brandName: "Porjukti Agentic Notes",
+  brandShort: "Porjukti Notes",
+  brandDeveloper: "Projukti Labs",
+  brandTaglineBn: "প্রযুক্তি ল্যাবসের এজেন্টিক নোটবুক — সহজ বাংলা ও ইংরেজিতে স্মার্ট নোট, ড্রয়িং ও AI রিসার্চ",
   nav: {
     createNotebook: "Create Notebook",
     createNotebookBn: "নতুন নোটবুক বা প্রজেক্ট প্ল্যান তৈরি করুন",

@@ -10,6 +10,7 @@ import { getSession } from "@/lib/auth";
 import { acceptShareForViewer, getNotebookAccessOrNull } from "@/lib/notebooks/access";
 import { buildShareUrl, parseShareToken, type ShareRole } from "@/lib/notebooks/share-access";
 import { getEnv } from "@/lib/env";
+import { BrandLogo, BrandMarkSvg } from "@/components/common/brand-logo";
 import { ThemeToggle } from "@/components/common/theme-toggle";
 import { CopyLinkButton } from "./copy-link-button";
 import {
@@ -22,12 +23,12 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Shared notebook",
-  description: "A notebook shared from PL Agentic Notebook, the Bangla-first AI paper notebook.",
+  description: "A notebook shared from Porjukti Agentic Notes by Projukti Labs.",
   referrer: "no-referrer",
   robots: { index: false, follow: false, nocache: true },
   openGraph: {
     title: "Shared notebook",
-    description: "Read a notebook shared from PL Agentic Notebook.",
+    description: "Read a notebook shared from Porjukti Agentic Notes.",
     type: "article",
   },
 };
@@ -157,18 +158,7 @@ export default async function SharedNotebookPage({
       <header className="sticky top-0 z-30 border-b border-line bg-surface/95 pt-safe backdrop-blur-md supports-[backdrop-filter]:bg-surface/85">
         <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-2 px-3 sm:px-6">
           <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-            <Link
-              href="/"
-              aria-label="PL Agentic Notebook home"
-              className="inline-flex min-h-[44px] shrink-0 items-center gap-2 sm:min-h-0"
-            >
-              <span className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--radius-sm)] bg-accent text-sm font-semibold text-white">
-                PL
-              </span>
-              <span className="hidden text-sm font-semibold tracking-tight sm:inline">
-                PL Agentic Notebook
-              </span>
-            </Link>
+            <BrandLogo href="/" />
             <span className="hidden h-5 w-px bg-line sm:block" aria-hidden="true" />
             <div className="min-w-0">
               <h1 className="max-w-[40vw] truncate text-app-base font-semibold sm:max-w-[28vw]">
@@ -261,11 +251,9 @@ export default async function SharedNotebookPage({
       <footer className="border-t border-line bg-surface px-3 py-6 pb-safe sm:px-6">
         <div className="mx-auto flex max-w-5xl flex-col items-center justify-between gap-3 text-xs text-muted sm:flex-row">
           <p className="inline-flex items-center gap-2">
-            <span className="inline-flex h-6 w-6 items-center justify-center rounded-[var(--radius-sm)] bg-accent text-[11px] font-semibold text-white">
-              PL
-            </span>
+            <BrandMarkSvg className="h-6 w-6 shrink-0" />
             <span>
-              PL Agentic Notebook · <strong className="font-semibold text-ink">by - Projukti Labs</strong>
+              Porjukti Agentic Notes · <strong className="font-semibold text-ink">by Projukti Labs</strong>
             </span>
           </p>
           <div className="flex items-center gap-3">

@@ -7,7 +7,7 @@ import { AuthForm } from "@/components/auth/auth-form";
 export const metadata: Metadata = {
   title: "Create your free account",
   description:
-    "Create a free PL Agentic Notebook account: Bangla-English AI notes, paper templates, canvas tools and a study assistant.",
+    "Create a free Porjukti Agentic Notes account: Bangla-English AI notes, 42 A4 templates, canvas tools and study assistant.",
   robots: { index: false, follow: true },
 };
 

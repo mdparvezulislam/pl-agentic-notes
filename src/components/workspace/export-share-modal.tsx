@@ -551,8 +551,8 @@ export function ExportShareModal({ open, onClose }: ExportShareModalProps) {
       compress: true,
     });
     pdf.setProperties({
-      title: notebookTitle || "PL Agentic Notebook",
-      creator: "PL Agentic Notebook",
+      title: notebookTitle || "Porjukti Agentic Notes",
+      creator: "Porjukti Agentic Notes by Projukti Labs",
     });
     const width = pdf.internal.pageSize.getWidth();
     const height = pdf.internal.pageSize.getHeight();

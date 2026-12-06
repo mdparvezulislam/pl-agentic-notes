@@ -3,7 +3,7 @@ import { ResetPasswordScreen } from "@/components/auth/auth-form";
 
 export const metadata: Metadata = {
   title: "Choose a new password",
-  description: "Set a new password for your PL Agentic Notebook account.",
+  description: "Set a new password for your Porjukti Agentic Notes account.",
   robots: { index: false, follow: false },
 };
 

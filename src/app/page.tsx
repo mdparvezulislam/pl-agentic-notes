@@ -3,16 +3,22 @@ import Link from "next/link";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   ArrowRight01Icon,
-  BrowserIcon,
+  Calendar03Icon,
   CheckmarkCircle02Icon,
+  Download01Icon,
   File01Icon,
   Grid02Icon,
-  Mic01Icon,
-  Pen01Icon,
+  PaintBrush01Icon,
   SparklesIcon,
 } from "@hugeicons/core-free-icons";
+import { BrandLogo, BrandMarkSvg } from "@/components/common/brand-logo";
 import { ThemeToggle } from "@/components/common/theme-toggle";
 import { SiteFooter } from "@/components/common/site-footer";
+import {
+  AgentWorkflowDiagram,
+  HeroAnimatedDiagramSvg,
+} from "@/components/landing/workflow-diagram";
+import { LandingTemplateShowcase } from "@/components/landing/template-showcase";
 import { getEnv, getPlanPricing } from "@/lib/env";
 import { getSession } from "@/lib/auth";
 import { PAGE_TEMPLATES, type PageTemplateDef } from "@/lib/notebooks/templates";
@@ -26,86 +32,69 @@ export const metadata: Metadata = {
 const FEATURES = [
   {
     icon: SparklesIcon,
-    title: "AI Agent + Auto-Suggest",
-    description:
-      "Subject-aware prompt suggestions, 1-click layout generation, and structured notes written into open space or a new page automatically.",
-    helperBn: "বিষয় ও পেজ বুঝে AI নিজেই প্রম্পট সাজেশন দেয় এবং ফাঁকা জায়গায় নোট সাজিয়ে লেখে।",
+    title: "Guided AI Smart Fill",
+    description: "Answer 2–4 Bangla questions or tap Demo — 100% bracket-free A4 pages.",
+    helperBn: "কোনো [ফাঁকা ব্র্যাকেট] ছাড়াই পূর্ণাঙ্গ ডকুমেন্ট।",
   },
   {
     icon: Grid02Icon,
-    title: "20+ Ready Insert Layouts",
-    description:
-      "Cornell Notes, CQ & MCQ, Formula Sheet, Lesson Plan, Kanban Board, SWOT 2×2, Bug Report, API Spec & Daily Routine — insert in 1 click.",
-    helperBn: "শিক্ষার্থী, শিক্ষক ও ডেভেলপারদের জন্য ২০+ রেডি লেআউট — ১ ক্লিকে ইনসার্ট ও Ctrl+Z আনডু।",
+    title: "42 BD & Pro A4 Layouts",
+    description: "CV, Bio-Data, Bangla Applications, Cash Memo, Payslip, Notice & CQ/MCQ.",
+    helperBn: "ক্যারিয়ার, অফিস ও পড়াশোনার ৪২টি ইউনিক টেমপ্লেট।",
   },
   {
-    icon: Pen01Icon,
-    title: "Smart Canvas & Shapes",
-    description:
-      "Select-first workflow, centered text inside shapes, live diagram connectors, KaTeX equations, sticky notes, and full keyboard shortcuts.",
-    helperBn: "সহজ মুভ, শেপের ভেতরে সেন্টার্ড টেক্সট, ডায়াগ্রাম কানেক্টর ও শর্টকাট (Ctrl+S/Z/Y/T)।",
+    icon: PaintBrush01Icon,
+    title: "Inline Text & Voice Edit",
+    description: "Dictate Bangla into any slot, or select individual words to resize and recolor.",
+    helperBn: "বাংলা ভয়েস ইনপুট ও সিলেক্টেড টেক্সট এডিট।",
+  },
+  {
+    icon: Download01Icon,
+    title: "A4 Vector Print & Export",
+    description: "Selectable White A4 Vector printing, compressed multi-page PDF and ZIP PNG.",
+    helperBn: "সাদা কাগজে ভেক্টর প্রিন্ট ও কম্প্রেসড পিডিএফ।",
   },
   {
     icon: File01Icon,
-    title: "PDF Study Assistant",
-    description:
-      "Upload a lecture sheet, ask questions, and get cited answers with exact page numbers written straight into your notebook.",
-    helperBn: "লেকচার শিট আপলোড করে প্রশ্ন করুন — পেজ নম্বরসহ উত্তর সরাসরি নোটে লেখা হবে।",
+    title: "PDF Study & Autofill Profile",
+    description: "Chat with attached PDFs by page citation and auto-fill saved name & institution.",
+    helperBn: "পিডিএফ প্রশ্নোত্তর ও প্রোফাইল থেকে অটো-ফিল।",
   },
   {
-    icon: BrowserIcon,
-    title: "Cloud Browser & Schedules",
-    description:
-      "Open live websites for sourced research or schedule daily and weekly automated notebook digests that run on their own.",
-    helperBn: "ক্লাউড ব্রাউজারে রিসার্চ এবং প্রতিদিনের রুটিন বা রিভিশন শিডিউল করুন।",
-  },
-  {
-    icon: Mic01Icon,
-    title: "Bangla Voice & Public Share",
-    description:
-      "Speak Bangla or English into notes, zoom smoothly on mobile full-screen, and share read-only or editable links with anyone.",
-    helperBn: "বাংলা ভয়েস নোট, মোবাইল ফুল-স্ক্রিন জুম ও পাবলিক শেয়ার লিংক — লগইন ছাড়াই দেখা যাবে।",
+    icon: Calendar03Icon,
+    title: "Canvas, Browser & Schedules",
+    description: "Freehand ink, KaTeX, Cloud Browser research, cron digests & live share links.",
+    helperBn: "হাতে লেখা, ওয়েব রিসার্চ, অটো শিডিউল ও শেয়ার।",
   },
 ] as const;
 
 const FAQ = [
   {
     q: "Is it really free to start?",
-    a: `Yes. The Free plan includes ${PLAN_LIMITS.free.maxNotebooks} notebooks, unlimited pages, every template and ${PLAN_LIMITS.free.monthlyAiActions} AI actions each month. No card required.`,
-    bn: "হ্যাঁ। ফ্রি প্ল্যানে ২টি নোটবুক, সব টেমপ্লেট ও প্রতি মাসে ৫টি AI অ্যাকশন পাবেন — কার্ড লাগবে না।",
+    a: `Yes. The Free plan includes ${PLAN_LIMITS.free.maxNotebooks} notebooks, unlimited pages, all ${PAGE_TEMPLATES.length} paper styles, all ${INSERT_LAYOUT_PRESETS.length} layout templates and ${PLAN_LIMITS.free.monthlyAiActions} AI actions each month — no card required.`,
+    bn: "হ্যাঁ। ফ্রি প্ল্যানে ২টি নোটবুক, ১৭টি পেজ স্টাইল, ৪২টি টেমপ্লেট ও প্রতি মাসে ফ্রি AI অ্যাকশন পাবেন — কার্ড লাগবে না।",
   },
   {
-    q: "Does it work well with Bangla?",
-    a: "Bangla is a first-class language: Bengali fonts, mixed Bangla-English notes, Bangla voice transcription and Bangla helper text across the product.",
-    bn: "বাংলা ফার্স্ট-ক্লাস: বাংলা ফন্ট, মিশ্র বাংলা-ইংরেজি নোট, বাংলা ভয়েস ট্রান্সক্রিপশন।",
+    q: "How does Guided AI Smart Fill work?",
+    a: "Click any template in the AI Agent drawer to answer a few short questions (pre-filled from your Settings profile). The AI fills every box, table and signature block cleanly with today's Asia/Dhaka date and zero [...] placeholders.",
+    bn: "যেকোনো টেমপ্লেটে ক্লিক করে আপনার নাম, প্রতিষ্ঠান বা বিষয় লিখুন অথবা ডেমো বাটনে চাপ দিন — AI সঠিক বক্সে পূর্ণাঙ্গ বাংলা/ইংরেজি ডকুমেন্ট বসিয়ে দেবে।",
   },
   {
-    q: "How does sharing work?",
-    a: "Share a read-only or editable link, or invite specific email addresses. Read-only links never grant write access; editable links can be turned off at any time, which revokes old URLs.",
-    bn: "রিড-অনলি বা এডিটেবল লিংক শেয়ার করুন, অথবা ইমেইলে আমন্ত্রণ পাঠান। লিংক বন্ধ করলে পুরনো লিংক আর কাজ করবে না।",
+    q: "Can I print or export multi-page notebooks as A4 PDF?",
+    a: "Yes. Choose Print A4 / Save Vector PDF for selectable white-paper text, export any single page or all pages as compressed A4 PDF, or download every page as a PNG ZIP archive.",
+    bn: "হ্যাঁ। সিলেক্টেবল সাদা A4 ভেক্টর PDF প্রিন্ট অথবা কম্প্রেসড মাল্টি-পেজ A4 PDF ও ZIP ছবি হিসেবে এক্সপোর্ট করা যায়।",
   },
   {
-    q: "Can I export my notes?",
-    a: "Export a page as PNG or PDF, all pages as a ZIP of images, or the whole notebook as a print-ready A4 PDF — at any zoom level.",
-    bn: "পেজ PNG/PDF, সব পেজ ZIP বা পুরো নোটবুক A4 PDF হিসেবে এক্সপোর্ট করুন — যেকোনো জুমে।",
+    q: "Does it work well on mobile phones?",
+    a: "Yes. Every notebook automatically scales to fit mobile, tablet and desktop screens cleanly, supports Bangla/English Web Speech dictation, and lets you switch tools without horizontal overflow.",
+    bn: "হ্যাঁ। মোবাইল, ট্যাবলেট ও ডেস্কটপে পেজ অটো-ফিট হয় এবং সরাসরি বাংলা ভয়েস ডিক্টেশন সাপোর্ট করে।",
   },
   {
-    q: "Where is my data stored?",
-    a: "Notes live in your own Postgres database with an authenticated session; files are served through an access-checked asset route, and shared pages are always excluded from search indexing.",
-    bn: "আপনার ডেটা নিজের Postgres-এ থাকে; ফাইল অ্যাক্সেস-চেকড রুটে সার্ভ হয়, শেয়ার পেজ সার্চে ইনডেক্স হয় না।",
+    q: "Where is my data stored and how does sharing work?",
+    a: "Notes and your optional autofill profile live securely in your authenticated Postgres database. Shared read-only links never expose edit access, and disabling a link revokes it immediately.",
+    bn: "আপনার সব নোট ও প্রোফাইল নিরাপদ Postgres-এ থাকে; শেয়ার লিংক বন্ধ করলেই তাৎক্ষণিক অ্যাক্সেস বাতিল হয়।",
   },
 ] as const;
-
-const TEMPLATE_PREVIEW_IDS = [
-  "lined",
-  "grid",
-  "dotted",
-  "cornell",
-  "daily",
-  "cq_sheet",
-  "content_plan",
-  "tech_notes",
-];
 
 function templatePatternStyle(pattern: PageTemplateDef["pattern"]): React.CSSProperties {
   switch (pattern) {
@@ -152,19 +141,19 @@ function templatePatternStyle(pattern: PageTemplateDef["pattern"]): React.CSSPro
 function TemplateThumb({ template }: { template: PageTemplateDef }) {
   return (
     <li className="shrink-0">
-      <div className="w-28 sm:w-32">
+      <div className="w-24 sm:w-28">
         <div
-          className="page-tint relative aspect-[794/1123] overflow-hidden rounded-[var(--radius-sm)] border border-line shadow-paper"
+          className="page-tint relative aspect-[794/1123] overflow-hidden rounded-[var(--radius-sm)] border border-line shadow-paper transition-transform duration-150 hover:-translate-y-0.5 motion-reduce:transform-none"
           style={
             {
               "--page-tint": template.paperTint,
             } as React.CSSProperties
           }
         >
-          <div className="absolute inset-0 opacity-80" style={templatePatternStyle(template.pattern)} />
+          <div className="absolute inset-0 opacity-85" style={templatePatternStyle(template.pattern)} />
         </div>
-        <p className="mt-2 truncate text-xs font-medium text-ink">{template.name}</p>
-        <p lang="bn" className="truncate text-xs text-muted">
+        <p className="mt-1.5 truncate text-xs font-medium text-ink">{template.name}</p>
+        <p lang="bn" className="truncate text-[11px] text-muted">
           {template.nameBn}
         </p>
       </div>
@@ -183,70 +172,62 @@ function HeroMockup() {
             "radial-gradient(60% 60% at 30% 20%, var(--accent-tint) 0%, transparent 70%), radial-gradient(60% 60% at 80% 80%, var(--ai-tint) 0%, transparent 72%)",
         }}
       />
-      <div className="relative rounded-[var(--radius-lg)] border border-line bg-surface p-4 shadow-lift sm:rotate-[-1deg] sm:p-5">
+      <div className="relative rounded-[var(--radius-lg)] border border-line bg-surface p-4 shadow-lift sm:p-5">
         <div className="flex items-center justify-between gap-2 border-b border-line pb-2.5">
-          <div className="flex items-center gap-2">
-            <span className="inline-flex h-6 w-6 items-center justify-center rounded-[var(--radius-sm)] bg-accent text-xs font-bold text-white">
-              PL
+          <div className="flex min-w-0 items-center gap-2">
+            <BrandMarkSvg className="h-6 w-6 shrink-0" />
+            <span className="truncate text-xs font-semibold text-ink">
+              Smart A4 Workspace
             </span>
-            <span className="truncate text-xs font-semibold text-ink">Biology · Lecture 04</span>
           </div>
-          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-ai-tint px-2.5 py-0.5 text-xs font-semibold text-ai">
+          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-ai-tint px-2.5 py-0.5 text-xs font-semibold text-ai">
             <span aria-hidden="true" className="pan-pulse h-1.5 w-1.5 rounded-full bg-ai" />
-            Agent writing
+            Smart Fill Ready
           </span>
         </div>
 
-        <div className="mt-4 space-y-3">
-          <h3 className="font-[family-name:var(--font-hand-bn)] text-xl text-ink" lang="bn">
-            সালোকসংশ্লেষণ
-          </h3>
-          <p lang="bn" className="text-xs text-ink-soft" style={{ lineHeight: 1.8 }}>
-            সবুজ উদ্ভিদ সূর্যালোকের উপস্থিতিতে শর্করা তৈরি করে — এই প্রক্রিয়াকে সালোকসংশ্লেষণ বলে।
-          </p>
+        <div className="mt-3.5 space-y-3">
+          <div>
+            <p lang="bn" className="text-xs font-semibold text-ai">
+              আনুষ্ঠানিক আবেদনপত্র — ঢাকা সিটি কলেজ
+            </p>
+            <p lang="bn" className="mt-1 text-xs leading-[1.7] text-ink-soft">
+              তারিখ অনুযায়ী বরাবর,{" "}
+              <span className="rounded bg-[var(--sticky-yellow)] px-1 font-medium text-[var(--sticky-yellow-ink)]">
+                অধ্যক্ষ মহোদয়
+              </span>{" "}
+              — সম্পূর্ণ প্রমিত বাংলা ও ইংরেজি ফরম্যাটে প্রিন্ট-রেডি।
+            </p>
+          </div>
+
+          <HeroAnimatedDiagramSvg />
 
           <div className="flex gap-2.5">
             <div className="flex-1 rounded-[var(--radius-sm)] border border-line bg-paper p-2.5">
-              <p className="text-xs font-semibold text-muted">Equation</p>
-              <p className="mt-1 font-mono text-xs text-ink">6CO₂ + 12H₂O → C₆H₁₂O₆</p>
+              <p className="text-[11px] font-semibold text-muted">Equation · Formula</p>
+              <p className="mt-0.5 font-mono text-xs text-ink">v² = u² + 2as</p>
             </div>
-            <div className="w-28 rounded-[var(--radius-sm)] bg-[var(--sticky-yellow)] p-2.5 text-[var(--sticky-yellow-ink)] shadow-paper">
-              <p className="text-xs font-semibold">Remember</p>
-              <p className="mt-1 text-xs leading-snug">ক্লোরোফিল ছাড়া হয় না।</p>
+            <div className="w-32 rounded-[var(--radius-sm)] bg-[var(--sticky-green)] p-2.5 text-[var(--sticky-green-ink)] shadow-paper">
+              <p className="text-[11px] font-semibold">White A4 PDF</p>
+              <p className="mt-0.5 text-[11px] leading-snug">0 overlap · 0 [...]</p>
             </div>
           </div>
-
-          <div className="rounded-[var(--radius-sm)] border border-ai/40 bg-ai-tint/40 p-2.5">
-            <p className="flex items-center gap-1.5 text-xs font-medium text-ai">
-              <HugeiconsIcon icon={SparklesIcon} size={13} strokeWidth={2} />
-              AI agent
-            </p>
-            <p lang="bn" className="mt-1 text-xs text-ink-soft">
-              ডায়াগ্রাম যোগ করেছি · ফাঁকা জায়গা যাচাই করা হয়েছে
-            </p>
-          </div>
-
-          <svg viewBox="0 0 300 24" className="h-6 w-full text-accent" aria-hidden="true">
-            <path
-              d="M2 16 C 40 2, 74 26, 112 14 S 188 4, 226 16 S 276 22, 298 8"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.5"
-              strokeLinecap="round"
-            />
-          </svg>
         </div>
       </div>
 
-      <div className="absolute -bottom-4 -left-2 hidden rotate-[2deg] rounded-[var(--radius-md)] border border-line bg-surface px-3 py-2 shadow-paper sm:block">
-        <p className="text-xs font-semibold text-ink">Voice note</p>
-        <p lang="bn" className="text-xs text-muted">
-          “বাংলায় লিখে ফেলো”
-        </p>
-      </div>
-      <div className="absolute -bottom-5 -right-3 hidden rotate-[2deg] rounded-[var(--radius-md)] border border-line bg-surface px-3 py-2 shadow-paper sm:block">
-        <p className="text-xs font-semibold text-ink">17 templates</p>
-        <p className="text-xs text-muted">Lined · Grid · CQ</p>
+      <div className="mt-3 hidden grid-cols-2 gap-3 sm:grid">
+        <div className="pan-float-card rounded-[var(--radius-md)] border border-line bg-surface px-3 py-2 shadow-paper">
+          <p className="text-xs font-semibold text-ink">Bangla Voice + AI</p>
+          <p lang="bn" className="text-xs text-muted">
+            “আবেদন ও সিভি সাজিয়ে দাও”
+          </p>
+        </div>
+        <div className="pan-float-card rounded-[var(--radius-md)] border border-line bg-surface px-3 py-2 shadow-paper">
+          <p className="text-xs font-semibold text-ink">
+            {INSERT_LAYOUT_PRESETS.length} A4 Templates
+          </p>
+          <p className="text-xs text-muted">Career · Office · Study</p>
+        </div>
       </div>
     </div>
   );
@@ -255,9 +236,7 @@ function HeroMockup() {
 export default async function HomePage() {
   const pricing = getPlanPricing(getEnv());
   const ctx = await getSession().catch(() => null);
-  const templates = TEMPLATE_PREVIEW_IDS.map(
-    (id) => PAGE_TEMPLATES.find((template) => template.id === id) ?? PAGE_TEMPLATES[0],
-  );
+  const templates = PAGE_TEMPLATES.slice(0, 12);
 
   return (
     <div className="min-h-screen bg-paper text-ink">
@@ -270,15 +249,15 @@ export default async function HomePage() {
 
       <header className="sticky top-0 z-40 border-b border-line bg-surface/85 pt-safe backdrop-blur-md">
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-2 px-4 sm:gap-3 sm:px-6">
-          <Link href="/" className="flex min-h-[44px] min-w-0 items-center gap-2 sm:min-h-0" aria-label="PL Agentic Notebook home">
-            <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-sm)] bg-accent text-sm font-bold text-white">
-              PL
-            </span>
-            <span className="truncate text-sm font-semibold tracking-tight sm:hidden">PL Notebook</span>
-            <span className="hidden truncate text-base font-semibold tracking-tight sm:inline">PL Agentic Notebook</span>
-          </Link>
+          <BrandLogo href="/" />
 
           <nav aria-label="Primary" className="hidden items-center gap-1 md:flex">
+            <a
+              href="#workflow"
+              className="rounded-[var(--radius-sm)] px-3 py-2 text-sm font-medium text-ink-soft hover:bg-paper-deep hover:text-ink"
+            >
+              Workflow
+            </a>
             <a
               href="#features"
               className="rounded-[var(--radius-sm)] px-3 py-2 text-sm font-medium text-ink-soft hover:bg-paper-deep hover:text-ink"
@@ -348,22 +327,23 @@ export default async function HomePage() {
                 "radial-gradient(55% 45% at 12% 8%, var(--accent-tint) 0%, transparent 68%), radial-gradient(50% 45% at 92% 70%, var(--ai-tint) 0%, transparent 70%)",
             }}
           />
-          <div className="relative mx-auto grid max-w-6xl grid-cols-1 items-center gap-8 px-4 py-8 sm:gap-10 sm:px-6 sm:py-16 lg:grid-cols-[1.05fr_0.95fr] lg:gap-14 lg:py-20">
+          <div className="relative mx-auto grid max-w-6xl grid-cols-1 items-center gap-8 px-4 py-8 sm:gap-10 sm:px-6 sm:py-16 lg:grid-cols-[1.06fr_0.94fr] lg:gap-14 lg:py-20">
             <div className="min-w-0">
               <p className="inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 text-xs font-medium text-ink-soft">
-                <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-ai" />
-                Bangla-first · Agentic notebook
+                <span aria-hidden="true" className="pan-pulse h-1.5 w-1.5 rounded-full bg-ai" />
+                Bangla-first · Smart Agentic Paper Notebook
               </p>
-              <h1 className="mt-3 text-[2rem] font-semibold leading-[1.12] tracking-tight text-ink sm:mt-4 sm:text-5xl">
-                The paper notebook that <span className="text-accent">thinks with you</span>.
+              <h1 className="mt-3 text-[2rem] font-semibold leading-[1.1] tracking-tight text-ink sm:mt-4 sm:text-5xl">
+                The paper notebook that <span className="text-accent">thinks, writes &amp; prints</span> with you.
               </h1>
-              <p lang="bn" className="mt-3 max-w-xl text-app-lg leading-[1.75] text-ink-soft sm:text-lg sm:leading-[1.8]">
-                লেকচার নোট, হাতে আঁকা ডায়াগ্রাম, PDF প্রশ্নোত্তর আর লাইভ ওয়েব রিসার্চ — সবকিছু এক
-                ডিজিটাল নোটবুকে, বাংলা ও ইংরেজি মিশিয়ে।
+              <p
+                lang="bn"
+                className="mt-3 max-w-xl text-app-lg leading-[1.75] text-ink-soft sm:text-lg sm:leading-[1.8]"
+              >
+                বাংলা ও ইংরেজিতে নোট, ভয়েস ডিক্টেশন, ৪২টি প্রিন্ট-রেডি A4 টেমপ্লেট, PDF স্টাডি অ্যাসিস্ট্যান্ট আর ওয়েব রিসার্চ — সব এক কাগজের ক্যানভাসে।
               </p>
               <p className="mt-2 hidden max-w-xl text-app-base text-ink-soft sm:block">
-                An AI agent writes into free space, a real canvas keeps your handwriting, and every
-                template is print-ready.
+                Answer guided questions or dictate by voice — AI populates exact template slots with zero placeholders, ready for White A4 Vector printing.
               </p>
 
               <div className="mt-5 grid grid-cols-2 gap-2.5 sm:mt-6 sm:flex sm:flex-wrap sm:items-center sm:gap-3">
@@ -396,22 +376,30 @@ export default async function HomePage() {
                   href="#templates"
                   className="hidden h-11 items-center gap-1.5 px-2 text-sm font-medium text-ink-soft underline-offset-4 hover:text-ink hover:underline sm:inline-flex"
                 >
-                  See templates
+                  Explore {INSERT_LAYOUT_PRESETS.length} templates
                 </a>
               </div>
 
-              <dl className="mt-6 grid grid-cols-3 gap-2 border-t border-line pt-4 text-xs sm:mt-8 sm:flex sm:flex-wrap sm:gap-x-8 sm:gap-y-3 sm:pt-5 sm:text-sm">
+              <dl className="mt-6 grid grid-cols-2 gap-3 border-t border-line pt-4 text-xs sm:mt-8 sm:flex sm:flex-wrap sm:gap-x-8 sm:gap-y-3 sm:pt-5 sm:text-sm">
                 <div>
-                  <dt className="text-xs text-muted">Layouts</dt>
-                  <dd className="font-semibold text-ink">{INSERT_LAYOUT_PRESETS.length} ready</dd>
+                  <dt className="text-xs text-muted">A4 Smart Templates</dt>
+                  <dd className="tnum font-semibold text-ink">
+                    {INSERT_LAYOUT_PRESETS.length} ready
+                  </dd>
                 </div>
                 <div>
-                  <dt className="text-xs text-muted">Languages</dt>
-                  <dd className="font-semibold text-ink">Bangla + EN</dd>
+                  <dt className="text-xs text-muted">Paper Styles</dt>
+                  <dd className="tnum font-semibold text-ink">
+                    {PAGE_TEMPLATES.length} ruled &amp; grid
+                  </dd>
                 </div>
                 <div>
-                  <dt className="text-xs text-muted">Share &amp; Export</dt>
-                  <dd className="font-semibold text-ink">Link · PDF · PNG</dd>
+                  <dt className="text-xs text-muted">Input Mode</dt>
+                  <dd className="font-semibold text-ink">Bangla Voice · Form</dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-muted">Export &amp; Print</dt>
+                  <dd className="font-semibold text-ink">A4 Vector · ZIP</dd>
                 </div>
               </dl>
             </div>
@@ -420,30 +408,67 @@ export default async function HomePage() {
           </div>
         </section>
 
-        {/* Features */}
-        <section id="features" aria-labelledby="features-heading" className="border-b border-line">
-          <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-20">
+        {/* Animated Workflow Pipeline */}
+        <section
+          id="workflow"
+          aria-labelledby="workflow-heading"
+          className="border-b border-line bg-paper-deep/35"
+        >
+          <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-16">
             <div className="max-w-2xl">
-              <h2 id="features-heading" className="text-app-2xl font-semibold tracking-tight sm:text-app-3xl">
-                Built for studying, planning and research
+              <p className="text-xs font-semibold uppercase tracking-wide text-ai">
+                How It Works
+              </p>
+              <h2
+                id="workflow-heading"
+                className="mt-1 text-app-2xl font-semibold tracking-tight sm:text-app-3xl"
+              >
+                From voice note or quick form to print-ready A4 paper
               </h2>
-              <p lang="bn" className="mt-2 text-app-lg leading-[1.8] text-ink-soft">
-                পড়াশোনা, প্রজেক্ট পরিকল্পনা আর রিসার্চ — সব একসাথে, একটি নোটবুকে।
+              <p lang="bn" className="mt-1.5 text-app-base leading-[1.8] text-ink-soft">
+                ভয়েস বা গাইডেড প্রশ্ন ফর্ম থেকে সরাসরি স্লট-ভিত্তিক A4 পেজ — কোনোরকম কাট-কপি বা ঝামেলা ছাড়াই।
               </p>
             </div>
 
-            <ul className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <AgentWorkflowDiagram />
+          </div>
+        </section>
+
+        {/* Complete Feature Matrix */}
+        <section
+          id="features"
+          aria-labelledby="features-heading"
+          className="below-fold border-b border-line"
+        >
+          <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-20">
+            <div className="max-w-2xl">
+              <h2
+                id="features-heading"
+                className="text-app-2xl font-semibold tracking-tight sm:text-app-3xl"
+              >
+                Every tool built for Bangladeshi students, teachers &amp; teams
+              </h2>
+              <p lang="bn" className="mt-2 text-app-lg leading-[1.8] text-ink-soft">
+                পড়াশোনা, অফিসের কাগজপত্র, ক্লাউড রিসার্চ আর প্রিন্টিং — সবকিছু একটি সুপার-ফাস্ট ওয়ার্কস্পেসে।
+              </p>
+            </div>
+
+            <ul className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 lg:gap-5">
               {FEATURES.map((feature) => (
                 <li
                   key={feature.title}
-                  className="group rounded-[var(--radius-lg)] border border-line bg-surface p-4 shadow-paper transition-all duration-200 hover:-translate-y-0.5 hover:border-accent/50 hover:shadow-lift motion-reduce:transform-none sm:p-5"
+                  className="group rounded-[var(--radius-lg)] border border-line bg-surface p-5 shadow-paper transition-all duration-200 hover:-translate-y-0.5 hover:border-accent/50 hover:shadow-lift motion-reduce:transform-none sm:p-6"
                 >
-                  <span className="inline-flex h-9 w-9 items-center justify-center rounded-[var(--radius-md)] bg-accent-tint text-accent-ink transition-colors group-hover:bg-accent group-hover:text-white sm:h-10 sm:w-10">
+                  <span className="inline-flex h-10 w-10 items-center justify-center rounded-[var(--radius-md)] bg-accent-tint text-accent-ink transition-colors group-hover:bg-accent group-hover:text-white">
                     <HugeiconsIcon icon={feature.icon} size={20} strokeWidth={1.8} />
                   </span>
-                  <h3 className="mt-3 text-app-base font-semibold text-ink sm:text-app-lg">{feature.title}</h3>
-                  <p className="mt-1.5 text-app-base leading-[1.7] text-ink-soft">{feature.description}</p>
-                  <p lang="bn" className="mt-2 text-app-xs leading-[1.8] text-muted">
+                  <h3 className="mt-3.5 text-base font-semibold text-ink">
+                    {feature.title}
+                  </h3>
+                  <p className="mt-1.5 text-sm leading-relaxed text-ink-soft">
+                    {feature.description}
+                  </p>
+                  <p lang="bn" className="mt-2 text-xs font-medium text-ai">
                     {feature.helperBn}
                   </p>
                 </li>
@@ -452,106 +477,110 @@ export default async function HomePage() {
           </div>
         </section>
 
-        {/* Template gallery */}
-        <section id="templates" aria-labelledby="templates-heading" className="border-b border-line bg-paper-deep/40">
+        {/* 17 Paper Styles + 42 Categorized A4 Templates */}
+        <section
+          id="templates"
+          aria-labelledby="templates-heading"
+          className="below-fold border-b border-line bg-paper-deep/40"
+        >
           <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-20">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
               <div className="max-w-2xl">
-                <h2 id="templates-heading" className="text-app-2xl font-semibold tracking-tight sm:text-app-3xl">
-                  Templates that feel like real paper
+                <h2
+                  id="templates-heading"
+                  className="text-app-2xl font-semibold tracking-tight sm:text-app-3xl"
+                >
+                  {PAGE_TEMPLATES.length} real paper surfaces &amp;{" "}
+                  {INSERT_LAYOUT_PRESETS.length} ready A4 layouts
                 </h2>
                 <p lang="bn" className="mt-2 text-app-base leading-[1.8] text-ink-soft">
-                  রুল করা পেজ, গ্রিড, কর্নেল নোটস, সৃজনশীল (CQ) শিট, প্ল্যানার — সব টেমপ্লেট প্রিন্ট-রেডি।
+                  রুল করা পেজ, কর্নেল নোটস, সৃজনশীল (CQ), বাংলা আবেদন, ক্যাশ মেমো ও কর্পোরেট CV — প্রতিটি পেজ A4 প্রিন্ট-রেডি।
                 </p>
               </div>
               <Link
-                href="/register"
+                href={ctx ? "/dashboard" : "/register"}
                 className="inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-[var(--radius-md)] border border-line bg-surface px-4 text-sm font-medium text-ink hover:bg-paper-deep sm:h-10"
               >
                 <HugeiconsIcon icon={Grid02Icon} size={16} strokeWidth={1.8} />
-                Browse all 17
+                Open workspace
               </Link>
             </div>
 
             <ul
-              className="rail no-scrollbar -mx-4 mt-8 flex gap-3 px-4 pb-2 sm:-mx-6 sm:gap-5 sm:px-6"
-              aria-label="Template previews"
+              className="rail no-scrollbar -mx-4 mt-7 flex gap-3 px-4 pb-2 sm:-mx-6 sm:gap-4 sm:px-6"
+              aria-label="Paper styles preview"
             >
               {templates.map((template) => (
                 <TemplateThumb key={template.id} template={template} />
               ))}
             </ul>
 
-            <div className="mt-10 border-t border-line pt-8">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h3 className="text-base font-semibold text-ink">
-                    {INSERT_LAYOUT_PRESETS.length} Ready-Built Insert Layouts
-                  </h3>
-                  <p lang="bn" className="text-xs text-ink-soft">
-                    শিক্ষার্থী, শিক্ষক, ডেভেলপার ও দৈনন্দিন কাজের জন্য ১-ক্লিকে পেজে বা AI দিয়ে তৈরি করুন।
-                  </p>
-                </div>
-                <span className="rounded-full border border-line bg-surface px-3 py-1 text-xs font-medium text-muted">
-                  Study · Teacher · Planning · Analysis · Tech · Daily
-                </span>
-              </div>
-              <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-5">
-                {INSERT_LAYOUT_PRESETS.slice(0, 10).map((preset) => (
-                  <div
-                    key={preset.id}
-                    className="rounded-[var(--radius-md)] border border-line bg-surface p-3 shadow-paper"
-                  >
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="truncate text-xs font-semibold text-ink">{preset.name}</span>
-                      <span className="shrink-0 rounded bg-paper-deep px-1.5 py-0.5 text-xs font-medium text-muted">
-                        {preset.badge}
-                      </span>
-                    </div>
-                    <p lang="bn" className="mt-1 truncate text-xs font-medium text-ink-soft">
-                      {preset.nameBn}
-                    </p>
-                  </div>
-                ))}
-              </div>
-            </div>
+            <LandingTemplateShowcase isSignedIn={Boolean(ctx)} />
           </div>
         </section>
 
         {/* Pricing */}
-        <section id="pricing" aria-labelledby="pricing-heading" className="border-b border-line">
+        <section
+          id="pricing"
+          aria-labelledby="pricing-heading"
+          className="below-fold border-b border-line"
+        >
           <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-20">
             <div className="max-w-2xl">
-              <h2 id="pricing-heading" className="text-app-2xl font-semibold tracking-tight sm:text-app-3xl">
-                Start free, upgrade when the agent saves you time
+              <h2
+                id="pricing-heading"
+                className="text-app-2xl font-semibold tracking-tight sm:text-app-3xl"
+              >
+                Start free, upgrade when the agent saves you hours
               </h2>
               <p lang="bn" className="mt-2 text-app-base leading-[1.8] text-ink-soft">
-                সাধারণ নোট ও ড্রয়িং সবসময় ফ্রি। বেশি AI, PDF ও ব্রাউজার রিসার্চের জন্য Pro নিন।
+                সাধারণ নোট, ক্যানভাস ও টেমপ্লেট সবসময় ফ্রি। বেশি AI রাইট, PDF ও শিডিউলড অটোমেশনের জন্য Pro নিন।
               </p>
             </div>
 
             <div className="mt-8 grid grid-cols-1 gap-4 md:grid-cols-3">
               <div className="flex flex-col rounded-[var(--radius-lg)] border border-line bg-surface p-5 shadow-paper">
                 <h3 className="text-base font-semibold text-ink">Free</h3>
-                <p className="mt-2 text-3xl font-bold text-ink">
+                <p className="tnum mt-2 text-3xl font-bold text-ink">
                   ৳0<span className="text-sm font-normal text-muted"> forever</span>
                 </p>
                 <ul className="mt-4 flex-1 space-y-2 text-sm text-ink-soft">
                   <li className="flex gap-2">
-                    <HugeiconsIcon icon={CheckmarkCircle02Icon} size={16} strokeWidth={1.8} className="mt-0.5 shrink-0 text-success" />
+                    <HugeiconsIcon
+                      icon={CheckmarkCircle02Icon}
+                      size={16}
+                      strokeWidth={1.8}
+                      className="mt-0.5 shrink-0 text-success"
+                    />
                     {PLAN_LIMITS.free.maxNotebooks} notebooks, unlimited pages
                   </li>
                   <li className="flex gap-2">
-                    <HugeiconsIcon icon={CheckmarkCircle02Icon} size={16} strokeWidth={1.8} className="mt-0.5 shrink-0 text-success" />
-                    All 17 paper templates
+                    <HugeiconsIcon
+                      icon={CheckmarkCircle02Icon}
+                      size={16}
+                      strokeWidth={1.8}
+                      className="mt-0.5 shrink-0 text-success"
+                    />
+                    All {PAGE_TEMPLATES.length} paper styles &amp;{" "}
+                    {INSERT_LAYOUT_PRESETS.length} A4 layouts
                   </li>
                   <li className="flex gap-2">
-                    <HugeiconsIcon icon={CheckmarkCircle02Icon} size={16} strokeWidth={1.8} className="mt-0.5 shrink-0 text-success" />
+                    <HugeiconsIcon
+                      icon={CheckmarkCircle02Icon}
+                      size={16}
+                      strokeWidth={1.8}
+                      className="mt-0.5 shrink-0 text-success"
+                    />
                     {PLAN_LIMITS.free.monthlyAiActions} AI actions / month
                   </li>
                   <li className="flex gap-2">
-                    <HugeiconsIcon icon={CheckmarkCircle02Icon} size={16} strokeWidth={1.8} className="mt-0.5 shrink-0 text-success" />
-                    PNG, PDF &amp; ZIP export
+                    <HugeiconsIcon
+                      icon={CheckmarkCircle02Icon}
+                      size={16}
+                      strokeWidth={1.8}
+                      className="mt-0.5 shrink-0 text-success"
+                    />
+                    A4 Vector Print, PDF &amp; ZIP export
                   </li>
                 </ul>
                 <Link
@@ -569,26 +598,46 @@ export default async function HomePage() {
                     Flexible
                   </span>
                 </div>
-                <p className="mt-2 text-3xl font-bold text-ink">
+                <p className="tnum mt-2 text-3xl font-bold text-ink">
                   ৳{pricing.monthlyBdt}
                   <span className="text-sm font-normal text-muted">/month</span>
                 </p>
                 <p className="mt-1 text-xs text-muted">≈ ${pricing.monthly} USD</p>
                 <ul className="mt-4 flex-1 space-y-2 text-sm text-ink-soft">
                   <li className="flex gap-2">
-                    <HugeiconsIcon icon={CheckmarkCircle02Icon} size={16} strokeWidth={1.8} className="mt-0.5 shrink-0 text-success" />
+                    <HugeiconsIcon
+                      icon={CheckmarkCircle02Icon}
+                      size={16}
+                      strokeWidth={1.8}
+                      className="mt-0.5 shrink-0 text-success"
+                    />
                     Unlimited notebooks &amp; pages
                   </li>
                   <li className="flex gap-2">
-                    <HugeiconsIcon icon={CheckmarkCircle02Icon} size={16} strokeWidth={1.8} className="mt-0.5 shrink-0 text-success" />
+                    <HugeiconsIcon
+                      icon={CheckmarkCircle02Icon}
+                      size={16}
+                      strokeWidth={1.8}
+                      className="mt-0.5 shrink-0 text-success"
+                    />
                     {PLAN_LIMITS.monthly.monthlyAiActions.toLocaleString("en-US")} AI actions / month
                   </li>
                   <li className="flex gap-2">
-                    <HugeiconsIcon icon={CheckmarkCircle02Icon} size={16} strokeWidth={1.8} className="mt-0.5 shrink-0 text-success" />
+                    <HugeiconsIcon
+                      icon={CheckmarkCircle02Icon}
+                      size={16}
+                      strokeWidth={1.8}
+                      className="mt-0.5 shrink-0 text-success"
+                    />
                     PDF study assistant + cloud browser
                   </li>
                   <li className="flex gap-2">
-                    <HugeiconsIcon icon={CheckmarkCircle02Icon} size={16} strokeWidth={1.8} className="mt-0.5 shrink-0 text-success" />
+                    <HugeiconsIcon
+                      icon={CheckmarkCircle02Icon}
+                      size={16}
+                      strokeWidth={1.8}
+                      className="mt-0.5 shrink-0 text-success"
+                    />
                     {PLAN_LIMITS.monthly.maxSchedules} scheduled agent tasks
                   </li>
                 </ul>
@@ -605,26 +654,46 @@ export default async function HomePage() {
                   Best value · ৪৪% সাশ্রয়
                 </span>
                 <h3 className="text-base font-semibold text-ink">Pro Yearly</h3>
-                <p className="mt-2 text-3xl font-bold text-ink">
+                <p className="tnum mt-2 text-3xl font-bold text-ink">
                   ৳{pricing.yearlyBdt}
                   <span className="text-sm font-normal text-muted">/year</span>
                 </p>
                 <p className="mt-1 text-xs text-muted">≈ ${pricing.yearly} USD</p>
                 <ul className="mt-4 flex-1 space-y-2 text-sm text-ink-soft">
                   <li className="flex gap-2">
-                    <HugeiconsIcon icon={CheckmarkCircle02Icon} size={16} strokeWidth={1.8} className="mt-0.5 shrink-0 text-success" />
+                    <HugeiconsIcon
+                      icon={CheckmarkCircle02Icon}
+                      size={16}
+                      strokeWidth={1.8}
+                      className="mt-0.5 shrink-0 text-success"
+                    />
                     Everything in Pro Monthly
                   </li>
                   <li className="flex gap-2">
-                    <HugeiconsIcon icon={CheckmarkCircle02Icon} size={16} strokeWidth={1.8} className="mt-0.5 shrink-0 text-success" />
+                    <HugeiconsIcon
+                      icon={CheckmarkCircle02Icon}
+                      size={16}
+                      strokeWidth={1.8}
+                      className="mt-0.5 shrink-0 text-success"
+                    />
                     {PLAN_LIMITS.yearly.monthlyAiActions.toLocaleString("en-US")} AI actions / month
                   </li>
                   <li className="flex gap-2">
-                    <HugeiconsIcon icon={CheckmarkCircle02Icon} size={16} strokeWidth={1.8} className="mt-0.5 shrink-0 text-success" />
+                    <HugeiconsIcon
+                      icon={CheckmarkCircle02Icon}
+                      size={16}
+                      strokeWidth={1.8}
+                      className="mt-0.5 shrink-0 text-success"
+                    />
                     Priority models &amp; support
                   </li>
                   <li className="flex gap-2">
-                    <HugeiconsIcon icon={CheckmarkCircle02Icon} size={16} strokeWidth={1.8} className="mt-0.5 shrink-0 text-success" />
+                    <HugeiconsIcon
+                      icon={CheckmarkCircle02Icon}
+                      size={16}
+                      strokeWidth={1.8}
+                      className="mt-0.5 shrink-0 text-success"
+                    />
                     {PLAN_LIMITS.yearly.maxSchedules} scheduled agent tasks
                   </li>
                 </ul>
@@ -639,10 +708,12 @@ export default async function HomePage() {
 
             <p className="mt-4 flex flex-wrap items-center gap-2 text-xs text-muted">
               <span>
-                Prices in BDT for Bangladesh; local bKash and card checkout when billing is enabled.
-                Plans and limits are enforced server-side.
+                Prices in BDT for Bangladesh; bKash and card checkout supported. Quotas are enforced server-side.
               </span>
-              <Link href="/pricing" className="inline-flex min-h-[44px] items-center font-medium text-accent hover:underline sm:min-h-0 sm:py-1.5">
+              <Link
+                href="/pricing"
+                className="inline-flex min-h-[44px] items-center font-medium text-accent hover:underline sm:min-h-0 sm:py-1.5"
+              >
                 Compare all plans
               </Link>
             </p>
@@ -650,9 +721,16 @@ export default async function HomePage() {
         </section>
 
         {/* FAQ */}
-        <section id="faq" aria-labelledby="faq-heading" className="border-b border-line bg-paper-deep/40">
+        <section
+          id="faq"
+          aria-labelledby="faq-heading"
+          className="below-fold border-b border-line bg-paper-deep/40"
+        >
           <div className="mx-auto max-w-3xl px-4 py-14 sm:px-6 sm:py-20">
-            <h2 id="faq-heading" className="text-app-2xl font-semibold tracking-tight sm:text-app-3xl">
+            <h2
+              id="faq-heading"
+              className="text-app-2xl font-semibold tracking-tight sm:text-app-3xl"
+            >
               Frequently asked questions
             </h2>
             <p lang="bn" className="mt-2 text-sm text-ink-soft">
@@ -681,7 +759,7 @@ export default async function HomePage() {
         </section>
 
         {/* CTA */}
-        <section aria-labelledby="cta-heading" className="border-b border-line">
+        <section aria-labelledby="cta-heading" className="below-fold border-b border-line">
           <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-20">
             <div className="relative overflow-hidden rounded-[var(--radius-xl)] border border-line bg-surface p-6 shadow-paper sm:p-10">
               <div
@@ -694,27 +772,32 @@ export default async function HomePage() {
               />
               <div className="relative flex flex-col items-start justify-between gap-6 md:flex-row md:items-center">
                 <div className="max-w-2xl">
-                  <h2 id="cta-heading" className="text-app-2xl font-semibold tracking-tight sm:text-app-3xl">
-                    Your next lecture deserves a smarter page
+                  <h2
+                    id="cta-heading"
+                    className="text-app-2xl font-semibold tracking-tight sm:text-app-3xl"
+                  >
+                    Ready for smarter notes, applications &amp; A4 printouts?
                   </h2>
                   <p lang="bn" className="mt-2 text-sm leading-[1.8] text-ink-soft">
-                    আজই ফ্রি অ্যাকাউন্ট খুলুন — পান্ডুলিপি, ডায়াগ্রাম আর এজেন্ট একসাথে।
+                    আজই ফ্রি অ্যাকাউন্ট খুলুন — বাংলা ভয়েস, ৪২টি টেমপ্লেট, ডায়াগ্রাম আর AI এজেন্ট একসাথে।
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-3">
                   <Link
-                    href="/register"
+                    href={ctx ? "/dashboard" : "/register"}
                     className="inline-flex h-11 items-center gap-2 rounded-[var(--radius-md)] bg-accent px-5 text-sm font-semibold text-white hover:opacity-95"
                   >
-                    Create free account
+                    {ctx ? "Go to Dashboard" : "Create free account"}
                     <HugeiconsIcon icon={ArrowRight01Icon} size={18} strokeWidth={1.8} />
                   </Link>
-                  <Link
-                    href="/login"
-                    className="inline-flex h-11 items-center rounded-[var(--radius-md)] border border-line-strong bg-surface px-5 text-sm font-medium text-ink hover:bg-paper-deep"
-                  >
-                    Sign in
-                  </Link>
+                  {!ctx && (
+                    <Link
+                      href="/login"
+                      className="inline-flex h-11 items-center rounded-[var(--radius-md)] border border-line-strong bg-surface px-5 text-sm font-medium text-ink hover:bg-paper-deep"
+                    >
+                      Sign in
+                    </Link>
+                  )}
                 </div>
               </div>
             </div>

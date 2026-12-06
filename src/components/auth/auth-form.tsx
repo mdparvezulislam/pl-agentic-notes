@@ -19,6 +19,7 @@ import {
   ViewOffIcon,
 } from "@hugeicons/core-free-icons";
 import { authClient } from "@/lib/auth-client";
+import { BrandLogo } from "@/components/common/brand-logo";
 import { STRINGS } from "@/lib/i18n/strings";
 import { ThemeToggle } from "@/components/common/theme-toggle";
 import {
@@ -87,14 +88,7 @@ function AuthShell({ children }: { children: React.ReactNode }) {
     <div className="grid min-h-app grid-cols-1 bg-paper text-ink lg:grid-cols-[1fr_1.05fr]">
       <div className="flex flex-col justify-between px-5 pb-8 pt-safe sm:px-10 sm:py-8">
         <div className="flex items-center justify-between pt-4 sm:pt-0">
-          <Link href="/" className="inline-flex min-h-[44px] items-center gap-2.5 sm:min-h-0" aria-label={`${STRINGS.brandName} home`}>
-            <span className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--radius-sm)] bg-accent text-sm font-semibold text-white">
-              PL
-            </span>
-            <span className="text-app-base font-semibold tracking-tight sm:text-app-lg">
-              {STRINGS.brandName}
-            </span>
-          </Link>
+          <BrandLogo href="/" />
           <ThemeToggle />
         </div>
 
@@ -433,7 +427,7 @@ export function AuthForm({ mode, googleEnabled = false, next, notice }: AuthForm
       </form>
 
       <p className="mt-6 text-center text-sm text-ink-soft">
-        {isRegister ? "Already have an account? " : "New to PL Agentic Notebook? "}
+        {isRegister ? "Already have an account? " : "New to Porjukti Agentic Notes? "}
         <Link
           href={isRegister ? "/login" : "/register"}
           className="inline-flex min-h-[44px] items-center font-medium text-accent underline-offset-4 hover:underline sm:min-h-0 sm:py-1.5"

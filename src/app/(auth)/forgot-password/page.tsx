@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Reset your password",
-  description: "Request a password reset link for your PL Agentic Notebook account.",
+  description: "Request a password reset link for your Porjukti Agentic Notes account.",
   robots: { index: false, follow: false },
 };
 

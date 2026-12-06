@@ -11,15 +11,16 @@ import { PLAN_LIMITS } from "@/lib/quotas";
 import { getEnv, getPlanPricing } from "@/lib/env";
 import { PRICING_FAQ, buildPlanCards } from "@/lib/billing/plans";
 import { PlanCards, PlanLimitsHint } from "@/components/billing/pricing-plans";
+import { BrandLogo } from "@/components/common/brand-logo";
 import { ThemeToggle } from "@/components/common/theme-toggle";
 import { SiteFooter } from "@/components/common/site-footer";
 
 export const dynamic = "force-dynamic";
 
 export const metadata = {
-  title: "Pricing — PL Agentic Notebook",
+  title: "Pricing — Porjukti Agentic Notes",
   description:
-    "Free, Monthly and Yearly plans for the Bangla-English AI notebook. Clear fair-use AI limits, no hidden 'unlimited AI' claims.",
+    "Free, Monthly and Yearly plans for Porjukti Agentic Notes by Projukti Labs. Clear fair-use AI limits and bKash support.",
 };
 
 /** Public pricing page. Signed-in visitors get a Manage Billing link too. */
@@ -70,13 +71,7 @@ export default async function PricingPage() {
     <div className="flex min-h-app flex-col bg-paper text-ink">
       <header className="sticky top-0 z-30 border-b border-line bg-surface/85 pt-safe backdrop-blur-md supports-[backdrop-filter]:bg-surface/75">
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-2 px-4 sm:px-6">
-          <Link href="/" className="flex min-h-[44px] min-w-0 items-center gap-2 sm:min-h-0">
-            <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-sm)] bg-accent text-sm font-semibold text-white">
-              PL
-            </span>
-            <span className="truncate text-sm font-semibold tracking-tight sm:hidden">PL Notebook</span>
-            <span className="hidden truncate text-base font-semibold tracking-tight sm:inline">PL Agentic Notebook</span>
-          </Link>
+          <BrandLogo href="/" />
           <div className="flex items-center gap-2 sm:gap-3">
             <Link
               href="/pricing"

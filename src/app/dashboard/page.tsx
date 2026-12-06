@@ -51,6 +51,9 @@ export default async function DashboardPage() {
       ? usage.plan
       : ("free" as const);
 
+  const dp = ctx.user.settings?.documentProfile;
+  const hasSavedProfile = Boolean(dp?.fullNameBn || dp?.fullNameEn);
+
   return (
     <DashboardClient
       user={{
@@ -60,6 +63,8 @@ export default async function DashboardPage() {
         image: ctx.user.image,
         role: ctx.user.role,
         plan: effectivePlan,
+        planExpiresAt: ctx.user.planExpiresAt ? ctx.user.planExpiresAt.toISOString() : null,
+        hasSavedProfile,
         whatsNewSeenAt: ctx.user.settings.whatsNewSeenAt ?? null,
       }}
       initialNotebooks={notebookRows}
@@ -70,6 +75,7 @@ export default async function DashboardPage() {
         aiActionsLimit: usage.aiActionsLimit,
         aiPagesUsed: usage.aiPagesUsed,
         aiPagesLimit: usage.aiPagesLimit,
+        schedulesLimit: usage.byo ? null : usage.limits.maxSchedules,
         isPro: usage.isPro,
         byo: usage.byo,
         plan: effectivePlan,

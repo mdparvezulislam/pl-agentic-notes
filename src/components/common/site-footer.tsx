@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Books01Icon, CloudIcon, Note01Icon } from "@hugeicons/core-free-icons";
+import { BrandLogo } from "@/components/common/brand-logo";
 
 const YEAR = new Date().getUTCFullYear();
 
@@ -13,14 +14,7 @@ export function SiteFooter() {
     <footer className="border-t border-line bg-surface">
       <div className="mx-auto flex max-w-6xl flex-col gap-8 px-4 py-10 sm:px-6 md:flex-row md:items-start md:justify-between">
         <div className="max-w-sm">
-          <div className="flex items-center gap-2.5">
-            <span className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--radius-sm)] bg-accent text-sm font-semibold text-white">
-              PL
-            </span>
-            <span className="text-app-base font-semibold tracking-tight sm:text-app-lg">
-              PL Agentic Notebook
-            </span>
-          </div>
+          <BrandLogo href="/" />
           <p lang="bn" className="mt-3 text-app-base leading-[1.75] text-ink-soft">
             প্রযুক্তি ল্যাবসের এজেন্টিক নোটবুক — বাংলা ও ইংরেজিতে স্মার্ট নোট, ড্রয়িং ও AI রিসার্চ।
           </p>
@@ -101,7 +95,7 @@ export function SiteFooter() {
 
       <div className="border-t border-line">
         <div className="mx-auto flex max-w-6xl flex-col gap-1.5 px-4 py-5 pb-safe text-app-xs text-muted sm:flex-row sm:items-center sm:justify-between sm:px-6">
-          <p>© {YEAR} PL Agentic Notebook · by Projukti Labs</p>
+          <p>© {YEAR} Porjukti Agentic Notes · Developed by Projukti Labs</p>
           <p lang="bn">বাংলাদেশের শিক্ষার্থী, শিক্ষক ও ক্রিয়েটরদের জন্য তৈরি।</p>
         </div>
       </div>

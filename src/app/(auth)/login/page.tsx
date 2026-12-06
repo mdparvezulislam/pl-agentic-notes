@@ -7,7 +7,7 @@ import { AuthForm } from "@/components/auth/auth-form";
 export const metadata: Metadata = {
   title: "Sign in",
   description:
-    "Sign in to PL Agentic Notebook to open your Bangla-first AI notebooks, canvas drawings and research notes.",
+    "Sign in to Porjukti Agentic Notes to open your Bangla-first AI notebooks, canvas drawings and research notes.",
   robots: { index: false, follow: true },
 };
 

@@ -24,6 +24,7 @@ import {
 import { toast } from "sonner";
 import { authClient } from "@/lib/auth-client";
 import { STRINGS } from "@/lib/i18n/strings";
+import { BrandLogo } from "@/components/common/brand-logo";
 import { ThemeToggle } from "@/components/common/theme-toggle";
 import { MobileAppNav } from "@/components/common/mobile-app-nav";
 import type { NotebookSummary } from "@/components/dashboard/create-notebook-modal";
@@ -73,6 +74,7 @@ interface DashboardUsage {
   aiActionsLimit: number;
   aiPagesUsed: number;
   aiPagesLimit: number;
+  schedulesLimit?: number | null;
   isPro: boolean;
   byo: boolean;
   plan: PlanId;
@@ -86,6 +88,8 @@ interface DashboardClientProps {
     image: string | null;
     role: string;
     plan: string;
+    planExpiresAt?: string | null;
+    hasSavedProfile?: boolean;
     whatsNewSeenAt: string | null;
   };
   initialNotebooks: NotebookSummary[];
@@ -170,25 +174,29 @@ function StatusPill({ status }: { status: string }) {
 
 function UsageMeter({
   label,
-  labelBn,
+  hint,
   used,
   limit,
   unlimited,
 }: {
   label: string;
-  labelBn: string;
+  hint?: string;
   used: number;
-  limit: number;
+  limit: number | null;
   unlimited: boolean;
 }) {
-  const percent = unlimited || limit <= 0 ? 0 : Math.min(100, Math.round((used / limit) * 100));
-  const nearLimit = !unlimited && limit > 0 && used >= limit * 0.9;
+  const numericLimit = limit ?? 0;
+  const percent =
+    unlimited || numericLimit <= 0 ? 0 : Math.min(100, Math.round((used / numericLimit) * 100));
+  const nearLimit = !unlimited && numericLimit > 0 && used >= numericLimit * 0.9;
+  const remaining = !unlimited && numericLimit > 0 ? Math.max(0, numericLimit - used) : null;
+
   return (
-    <div className="min-w-0 flex-1">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-medium text-ink-soft">{label}</span>
-        <span className="tnum text-xs text-muted">
-          {unlimited ? `${toBanglaDigits(used)} / ∞` : `${toBanglaDigits(used)} / ${toBanglaDigits(limit)}`}
+    <div className="min-w-0 rounded-[var(--radius-sm)] border border-line/70 bg-paper/50 px-2.5 py-2">
+      <div className="flex items-baseline justify-between gap-1">
+        <span className="truncate text-[11px] font-medium text-ink-soft">{label}</span>
+        <span className="tnum shrink-0 text-xs font-semibold text-ink">
+          {unlimited ? `${used} / ∞` : `${used}/${numericLimit}`}
         </span>
       </div>
       <div
@@ -197,17 +205,19 @@ function UsageMeter({
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={unlimited ? undefined : percent}
-        className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-paper-deep"
+        className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-paper-deep"
       >
         <div
-          className={`h-full rounded-full ${
-            nearLimit ? "bg-warning" : unlimited ? "bg-success" : "bg-accent"
+          className={`h-full rounded-full transition-[width] duration-300 ${
+            nearLimit ? "bg-warning" : unlimited ? "bg-ai" : "bg-accent"
           }`}
           style={{ width: `${unlimited ? 100 : percent}%` }}
         />
       </div>
-      <p lang="bn" className="mt-0.5 text-xs text-muted">
-        {labelBn}
+      <p className="tnum mt-1 truncate text-[10px] text-muted">
+        {remaining !== null
+          ? `${remaining.toLocaleString("en-US")} left`
+          : hint ?? "Unlimited"}
       </p>
     </div>
   );
@@ -483,15 +493,7 @@ export function DashboardClient({
     <div className="min-h-screen bg-paper text-ink">
       <header className="sticky top-0 z-30 border-b border-line bg-surface/90 pt-safe backdrop-blur-md supports-[backdrop-filter]:bg-surface/80">
         <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-2 px-3 sm:px-6">
-          <Link href="/dashboard" className="flex min-h-[44px] min-w-0 shrink-0 items-center gap-2 sm:min-h-0">
-            <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-sm)] bg-accent text-sm font-semibold text-white">
-              PL
-            </span>
-            <span className="text-sm font-semibold tracking-tight sm:hidden">PL Notes</span>
-            <span className="hidden text-base font-semibold tracking-tight sm:inline">
-              {STRINGS.brandName}
-            </span>
-          </Link>
+          <BrandLogo href="/" />
 
           <div className="hidden flex-1 justify-center px-2 lg:flex">
             <div className="relative w-full max-w-md">
@@ -656,79 +658,102 @@ export function DashboardClient({
       </header>
 
       <main className="mx-auto max-w-7xl px-4 pb-32 pt-4 sm:px-6 sm:pb-12 sm:pt-8">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="min-w-0">
             <h1 className="text-app-3xl font-semibold tracking-tight sm:text-app-4xl" lang="bn">
               {greeting ? `${greeting}, ` : ""}
               {firstName}
             </h1>
-            <p lang="bn" className="mt-1 text-app-base leading-[1.7] text-ink-soft">
-              আপনার {toBanglaDigits(notebooks.length)}টি নোটবুক · {planLabel} · এই মাসে{" "}
-              {toBanglaDigits(usage.aiActionsUsed)}/{toBanglaDigits(usage.aiActionsLimit)} AI ব্যবহার
+            <p lang="bn" className="mt-1 text-sm text-ink-soft">
+              {toBanglaDigits(notebooks.length)}টি নোটবুক ·{" "}
+              {toBanglaDigits(tasks.filter((t) => t.status === "active").length)}টি সক্রিয় শিডিউল
+              {user.planExpiresAt
+                ? ` · মেয়াদ ${new Intl.DateTimeFormat("bn-BD", { timeZone: "Asia/Dhaka", dateStyle: "medium" }).format(new Date(user.planExpiresAt))}`
+                : ""}
             </p>
-            <div className="mt-2 flex flex-wrap items-center gap-2">
+            <div className="mt-2.5 flex flex-wrap items-center gap-2">
               <span
-                className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
                   usage.isPro ? "bg-ai-tint text-ai" : "border border-line bg-surface text-muted"
                 }`}
               >
                 {planLabel}
               </span>
+              <Link
+                href="/dashboard/settings"
+                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium transition-colors ${
+                  user.hasSavedProfile
+                    ? "border-ai/30 bg-ai-tint/50 text-ai hover:bg-ai-tint"
+                    : "border-line bg-surface text-ink-soft hover:border-accent hover:text-ink"
+                }`}
+              >
+                <HugeiconsIcon icon={Settings02Icon} size={12} />
+                <span>{user.hasSavedProfile ? "Autofill profile ready" : "Set autofill profile"}</span>
+              </Link>
               {usage.byo ? (
                 <span className="rounded-full bg-success/15 px-2.5 py-0.5 text-xs font-medium text-success">
-                  CloudHike connected · limits bypassed
+                  CloudHike Unlimited
                 </span>
               ) : null}
               {hasUnseenWhatsNew ? (
                 <button
                   type="button"
                   onClick={() => setWhatsNewOpen(true)}
-                  className="inline-flex min-h-[40px] items-center gap-1 rounded-full bg-ai-tint px-3 py-1 text-xs font-medium text-ai hover:opacity-90 sm:min-h-[32px]"
+                  className="inline-flex min-h-[36px] items-center gap-1 rounded-full bg-ai-tint px-3 py-0.5 text-xs font-medium text-ai hover:opacity-90 sm:min-h-0"
                 >
-                  <HugeiconsIcon icon={SparklesIcon} size={13} />
+                  <HugeiconsIcon icon={SparklesIcon} size={12} />
                   What&apos;s new
                 </button>
               ) : null}
             </div>
           </div>
 
-          <div className="flex w-full max-w-xl flex-col gap-2.5 rounded-[var(--radius-lg)] border border-line bg-surface p-3.5 shadow-paper sm:gap-3 sm:p-4 lg:w-auto lg:min-w-[360px]">
+          <section
+            aria-label="Usage this month"
+            className="w-full rounded-[var(--radius-lg)] border border-line bg-surface p-3.5 shadow-paper sm:p-4 lg:w-[460px] lg:shrink-0"
+          >
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-ink">Usage this month</span>
+              <span className="text-xs font-semibold text-ink">Usage &amp; limits this month</span>
               <button
                 type="button"
                 onClick={() =>
                   usage.isPro ? router.push("/dashboard/billing") : openUpgrade(null)
                 }
-                className="inline-flex min-h-[40px] items-center px-1 text-xs font-semibold text-accent hover:underline sm:min-h-0 sm:py-1"
+                className="inline-flex min-h-[36px] items-center gap-1 px-1 text-xs font-semibold text-accent hover:underline sm:min-h-0"
               >
-                {usage.isPro ? "Manage plan" : "Upgrade"}
+                <span>{usage.isPro ? "Manage plan" : "Upgrade"}</span>
+                <HugeiconsIcon icon={ArrowRight01Icon} size={12} />
               </button>
             </div>
-            <div className="grid grid-cols-2 gap-3 sm:flex sm:flex-row">
+            <div className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-4">
               <UsageMeter
-                label="AI actions"
-                labelBn="AI অ্যাকশন"
+                label="AI Actions"
                 used={usage.aiActionsUsed}
                 limit={usage.aiActionsLimit}
                 unlimited={aiUnlimited}
               />
               <UsageMeter
-                label="AI pages"
-                labelBn="AI-জেনারেটেড পেজ"
+                label="AI Pages"
                 used={usage.aiPagesUsed}
                 limit={usage.aiPagesLimit}
                 unlimited={aiPageUnlimited}
               />
+              <UsageMeter
+                label="Notebooks"
+                hint="Unlimited"
+                used={notebooks.length}
+                limit={notebookQuota.limit}
+                unlimited={notebookQuota.limit === null}
+              />
+              <UsageMeter
+                label="Schedules"
+                hint="Unlimited"
+                used={tasks.filter((t) => t.status === "active").length}
+                limit={usage.schedulesLimit ?? (usage.isPro ? 10 : 0)}
+                unlimited={usage.byo}
+              />
             </div>
-            {!usage.isPro && !usage.byo ? (
-              <p lang="bn" className="hidden text-xs leading-relaxed text-muted sm:block">
-                ফ্রি প্ল্যানে {toBanglaDigits(notebookQuota.limit ?? 2)}টি নোটবুক ও মাসে{" "}
-                {toBanglaDigits(usage.aiActionsLimit)}টি AI অ্যাকশন। Pro প্ল্যানে আনলিমিটেড নোটবুক,
-                বেশি AI ও শিডিউল টাস্ক।
-              </p>
-            ) : null}
-          </div>
+          </section>
         </div>
 
         <div className="mt-6 flex flex-col gap-3 border-b border-line pb-3 sm:flex-row sm:items-center sm:justify-between">
