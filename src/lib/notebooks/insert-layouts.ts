@@ -575,6 +575,10 @@ export function positionLayoutInPageSpace(
   };
 }
 
+function unescapeSlotText(value: string): string {
+  return value.replace(/\\r\\n/g, "\n").replace(/\\n/g, "\n").replace(/\\t/g, "  ").trim();
+}
+
 /**
  * Applies AI/Voice-supplied slot overrides cleanly onto any layout skeleton
  * without breaking column coordinates or exceeding page bounds.
@@ -596,19 +600,20 @@ function applySlotValues(
     if (idx === 0 && item.content.kind === "text" && slotValues.heading?.trim()) {
       return {
         ...item,
-        content: { ...item.content, text: slotValues.heading.trim() },
+        content: { ...item.content, text: unescapeSlotText(slotValues.heading) },
       };
     }
 
     if (idx > 0 && (item.content.kind === "text" || item.content.kind === "sticky")) {
       const replacement = slotValues.texts?.[textIdx++];
       if (typeof replacement === "string" && replacement.trim()) {
+        const cleaned = unescapeSlotText(replacement);
         return {
           ...item,
           content:
             item.content.kind === "sticky"
-              ? { ...item.content, text: replacement.trim() }
-              : { ...item.content, text: replacement.trim() },
+              ? { ...item.content, text: cleaned }
+              : { ...item.content, text: cleaned },
         };
       }
       return item;
@@ -622,7 +627,7 @@ function applySlotValues(
           content: {
             ...item.content,
             items: replacement.items.map((entry) => ({
-              text: entry.text,
+              text: unescapeSlotText(entry.text),
               ...(item.content.kind === "list" && item.content.variant === "checklist"
                 ? { checked: "checked" in entry ? Boolean(entry.checked) : false }
                 : {}),
@@ -638,7 +643,10 @@ function applySlotValues(
       if (replacement && replacement.rows.length > 0) {
         return {
           ...item,
-          content: { ...item.content, rows: replacement.rows },
+          content: {
+            ...item.content,
+            rows: replacement.rows.map((row) => row.map((cell) => unescapeSlotText(cell))),
+          },
         };
       }
       return item;
@@ -651,7 +659,7 @@ function applySlotValues(
           ...item,
           content: {
             kind: "code",
-            code: replacement.code,
+            code: unescapeSlotText(replacement.code),
             language: replacement.language ?? item.content.language,
           },
         };

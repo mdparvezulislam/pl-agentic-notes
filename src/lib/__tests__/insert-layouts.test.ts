@@ -8,6 +8,15 @@ import {
   findNextSpaceY,
   positionLayoutInPageSpace,
 } from "@/lib/notebooks/insert-layouts";
+import {
+  LAYOUT_GUIDES,
+  buildGuidedSuperPrompt,
+  detectLayoutIdFromText,
+  formatCompactSlotMapGuide,
+  formatSingleLayoutSlotMap,
+  formatUltraCompactSlotMapIndex,
+  getInitialGuidedValues,
+} from "@/lib/notebooks/layout-guides";
 
 describe("insert-layouts", () => {
   it("builds valid, non-overlapping, in-bounds elements for every unique preset", () => {
@@ -84,9 +93,9 @@ describe("insert-layouts", () => {
       {
         heading: "ছুটির আবেদন — ঢাকা কলেজ",
         texts: [
-          "তারিখ: ০৬ ডিসেম্বর ২০২৬\nবরাবর, অধ্যক্ষ, ঢাকা কলেজ\nবিষয়: ৩ দিনের ছুটির আবেদন।",
-          "জনাব, বিনীত নিবেদন এই যে পারিবারিক কারণে ছুটি প্রয়োজন।",
-          "বিনীত নিবেদক,\nরাফি আহমেদ",
+          "তারিখ: ০৬ ডিসেম্বর ২০২৬\\nবরাবর, অধ্যক্ষ, ঢাকা কলেজ\\nবিষয়: ৩ দিনের ছুটির আবেদন।",
+          "জনাব,\\nবিনীত নিবেদন এই যে পারিবারিক কারণে ছুটি প্রয়োজন।",
+          "বিনীত নিবেদক,\\nরাফি আহমেদ",
         ],
       },
     );
@@ -95,7 +104,8 @@ describe("insert-layouts", () => {
     );
     expect(app[1].type).toBe("divider");
     expect(app[2].content.kind === "text" && app[2].content.text).toContain("ঢাকা কলেজ");
-    expect(app[3].content.kind === "text" && app[3].content.text).toContain("পারিবারিক কারণে");
+    expect(app[2].content.kind === "text" && app[2].content.text).not.toContain("\\n");
+    expect(app[3].content.kind === "text" && app[3].content.text).toContain("জনাব,\nবিনীত");
   });
 
   it("places a layout in the next open vertical space below existing elements", () => {
@@ -115,5 +125,69 @@ describe("insert-layouts", () => {
     const { needsNewPage } = positionLayoutInPageSpace(layout, existing);
 
     expect(needsNewPage).toBe(true);
+  });
+
+  it("provides synchronized LAYOUT_GUIDES slotMaps and questions for all 42 presets", () => {
+    for (const preset of INSERT_LAYOUT_PRESETS) {
+      const guide = LAYOUT_GUIDES[preset.id];
+      expect(guide, `Missing LAYOUT_GUIDES entry for ${preset.id}`).toBeDefined();
+      expect(guide.fields.length, `${preset.id} needs guided fields`).toBeGreaterThanOrEqual(2);
+
+      const els = buildInsertLayoutElements(preset.id, "page-1", 1);
+      const actualTexts = els.filter(
+        (e, idx) => idx > 0 && (e.type === "text" || e.type === "sticky"),
+      ).length;
+      const actualLists = els.filter((e) => e.type === "list").length;
+      const actualTables = els.filter((e) => e.type === "table").length;
+      const actualCodes = els.filter((e) => e.type === "code").length;
+      const actualEquations = els.filter((e) => e.type === "equation").length;
+      const actualDiagrams = els.filter((e) => e.type === "diagram").length;
+
+      expect(guide.slotMap.texts.length, `${preset.id} texts count`).toBe(actualTexts);
+      expect(guide.slotMap.lists?.length ?? 0, `${preset.id} lists count`).toBe(actualLists);
+      expect(guide.slotMap.tables?.length ?? 0, `${preset.id} tables count`).toBe(actualTables);
+      expect(guide.slotMap.codes?.length ?? 0, `${preset.id} codes count`).toBe(actualCodes);
+      expect(guide.slotMap.equations?.length ?? 0, `${preset.id} equations count`).toBe(
+        actualEquations,
+      );
+      expect(guide.slotMap.diagrams?.length ?? 0, `${preset.id} diagrams count`).toBe(
+        actualDiagrams,
+      );
+    }
+
+    const compact = formatCompactSlotMapGuide();
+    expect(compact).toContain("bangla_application =>");
+    expect(compact).toContain("bd_modern_cv =>");
+    expect(detectLayoutIdFromText("অফিস নোটিশ তৈরি করো")).toBe("office_notice_circular");
+    expect(detectLayoutIdFromText("bangla_application দিয়ে ছুটি লেখো")).toBe("bangla_application");
+    expect(formatSingleLayoutSlotMap("office_notice_circular")).toContain("texts[3]");
+    expect(formatUltraCompactSlotMapIndex()).toContain("office_notice_circular(");
+  });
+
+  it("prefills guided values from saved profile and builds rich bracket-free super prompts", () => {
+    const prefilled = getInitialGuidedValues("bangla_application", {
+      fullNameBn: "মো. রায়হান আহমেদ",
+      organization: "ঢাকা সিটি কলেজ",
+      phone: "01712345678",
+    });
+    expect(prefilled.institution).toBe("ঢাকা সিটি কলেজ");
+    expect(prefilled.applicantDetails).toContain("মো. রায়হান আহমেদ");
+
+    const prompt = buildGuidedSuperPrompt(
+      "bangla_application",
+      {
+        recipient: "অধ্যক্ষ",
+        institution: "ঢাকা সিটি কলেজ",
+        subjectReason: "৩ দিনের অসুস্থতাজনিত ছুটির আবেদন",
+        applicantDetails: "মো. রায়হান আহমেদ, রোল ১০৪",
+      },
+      { currentDate: "6 December 2026" },
+    );
+    expect(prompt).toContain("bangla_application");
+    expect(prompt).toContain("texts[0]");
+    expect(prompt).toContain("texts[1]");
+    expect(prompt).toContain("texts[2]");
+    expect(prompt).toContain("texts[3]");
+    expect(prompt).toContain("6 December 2026");
   });
 });

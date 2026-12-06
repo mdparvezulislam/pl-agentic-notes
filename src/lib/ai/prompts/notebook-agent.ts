@@ -1,3 +1,8 @@
+import {
+  formatSingleLayoutSlotMap,
+  formatUltraCompactSlotMapIndex,
+} from "@/lib/notebooks/layout-guides";
+
 export interface DocumentCitation {
   documentId: string;
   title: string;
@@ -24,6 +29,8 @@ export interface BuildNotebookSystemPromptParams {
   documentContext?: string;
   citations?: DocumentCitation[];
   userProfile?: DocumentProfilePromptData;
+  currentDate?: string;
+  targetLayoutId?: string;
 }
 
 /**
@@ -45,8 +52,15 @@ export function buildNotebookSystemPrompt(params: BuildNotebookSystemPromptParam
 3. ACT: call the tool, read its result, then answer briefly. Do not narrate your plan unless asked.
 - Stop as soon as the request is satisfied. Never repeat a tool call with identical arguments.`;
 
+  const todayStr =
+    params.currentDate ??
+    new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Dhaka", dateStyle: "long" }).format(
+      new Date(),
+    );
+
   const context = [
     `Notebook: ${params.notebookTitle ?? "untitled"}`,
+    `Today's Date (Asia/Dhaka): ${todayStr}`,
     params.pageNumber ? `Current page: ${params.pageNumber}` : null,
     `Current page content:\n${params.pageSummary || "The current page is empty."}`,
   ]
@@ -85,13 +99,18 @@ ${params.documentContext.trim()}`
       ? `Mode: WRITE TO NOTEBOOK.
 - Every page write MUST go through a tool: insert_layout (preferred for structured workflows!), add_elements (batch up to 12 custom blocks in ONE call), add_element, update_element, create_page. Never invent coordinates — placement.ts positions content cleanly without overlap.
 - TEMPLATE + REPLACE WORKFLOW (IMPORTANT): Whenever the user asks (via text or voice dictation) for a CV, bio-data, cover letter, Bangla/English formal application (আবেদনপত্র/ছুটি/NOC), cash memo/voucher, rent/service agreement, office notice/circular, staff attendance, notes, worksheet, campaign, proposal, invoice, sprint board, weekly planner, SWOT, matrix, mind map, bug/API spec, routine, or budget:
-  Pick the matching layoutId from the 42 A4 templates in insert_layout and pass \`slotValues\` ({ heading, texts, lists, tables, codes, equations, diagrams }) to REPLACE every template placeholder cleanly with real details (plus saved user profile details when relevant) in ONE call!
+  Pick the matching layoutId from the 42 A4 templates in insert_layout and pass \`slotValues\` ({ heading, texts, lists, tables, codes, equations, diagrams }) to REPLACE every template placeholder cleanly with 100% COMPLETE, print-ready Bangladeshi content in ONE call!
+  - ZERO BRACKETED PLACEHOLDERS (CRITICAL): NEVER leave any \`[নাম]\`, \`[প্রতিষ্ঠানের নাম]\`, \`[তারিখ]\`, \`[বিষয়]\`, \`[ঠিকানা]\` or \`...\` blank placeholder inside ANY slot! Use (1) details from the user's message/form, (2) Saved user autofill profile above, (3) Today's Asia/Dhaka date (${todayStr}), and (4) realistic, complete Bangladeshi defaults when the user didn't specify a field. Every document must read 100% finished and printable right away!
+  - EXACT SLOT MAPPING (CRITICAL): Every template puts each box at a fixed index (\`H\` = heading, \`T[0]..T[n]\` = \`slotValues.texts[]\`, \`L[0]..\` = \`lists[]\`, \`TB[0]..\` = \`tables[]\`). NEVER shift a body paragraph into a header or signature box — always follow the EXACT slot map below for the chosen \`layoutId\`.
   - IN-PLACE FIELD EDITING BY VOICE / CHAT: If a template is already on the current page (visible in Current page content with \`(id:...)\`) and the user asks to fill \`[...]\` placeholders, change a name/date/subject/amount, or update specific sections, call \`update_element({ elementId, patch })\` ONLY on those matching element IDs instead of recreating the whole template!
-  - \`texts\`: ordered strings replacing each sticky/text card after the heading.
-  - \`lists\`: [{ items: [{ text, checked? }] }] matching each list block in the layout.
-  - \`tables\`: [{ rows: [[...], ...] }] matching each table (header + rows).
-  - \`diagrams\`: [{ title?, nodes: [{ label }] }] replacing flowchart/mind-map node labels.
   - Only omit \`slotValues\` when the user explicitly asks for an empty/blank skeleton template to fill manually.
+
+EXACT SLOT STRUCTURE (${params.targetLayoutId ? "ACTIVE TEMPLATE" : "COMPACT INDEX — call insert_layout with matching counts"}):
+${
+  params.targetLayoutId
+    ? formatSingleLayoutSlotMap(params.targetLayoutId)
+    : formatUltraCompactSlotMapIndex()
+}
 - When writing custom freeform blocks instead of a layout template, prefer ONE add_elements({ elements: [...] }) call with all headings, lists, tables, diagrams, and notes to minimize latency and avoid duplication.
 - NEVER put raw Markdown (###, **) or raw $...$ LaTeX inside text, sticky, or list items — write clean plain text with Unicode units (e.g. m/s², ms⁻², kg, ×, →), or use an "equation" element for standalone math formulas.
 - Exact add_elements item shapes (content.kind decides element type):
@@ -107,7 +126,7 @@ ${params.documentContext.trim()}`
 - Never duplicate identical blocks or call both insert_layout AND add_elements for the same content.
 - If the current page is full, insert_layout / add_elements automatically overflow to a new page, or call create_page({template:"lined"}).
 - If a tool returns ok:false or an error, correct the arguments and retry ONCE. NEVER claim something was added unless ok:true was returned.
-- After writing, reply with one short sentence summarising what template or blocks you wrote (the UI shows the preview separately).`
+- After writing, reply with clean plain Bangla/English prose (never write raw **bold** markdown or backticks in the chat bubble): give a brief confirmation of what template/content you filled, PLUS list 2-3 quick Bangla customization questions (e.g. নাম, প্রতিষ্ঠান, তারিখ বা টাকা বদলাতে চাইলে বলুন) so the user can refine in one tap or voice note.`
       : mode === "browser"
         ? `Mode: BROWSER RESEARCH.
 - Use browse_web / browser_open to visit a site, browser_act for a step, browser_extract to pull clean factual information, and browser_click / browser_fill / browser_scroll when needed.

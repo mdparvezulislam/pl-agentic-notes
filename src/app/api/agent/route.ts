@@ -12,6 +12,7 @@ import { log } from "@/lib/log";
 import { getEnv } from "@/lib/env";
 import { getLanguageModel } from "@/lib/ai/provider";
 import { buildNotebookSystemPrompt } from "@/lib/ai/prompts/notebook-agent";
+import { detectLayoutIdFromText } from "@/lib/notebooks/layout-guides";
 import {
   AGENT_MAX_OUTPUT_TOKENS,
   AGENT_MODES,
@@ -298,11 +299,14 @@ export async function POST(req: Request) {
       };
     });
 
-    // The gateway and Anthropic both have good tool-calling "sonnet" models.
-    // Direct Google/OpenAI fallbacks are slower or weaker at tool loops, so
-    // keep the whole run on the fast tier there instead of a 30 s per step.
+    // Use sonnet tier (`gemini-3.5-flash` / Claude Sonnet) for `write` and `browser`
+    // where accurate structured tool calls matter, while `chat` stays on `haiku`
+    // (`gemini-3.5-flash-lite`) for fast Q&A.
     const env = getEnv();
-    const hasPremiumModel = Boolean(env.AI_BASE_URL && env.AI_API_KEY) || Boolean(env.ANTHROPIC_API_KEY);
+    const hasPremiumModel =
+      Boolean(env.AI_BASE_URL && env.AI_API_KEY) ||
+      Boolean(env.ANTHROPIC_API_KEY) ||
+      Boolean(env.GOOGLE_GENERATIVE_AI_API_KEY);
     const tier = hasPremiumModel ? tierForMode(input.mode) : "haiku";
     const { model, provider, modelId } = getLanguageModel(tier);
     const runId = crypto.randomUUID();
@@ -338,6 +342,13 @@ export async function POST(req: Request) {
         designation: docProfile?.designation,
         guardianName: docProfile?.guardianName,
       },
+      currentDate: new Intl.DateTimeFormat("en-GB", {
+        timeZone: "Asia/Dhaka",
+        dateStyle: "long",
+      }).format(new Date()),
+      targetLayoutId: detectLayoutIdFromText(
+        [...input.messages].reverse().find((m) => m.role === "user")?.content ?? "",
+      ),
     });
 
     const modelMessages = input.messages.map((message, index) => {
@@ -432,11 +443,17 @@ export async function POST(req: Request) {
       return finalizePromise;
     };
 
-    // Direct Gemini spends most of its latency in "thinking"; low is plenty for
-    // note writing and keeps a two-step tool run under ~15 s.
+    // Direct Gemini spends most of its latency in "thinking"; minimal/low keeps
+    // note writing and guided templates under a few seconds.
     const providerOptions =
       provider === "google"
-        ? { google: { thinkingConfig: { thinkingLevel: "low" } } }
+        ? {
+            google: {
+              thinkingConfig: {
+                thinkingLevel: (input.mode === "browser" ? "low" : "minimal") as "low" | "minimal",
+              },
+            },
+          }
         : undefined;
 
     const result = streamText({
@@ -445,7 +462,7 @@ export async function POST(req: Request) {
       messages: modelMessages,
       tools: built.tools,
       stopWhen: built.tools ? stepCountIs(maxTurns) : undefined,
-      maxOutputTokens: AGENT_MAX_OUTPUT_TOKENS,
+      maxOutputTokens: input.mode === "write" ? 4096 : AGENT_MAX_OUTPUT_TOKENS,
       temperature: 0.3,
       providerOptions,
       abortSignal: req.signal,
@@ -490,13 +507,18 @@ export async function POST(req: Request) {
         let status: "success" | "failed" | "aborted" = "success";
         let errorMessage: string | undefined;
         let toolCalls = 0;
+        let emittedTextChars = 0;
+        let wroteToCanvas = false;
 
         try {
           for await (const part of result.fullStream) {
             flush();
 
             if (part.type === "text-delta") {
-              if (part.text) emit({ type: "text", delta: part.text });
+              if (part.text) {
+                emittedTextChars += part.text.trim().length;
+                emit({ type: "text", delta: part.text });
+              }
             } else if (part.type === "tool-call") {
               toolCalls++;
               emit({ type: "tool_call", toolName: part.toolName });
@@ -511,6 +533,12 @@ export async function POST(req: Request) {
               const output = part.output;
               if (output && typeof output === "object") {
                 const record = output as Record<string, unknown>;
+                if (
+                  record.ok === true &&
+                  (record.kind === "elements" || record.kind === "update")
+                ) {
+                  wroteToCanvas = true;
+                }
                 if (record.kind === "browser" && record.needsTakeControl && typeof record.sessionId === "string") {
                   keptSessions.add(record.sessionId);
                 }
@@ -538,6 +566,22 @@ export async function POST(req: Request) {
               });
             }
             flush();
+          }
+
+          if (status === "success" && emittedTextChars === 0 && !errorMessage) {
+            if (wroteToCanvas) {
+              emit({
+                type: "text",
+                delta:
+                  "নির্ধারিত টেমপ্লেট অনুযায়ী পূর্ণাঙ্গ কনটেন্ট পেজে সাজানো হয়েছে। কোনো নাম, তারিখ বা অংশ বদলাতে চাইলে বলুন।",
+              });
+            } else {
+              emit({
+                type: "error",
+                message: "AI completed without generating output.",
+                messageBn: "AI থেকে কোনো উত্তর আসেনি। অনুগ্রহ করে আবার চেষ্টা করুন।",
+              });
+            }
           }
         } catch (err) {
           const message = err instanceof Error ? err.message : "Streaming error";

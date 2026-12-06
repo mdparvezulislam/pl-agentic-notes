@@ -61,12 +61,25 @@ export default async function NotebookWorkspacePage({
     createdBy: el.createdBy as "user" | "agent" | "voice" | "import",
   }));
 
+  const dp = ctx.user.settings?.documentProfile;
+  const userProfile = {
+    fullNameBn: dp?.fullNameBn,
+    fullNameEn: dp?.fullNameEn || ctx.user.name || undefined,
+    phone: dp?.phone,
+    email: dp?.email || ctx.user.email || undefined,
+    address: dp?.address,
+    organization: dp?.organization,
+    designation: dp?.designation,
+    guardianName: dp?.guardianName,
+  };
+
   return (
     <NotebookWorkspace
       notebookId={notebook.id}
       notebookTitle={notebook.title}
       defaultTemplate={notebook.defaultTemplate}
       initialToolSettings={ctx.user.settings?.toolSettings ?? null}
+      userProfile={userProfile}
       initialPages={notebookPages.map((p) => ({
         id: p.id,
         notebookId: p.notebookId,

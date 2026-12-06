@@ -34,6 +34,7 @@ import {
   findNextSpaceY,
   positionLayoutInPageSpace,
 } from "@/lib/notebooks/insert-layouts";
+import type { GuidedUserProfile } from "@/lib/notebooks/layout-guides";
 import { PAGE_HEIGHT } from "@/lib/notebooks/geometry";
 import { detectVideoProvider } from "@/components/workspace/canvas-utils";
 import { useToolSettingsPersistence } from "@/components/workspace/tool-settings-persistence";
@@ -46,6 +47,7 @@ interface NotebookWorkspaceProps {
   initialPages: NotebookPageModel[];
   initialElements: CanvasElement[];
   initialToolSettings?: PersistedToolSettings | null;
+  userProfile?: GuidedUserProfile | null;
 }
 
 interface UploadResponse {
@@ -73,6 +75,7 @@ export function NotebookWorkspace({
   initialPages,
   initialElements,
   initialToolSettings = null,
+  userProfile = null,
 }: NotebookWorkspaceProps) {
   const router = useRouter();
   const isDesktop = useIsDesktop();
@@ -914,7 +917,7 @@ export function NotebookWorkspace({
             </Panel>
             <Separator className="w-1.5 cursor-col-resize bg-line transition-colors hover:bg-ai" />
             <Panel defaultSize="28" minSize="20" maxSize="55" className="flex overflow-hidden">
-              <AiAgentDrawer />
+              <AiAgentDrawer userProfile={userProfile} />
             </Panel>
           </Group>
         ) : (
@@ -934,7 +937,7 @@ export function NotebookWorkspace({
           aria-modal="true"
           aria-label="AI agent"
         >
-          <AiAgentDrawer />
+          <AiAgentDrawer userProfile={userProfile} />
         </div>
       )}
     </div>

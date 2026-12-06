@@ -298,6 +298,56 @@ body.is-exporting[data-light-paper="1"] [data-page-surface] .page-tint,
   }
 }
 
+/* Below-the-fold containment keeps first paint and scrolling snappy on heavy marketing sections. */
+.below-fold {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 560px;
+}
+
+@keyframes pan-dash-flow {
+  from {
+    stroke-dashoffset: 32;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes pan-draw-stroke {
+  from {
+    stroke-dashoffset: 380;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes pan-float-card {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -4px, 0);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pan-dash-flow {
+    stroke-dasharray: 5 5;
+    animation: pan-dash-flow 1.8s linear infinite;
+  }
+
+  .pan-draw-stroke {
+    stroke-dasharray: 380;
+    stroke-dashoffset: 380;
+    animation: pan-draw-stroke 1.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
+
+  .pan-float-card {
+    animation: pan-float-card 4.4s ease-in-out infinite;
+  }
+}
+
 [lang="bn"],
 textarea[lang="bn"],
 input[lang="bn"] {

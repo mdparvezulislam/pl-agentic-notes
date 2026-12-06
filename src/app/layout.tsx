@@ -41,7 +41,7 @@ const jetbrainsMono = JetBrains_Mono({
 
 const title = "PL Agentic Notebook — Bangla-first AI paper notebook";
 const description =
-  "An agentic notebook for Bangladesh: Bangla-English AI notes, a real paper canvas, 17 print-ready templates, PDF study assistant, cloud browser research, voice notes and scheduled agents. Share read-only or editable links.";
+  "Bangla-first AI notebook for Bangladesh: Guided Smart Fill across 42 print-ready A4 templates (CV, applications, vouchers, CQ/MCQ, office notices), real paper canvas, Bangla voice dictation, PDF study assistant, A4 vector export & scheduled agents.";
 
 export function generateMetadata(): Metadata {
   const appUrl = getEnv().NEXT_PUBLIC_APP_URL;

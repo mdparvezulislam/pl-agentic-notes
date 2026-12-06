@@ -17,9 +17,19 @@ import { toast } from "sonner";
 import {
   buildPageSummary,
   getContextualSuggestions,
-  getLayoutTemplateSuggestions,
   type SuggestionChip,
 } from "@/lib/ai/context";
+import {
+  INSERT_LAYOUT_PRESETS,
+  type InsertLayoutPreset,
+} from "@/lib/notebooks/insert-layouts";
+import {
+  buildGuidedSuperPrompt,
+  fillDemoGuidedValues,
+  getInitialGuidedValues,
+  getLayoutGuide,
+  type GuidedUserProfile,
+} from "@/lib/notebooks/layout-guides";
 import { markdownToElements } from "@/lib/notebooks/element-factory";
 import {
   deduplicateCanvasElements,
@@ -116,6 +126,20 @@ interface AgentStreamEvent {
 
 const MAX_DOCUMENT_BYTES = 5 * 1024 * 1024;
 
+type TemplateTabKey = "career" | "office" | "study" | "plan" | "all";
+
+const TEMPLATE_CATEGORY_TABS: Array<{
+  key: TemplateTabKey;
+  label: string;
+  categories?: InsertLayoutPreset["category"][];
+}> = [
+  { key: "career", label: "Career", categories: ["Career"] },
+  { key: "office", label: "Office & Biz", categories: ["Office", "Business"] },
+  { key: "study", label: "Study", categories: ["Study", "Teacher"] },
+  { key: "plan", label: "Plan & Dev", categories: ["Planning", "Analysis", "Tech", "Daily"] },
+  { key: "all", label: "All" },
+];
+
 /**
  * The workspace unmounts the drawer when it closes, so the conversation and the
  * attached document ids live in a module-level cache keyed by notebook. That is
@@ -154,7 +178,7 @@ function statusLabel(document: AttachedDocument): string {
   return document.status;
 }
 
-export function AiAgentDrawer() {
+export function AiAgentDrawer({ userProfile = null }: { userProfile?: GuidedUserProfile | null } = {}) {
   const {
     notebookId,
     notebookTitle,
@@ -191,14 +215,46 @@ export function AiAgentDrawer() {
   const [aiSuggestions, setAiSuggestions] = useState<SuggestionChip[] | null>(null);
   const [loadingSuggestions, setLoadingSuggestions] = useState(false);
   const [showAllSuggestions, setShowAllSuggestions] = useState(false);
+  const [templateTab, setTemplateTab] = useState<TemplateTabKey>("career");
+  const [templateQuery, setTemplateQuery] = useState("");
+  const [guidedLayoutId, setGuidedLayoutId] = useState<string | null>(null);
+  const [guidedValues, setGuidedValues] = useState<Record<string, string>>({});
+  const [speechFieldKey, setSpeechFieldKey] = useState<string | null>(null);
+  const speechTargetRef = useRef<string | null>(null);
 
   const aiSpeech = useLiveSpeech({
     lang: "bn-BD",
     onFinalText: (spoken) => {
-      setInput((prev) => (prev.trim() ? `${prev.trim()} ${spoken}` : spoken));
+      const targetKey = speechTargetRef.current;
+      if (targetKey) {
+        setGuidedValues((prev) => {
+          const existing = prev[targetKey]?.trim() ?? "";
+          return { ...prev, [targetKey]: existing ? `${existing} ${spoken}` : spoken };
+        });
+      } else {
+        setInput((prev) => (prev.trim() ? `${prev.trim()} ${spoken}` : spoken));
+      }
     },
     onError: (msg) => toast.error(msg),
   });
+
+  const toggleSpeechFor = useCallback(
+    (targetKey: string | null) => {
+      if (aiSpeech.listening && speechTargetRef.current === targetKey) {
+        aiSpeech.stop();
+        speechTargetRef.current = null;
+        setSpeechFieldKey(null);
+        return;
+      }
+      if (aiSpeech.listening) {
+        aiSpeech.stop();
+      }
+      speechTargetRef.current = targetKey;
+      setSpeechFieldKey(targetKey);
+      aiSpeech.start();
+    },
+    [aiSpeech],
+  );
 
   const listRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -218,8 +274,45 @@ export function AiAgentDrawer() {
     [documents.length, mode, notebookTitle, pageElements],
   );
 
-  const layoutSuggestions = useMemo(() => getLayoutTemplateSuggestions(), []);
   const activeSuggestions = aiSuggestions ?? suggestions;
+  const categorizedPresets = useMemo(() => {
+    const q = templateQuery.trim().toLowerCase();
+    if (q) {
+      return INSERT_LAYOUT_PRESETS.filter(
+        (p) =>
+          p.name.toLowerCase().includes(q) ||
+          p.nameBn.toLowerCase().includes(q) ||
+          p.category.toLowerCase().includes(q) ||
+          p.badge.toLowerCase().includes(q) ||
+          p.id.toLowerCase().includes(q),
+      );
+    }
+    const activeTab = TEMPLATE_CATEGORY_TABS.find((t) => t.key === templateTab);
+    if (!activeTab?.categories) return INSERT_LAYOUT_PRESETS;
+    const allowed = new Set(activeTab.categories);
+    return INSERT_LAYOUT_PRESETS.filter((p) => allowed.has(p.category));
+  }, [templateQuery, templateTab]);
+
+  const activeGuide = useMemo(
+    () => (guidedLayoutId ? getLayoutGuide(guidedLayoutId) ?? null : null),
+    [guidedLayoutId],
+  );
+  const activePreset = useMemo(
+    () => (guidedLayoutId ? INSERT_LAYOUT_PRESETS.find((p) => p.id === guidedLayoutId) ?? null : null),
+    [guidedLayoutId],
+  );
+
+  const openGuidedTemplate = useCallback(
+    (layoutId: string) => {
+      const guide = getLayoutGuide(layoutId);
+      if (!guide) return;
+      if (mode === "chat") setMode("write");
+      setShowAllSuggestions(false);
+      setGuidedLayoutId(layoutId);
+      setGuidedValues(getInitialGuidedValues(layoutId, userProfile));
+    },
+    [mode, userProfile],
+  );
 
   useEffect(() => {
     setAiSuggestions(null);
@@ -689,7 +782,7 @@ export function AiAgentDrawer() {
   );
 
   const sendPrompt = useCallback(
-    async (rawPrompt: string) => {
+    async (rawPrompt: string, options?: { displayLabel?: string }) => {
       const prompt = rawPrompt.trim();
       if (!prompt || streaming) return;
       const state = useNotebookDoc.getState();
@@ -715,7 +808,7 @@ export function AiAgentDrawer() {
       const userMessage: ChatMessage = {
         id: crypto.randomUUID(),
         role: "user",
-        content: prompt,
+        content: options?.displayLabel?.trim() || prompt,
       };
       const assistantId = crypto.randomUUID();
       const nextHistory = [...messages, userMessage];
@@ -731,6 +824,7 @@ export function AiAgentDrawer() {
       setInput("");
       setAiAttachedContext(null);
       setShowAllSuggestions(false);
+      setGuidedLayoutId(null);
       setStreaming(true);
 
       const controller = new AbortController();
@@ -765,6 +859,26 @@ export function AiAgentDrawer() {
         const decoder = new TextDecoder();
         let buffer = "";
 
+        const processLine = (line: string) => {
+          if (!line.trim()) return;
+          let event: AgentStreamEvent;
+          try {
+            event = JSON.parse(line) as AgentStreamEvent;
+          } catch {
+            return;
+          }
+          handleAgentEvent(event, assistantId);
+          if (event.type === "done") {
+            setMessages((previous) =>
+              previous.map((message) =>
+                message.id === assistantId
+                  ? { ...message, status: "done", citations: message.citations ?? event.citations }
+                  : message,
+              ),
+            );
+          }
+        };
+
         while (true) {
           const { value, done } = await reader.read();
           if (done) break;
@@ -772,24 +886,11 @@ export function AiAgentDrawer() {
           const lines = buffer.split("\n");
           buffer = lines.pop() ?? "";
           for (const line of lines) {
-            if (!line.trim()) continue;
-            let event: AgentStreamEvent;
-            try {
-              event = JSON.parse(line) as AgentStreamEvent;
-            } catch {
-              continue;
-            }
-            handleAgentEvent(event, assistantId);
-            if (event.type === "done") {
-              setMessages((previous) =>
-                previous.map((message) =>
-                  message.id === assistantId
-                    ? { ...message, status: "done", citations: message.citations ?? event.citations }
-                    : message,
-                ),
-              );
-            }
+            processLine(line);
           }
+        }
+        if (buffer.trim()) {
+          processLine(buffer);
         }
       } catch (err) {
         if (err instanceof DOMException && err.name === "AbortError") {
@@ -821,11 +922,18 @@ export function AiAgentDrawer() {
         abortRef.current = null;
         setStreaming(false);
         setMessages((previous) =>
-          previous.map((message) =>
-            message.id === assistantId && message.status === "streaming"
-              ? { ...message, status: "done" }
-              : message,
-          ),
+          previous.map((message) => {
+            if (message.id !== assistantId) return message;
+            const hasContent = message.content.trim().length > 0;
+            if (!hasContent && !message.wroteToPage) {
+              return {
+                ...message,
+                content: "⚠️ উত্তর পাওয়া যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।",
+                status: "done",
+              };
+            }
+            return message.status === "streaming" ? { ...message, status: "done" } : message;
+          }),
         );
       }
     },
@@ -838,6 +946,57 @@ export function AiAgentDrawer() {
       readyDocuments,
       setAiAttachedContext,
       streaming,
+    ],
+  );
+
+  const handleChipActivate = useCallback(
+    (chip: SuggestionChip) => {
+      if (chip.layoutId && getLayoutGuide(chip.layoutId)) {
+        openGuidedTemplate(chip.layoutId);
+        return;
+      }
+      void sendPrompt(chip.prompt);
+    },
+    [openGuidedTemplate, sendPrompt],
+  );
+
+  const submitGuidedTemplate = useCallback(
+    (submitMode: "guided" | "auto") => {
+      if (!guidedLayoutId || !activeGuide || streaming) return;
+      if (aiSpeech.listening) {
+        aiSpeech.stop();
+        speechTargetRef.current = null;
+        setSpeechFieldKey(null);
+      }
+      if (mode === "chat") setMode("write");
+
+      const superPrompt = buildGuidedSuperPrompt(guidedLayoutId, guidedValues, {
+        profile: userProfile,
+        mode: submitMode,
+      });
+      const filledSummary = activeGuide.fields
+        .map((f) => guidedValues[f.key]?.trim())
+        .filter(Boolean)
+        .slice(0, 2)
+        .join(" · ");
+      const titleLabel = activePreset?.nameBn || activePreset?.name || guidedLayoutId;
+      const displayLabel =
+        submitMode === "guided" && filledSummary
+          ? `${titleLabel} তৈরি করো — ${filledSummary}`
+          : `${titleLabel} টেমপ্লেট দিয়ে ১০০% পূর্ণাঙ্গ A4 পেজ তৈরি করো`;
+
+      void sendPrompt(superPrompt, { displayLabel });
+    },
+    [
+      activeGuide,
+      activePreset,
+      aiSpeech,
+      guidedLayoutId,
+      guidedValues,
+      mode,
+      sendPrompt,
+      streaming,
+      userProfile,
     ],
   );
 
@@ -1082,7 +1241,7 @@ export function AiAgentDrawer() {
                   <button
                     key={chip.label}
                     type="button"
-                    onClick={() => void sendPrompt(chip.prompt)}
+                    onClick={() => handleChipActivate(chip)}
                     className="inline-flex items-center gap-1.5 rounded-full border border-ai/30 bg-ai-tint/60 px-2.5 py-1 text-xs font-medium text-ai hover:bg-ai-tint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ai/50"
                   >
                     <span>{chip.label}</span>
@@ -1099,31 +1258,65 @@ export function AiAgentDrawer() {
             <div className="space-y-2 border-t border-line pt-3">
               <div className="flex items-center justify-between gap-2">
                 <p lang="bn" className="text-[11px] font-medium text-muted">
-                  রেডি টেমপ্লেট AI দিয়ে পূরণ করুন (ক্লিক বা ভয়েস ব্যবহার করুন):
+                  রেডি টেমপ্লেট (ক্লিক করে তথ্য দিন):
                 </p>
+                <span className="text-[11px] text-muted">{categorizedPresets.length} টি</span>
               </div>
+
+              <div
+                role="tablist"
+                aria-label="Template categories"
+                className="flex items-center gap-1 overflow-x-auto pb-0.5"
+              >
+                {TEMPLATE_CATEGORY_TABS.map((tab) => {
+                  const active = !templateQuery.trim() && templateTab === tab.key;
+                  return (
+                    <button
+                      key={tab.key}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => {
+                        setTemplateQuery("");
+                        setTemplateTab(tab.key);
+                      }}
+                      className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
+                        active
+                          ? "border-ai bg-ai text-white"
+                          : "border-line bg-paper text-ink-soft hover:border-ai/40 hover:text-ink"
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <input
+                type="search"
+                value={templateQuery}
+                onChange={(e) => setTemplateQuery(e.target.value)}
+                placeholder="Search templates (CV, আবেদন, নোটিশ, মেমো)..."
+                className="h-8 w-full rounded-[var(--radius-sm)] border border-line bg-paper px-2.5 text-xs text-ink placeholder:text-muted focus:border-ai focus:outline-none"
+              />
+
               <div className="grid grid-cols-2 gap-1.5">
-                {layoutSuggestions.map((chip) => (
+                {categorizedPresets.map((preset) => (
                   <button
-                    key={chip.label}
+                    key={preset.id}
                     type="button"
-                    onClick={() => {
-                      if (mode === "chat") setMode("write");
-                      void sendPrompt(chip.prompt);
-                    }}
-                    className="flex min-h-9 items-center justify-between gap-1 rounded-[var(--radius-sm)] border border-line bg-paper px-2.5 py-1.5 text-left text-xs text-ink hover:border-ai/40 hover:bg-paper-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ai/40"
+                    onClick={() => openGuidedTemplate(preset.id)}
+                    className="flex min-h-8 items-center justify-between gap-1 rounded-[var(--radius-sm)] border border-line bg-paper px-2 py-1 text-left text-xs text-ink hover:border-ai/40 hover:bg-paper-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ai/40"
                   >
-                    <span className="truncate font-medium">{chip.label}</span>
-                    {chip.badge && (
-                      <span className="shrink-0 rounded bg-surface px-1 py-0.5 text-[11px] text-muted">
-                        {chip.badge}
-                      </span>
-                    )}
+                    <span className="truncate font-medium">{preset.name}</span>
+                    <span className="shrink-0 rounded bg-surface px-1 py-0.5 text-[10px] text-muted">
+                      {preset.badge}
+                    </span>
                   </button>
                 ))}
               </div>
-              <p lang="bn" className="text-[11px] leading-relaxed text-muted">
-                টিপস: নিচের মাইক্রোফোনে ভয়েস দিয়ে বলুন — যেমন &ldquo;আমার প্রোডাক্টের জন্য Ads Campaign টেমপ্লেট পূরণ করো&rdquo;।
+              <p lang="bn" className="text-[11px] leading-[1.7] text-muted">
+                টিপস: যেকোনো টেমপ্লেটে ক্লিক করে আপনার তথ্য দিন বা ভয়েসে বলুন — AI পূর্ণাঙ্গ A4 পেজ তৈরি করবে।
               </p>
             </div>
           </div>
@@ -1372,10 +1565,7 @@ export function AiAgentDrawer() {
                 key={`all-${chip.label}`}
                 type="button"
                 disabled={streaming}
-                onClick={() => {
-                  setShowAllSuggestions(false);
-                  void sendPrompt(chip.prompt);
-                }}
+                onClick={() => handleChipActivate(chip)}
                 className="inline-flex items-center gap-1.5 rounded-full border border-ai/30 bg-ai-tint/60 px-2.5 py-1 text-xs font-medium text-ai hover:bg-ai-tint disabled:opacity-50"
               >
                 <span>{chip.label}</span>
@@ -1389,28 +1579,48 @@ export function AiAgentDrawer() {
           </div>
 
           <div className="space-y-1.5 border-t border-line pt-2">
-            <p lang="bn" className="text-[11px] font-medium text-muted">
-              সব রেডি টেমপ্লেট (ক্লিক করলে পেজে তৈরি হবে):
-            </p>
+            <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
+              {TEMPLATE_CATEGORY_TABS.map((tab) => {
+                const active = !templateQuery.trim() && templateTab === tab.key;
+                return (
+                  <button
+                    key={`tray-tab-${tab.key}`}
+                    type="button"
+                    onClick={() => {
+                      setTemplateQuery("");
+                      setTemplateTab(tab.key);
+                    }}
+                    className={`shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                      active
+                        ? "border-ai bg-ai text-white"
+                        : "border-line bg-paper text-ink-soft hover:border-ai/40 hover:text-ink"
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+            <input
+              type="search"
+              value={templateQuery}
+              onChange={(e) => setTemplateQuery(e.target.value)}
+              placeholder="Search templates (CV, আবেদন, নোটিশ)..."
+              className="h-8 w-full rounded-[var(--radius-sm)] border border-line bg-paper px-2.5 text-xs text-ink placeholder:text-muted focus:border-ai focus:outline-none"
+            />
             <div className="grid grid-cols-2 gap-1.5">
-              {layoutSuggestions.map((chip) => (
+              {categorizedPresets.map((preset) => (
                 <button
-                  key={`tpl-${chip.label}`}
+                  key={`tpl-${preset.id}`}
                   type="button"
                   disabled={streaming}
-                  onClick={() => {
-                    if (mode === "chat") setMode("write");
-                    setShowAllSuggestions(false);
-                    void sendPrompt(chip.prompt);
-                  }}
+                  onClick={() => openGuidedTemplate(preset.id)}
                   className="flex min-h-8 items-center justify-between gap-1 rounded-[var(--radius-sm)] border border-line bg-paper px-2 py-1 text-left text-xs text-ink hover:border-ai/40 hover:bg-paper-deep disabled:opacity-50"
                 >
-                  <span className="truncate font-medium">{chip.label}</span>
-                  {chip.badge && (
-                    <span className="shrink-0 rounded bg-surface px-1 py-0.5 text-[10px] text-muted">
-                      {chip.badge}
-                    </span>
-                  )}
+                  <span className="truncate font-medium">{preset.name}</span>
+                  <span className="shrink-0 rounded bg-surface px-1 py-0.5 text-[10px] text-muted">
+                    {preset.badge}
+                  </span>
                 </button>
               ))}
             </div>
@@ -1464,13 +1674,175 @@ export function AiAgentDrawer() {
               key={chip.label}
               type="button"
               disabled={streaming}
-              onClick={() => void sendPrompt(chip.prompt)}
+              onClick={() => handleChipActivate(chip)}
               className="shrink-0 rounded-full border border-line bg-surface px-2.5 py-1 text-[11px] font-medium text-ink-soft hover:border-ai/40 hover:text-ai disabled:opacity-50"
             >
               {chip.label}
             </button>
           ))}
         </div>
+      )}
+
+      {/* Guided Dynamic Questions Composer Card for the selected template */}
+      {guidedLayoutId && activeGuide && activePreset && (
+        <section
+          aria-label="Guided template questions"
+          data-guided-template={guidedLayoutId}
+          className="max-h-[58dvh] space-y-2.5 overflow-y-auto border-t border-ai/30 bg-surface px-3.5 py-3 shadow-sm"
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="rounded bg-ai-tint px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-ai">
+                  Smart Fill
+                </span>
+                <span className="rounded bg-paper-deep px-1.5 py-0.5 text-[10px] text-ink-soft">
+                  {activePreset.badge}
+                </span>
+              </div>
+              <h3 className="mt-1 truncate text-sm font-semibold text-ink">
+                {activePreset.name}
+              </h3>
+              <p lang="bn" className="text-[11px] leading-[1.7] text-ink-soft">
+                {activeGuide.summaryBn}
+              </p>
+            </div>
+            <div className="flex shrink-0 items-center gap-1">
+              <button
+                type="button"
+                onClick={() =>
+                  setGuidedValues((prev) => fillDemoGuidedValues(guidedLayoutId, prev))
+                }
+                title="খালি ঘরগুলোতে বাস্তবসম্মত ডেমো তথ্য বসান"
+                className="inline-flex items-center gap-1 rounded-[var(--radius-sm)] border border-ai/30 bg-ai-tint/70 px-2 py-1 text-[11px] font-medium text-ai hover:bg-ai-tint"
+              >
+                <HugeiconsIcon icon={SparklesIcon} size={11} />
+                <span lang="bn">ডেমো তথ্য</span>
+              </button>
+              <button
+                type="button"
+                aria-label="Close guided template form"
+                onClick={() => {
+                  if (aiSpeech.listening && speechTargetRef.current) {
+                    aiSpeech.stop();
+                    speechTargetRef.current = null;
+                    setSpeechFieldKey(null);
+                  }
+                  setGuidedLayoutId(null);
+                }}
+                className="inline-flex h-7 w-7 items-center justify-center rounded-[var(--radius-sm)] text-ink-soft hover:bg-paper-deep"
+              >
+                <HugeiconsIcon icon={Cancel01Icon} size={14} />
+              </button>
+            </div>
+          </div>
+
+          <div className="space-y-2.5">
+            {activeGuide.fields.map((field) => {
+              const fieldId = `guided-${guidedLayoutId}-${field.key}`;
+              const val = guidedValues[field.key] ?? "";
+              const listeningThisField = aiSpeech.listening && speechFieldKey === field.key;
+              return (
+                <div key={field.key} className="space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <label htmlFor={fieldId} className="block text-xs font-medium text-ink">
+                      <span lang="bn">{field.labelBn}</span>
+                      <span className="ml-1.5 text-[11px] font-normal text-muted">
+                        ({field.labelEn})
+                      </span>
+                    </label>
+                    {aiSpeech.supported && (
+                      <button
+                        type="button"
+                        onClick={() => toggleSpeechFor(field.key)}
+                        aria-label={`Voice input for ${field.labelEn}`}
+                        className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium transition-colors ${
+                          listeningThisField
+                            ? "animate-pulse border-danger bg-danger/10 text-danger"
+                            : "border-line bg-paper text-ink-soft hover:border-ai/40 hover:text-ai"
+                        }`}
+                      >
+                        <HugeiconsIcon icon={Mic01Icon} size={10} />
+                        <span>{listeningThisField ? "Listening" : "Voice"}</span>
+                      </button>
+                    )}
+                  </div>
+
+                  {field.quickOptions && field.quickOptions.length > 0 && (
+                    <div className="flex flex-wrap gap-1">
+                      {field.quickOptions.map((opt) => {
+                        const selected = val.trim() === opt;
+                        return (
+                          <button
+                            key={opt}
+                            type="button"
+                            onClick={() =>
+                              setGuidedValues((prev) => ({
+                                ...prev,
+                                [field.key]: opt,
+                              }))
+                            }
+                            className={`rounded-full border px-2 py-0.5 text-[11px] transition-colors ${
+                              selected
+                                ? "border-ai bg-ai-tint font-medium text-ai"
+                                : "border-line bg-paper text-ink-soft hover:border-ai/40 hover:text-ink"
+                            }`}
+                          >
+                            {opt}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {field.multiline ? (
+                    <textarea
+                      id={fieldId}
+                      rows={2}
+                      value={val}
+                      onChange={(e) =>
+                        setGuidedValues((prev) => ({ ...prev, [field.key]: e.target.value }))
+                      }
+                      placeholder={field.placeholder}
+                      className="w-full resize-none rounded-[var(--radius-sm)] border border-line-strong bg-paper px-2.5 py-1.5 text-xs text-ink placeholder:text-muted focus:border-ai focus:outline-none"
+                    />
+                  ) : (
+                    <input
+                      id={fieldId}
+                      type="text"
+                      value={val}
+                      onChange={(e) =>
+                        setGuidedValues((prev) => ({ ...prev, [field.key]: e.target.value }))
+                      }
+                      placeholder={field.placeholder}
+                      className="h-9 w-full rounded-[var(--radius-sm)] border border-line-strong bg-paper px-2.5 text-xs text-ink placeholder:text-muted focus:border-ai focus:outline-none"
+                    />
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line pt-2.5">
+            <button
+              type="button"
+              disabled={streaming}
+              onClick={() => submitGuidedTemplate("auto")}
+              className="inline-flex h-9 items-center justify-center rounded-[var(--radius-sm)] border border-line bg-paper px-3 text-xs font-medium text-ink-soft hover:border-ai/40 hover:text-ink disabled:opacity-50"
+            >
+              <span lang="bn">অটো-পূরণ (স্কিপ)</span>
+            </button>
+            <button
+              type="button"
+              disabled={streaming}
+              onClick={() => submitGuidedTemplate("guided")}
+              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-[var(--radius-sm)] bg-ai px-3.5 text-xs font-semibold text-white hover:opacity-95 disabled:opacity-50"
+            >
+              <HugeiconsIcon icon={SparklesIcon} size={13} />
+              <span lang="bn">সম্পূর্ণ তৈরি করুন ✨</span>
+            </button>
+          </div>
+        </section>
       )}
 
       {/* Input bar */}
@@ -1504,18 +1876,20 @@ export function AiAgentDrawer() {
         {aiSpeech.supported && (
           <button
             type="button"
-            onClick={() => {
-              if (aiSpeech.listening) {
-                aiSpeech.stop();
-              } else {
-                aiSpeech.start();
-              }
-            }}
-            aria-pressed={aiSpeech.listening}
-            aria-label={aiSpeech.listening ? "Stop voice dictation" : "Voice dictate (Bangla / English)"}
-            title={aiSpeech.listening ? "Stop voice dictation" : "Voice dictate (Bangla / English)"}
+            onClick={() => toggleSpeechFor(null)}
+            aria-pressed={aiSpeech.listening && speechFieldKey === null}
+            aria-label={
+              aiSpeech.listening && speechFieldKey === null
+                ? "Stop voice dictation"
+                : "Voice dictate (Bangla / English)"
+            }
+            title={
+              aiSpeech.listening && speechFieldKey === null
+                ? "Stop voice dictation"
+                : "Voice dictate (Bangla / English)"
+            }
             className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-md)] border transition-colors sm:h-10 sm:w-10 ${
-              aiSpeech.listening
+              aiSpeech.listening && speechFieldKey === null
                 ? "animate-pulse border-danger bg-danger/10 text-danger"
                 : "border-line bg-paper text-ink-soft hover:bg-paper-deep"
             }`}
@@ -1528,7 +1902,7 @@ export function AiAgentDrawer() {
           ref={textareaRef}
           rows={2}
           value={
-            aiSpeech.listening && aiSpeech.interimText
+            aiSpeech.listening && speechFieldKey === null && aiSpeech.interimText
               ? input.trim()
                 ? `${input.trim()} ${aiSpeech.interimText}`
                 : aiSpeech.interimText
