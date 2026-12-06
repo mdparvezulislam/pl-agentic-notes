@@ -119,11 +119,74 @@ export function getLayoutTemplateSuggestions(): SuggestionChip[] {
         "cash_memo_voucher টেমপ্লেট ব্যবহার করে টাকা (৳) ও কথায় হিসাবসহ প্রিন্ট-রেডি ক্যাশ মেমো / পেমেন্ট ভাউচার তৈরি করে দাও",
     },
     {
+      label: "Purchase Order",
+      badge: "PO (৳)",
+      layoutId: "purchase_order_bd",
+      prompt:
+        "purchase_order_bd টেমপ্লেট ব্যবহার করে পণ্যের তালিকা, মূল্য (৳), ডেলিভারি শর্ত ও অনুমোদন স্বাক্ষরসহ ক্রয়াদেশ (PO) তৈরি করে দাও",
+    },
+    {
+      label: "Job Offer Letter",
+      badge: "HR",
+      layoutId: "employee_appointment_offer",
+      prompt:
+        "employee_appointment_offer টেমপ্লেট ব্যবহার করে Basic/House Rent/Medical বেতন ছকসহ একটি চাকরির নিয়োগপত্র সাজিয়ে দাও",
+    },
+    {
+      label: "Bank / NID App",
+      badge: "আবেদন",
+      layoutId: "police_bank_application",
+      prompt:
+        "police_bank_application টেমপ্লেট ব্যবহার করে ব্যাংক স্টেটমেন্ট, কার্ড বা NID সংশোধনের একটি পূর্ণাঙ্গ আবেদনপত্র লিখে দাও",
+    },
+    {
+      label: "Rent Agreement",
+      badge: "চুক্তি",
+      layoutId: "rent_service_agreement",
+      prompt:
+        "rent_service_agreement টেমপ্লেট ব্যবহার করে ১ম ও ২য় পক্ষের NID, ভাড়া/জামানত (৳) ও শর্তাবলিসহ বাড়িভাড়া/সার্ভিস চুক্তিপত্র তৈরি করে দাও",
+    },
+    {
+      label: "Salary Payslip (৳)",
+      badge: "Payslip",
+      layoutId: "salary_payslip_bd",
+      prompt:
+        "salary_payslip_bd টেমপ্লেট ব্যবহার করে আয়-কর্তন ছক, নিট বেতন (৳) ও কথায় হিসাবসহ কর্মীর মাসিক বেতন স্লিপ সাজিয়ে দাও",
+    },
+    {
+      label: "Conveyance Bill (৳)",
+      badge: "TA/DA",
+      layoutId: "daily_expense_voucher",
+      prompt:
+        "daily_expense_voucher টেমপ্লেট ব্যবহার করে যাতায়াত পথ, তারিখ, মোট টাকা (৳) ও অনুমোদন স্বাক্ষরসহ কনভেয়েন্স বিল তৈরি করো",
+    },
+    {
+      label: "Price Quotation",
+      badge: "Quote",
+      layoutId: "quotation_tender_bd",
+      prompt:
+        "quotation_tender_bd টেমপ্লেট ব্যবহার করে পণ্যের মূল্য (৳), ভ্যাট ও শর্তাবলিসহ প্রফেশনাল কর্পোরেট প্রাইস কোটেশন লিখে দাও",
+    },
+    {
+      label: "Batch Fee & Test",
+      badge: "Teacher",
+      layoutId: "tuition_batch_sheet",
+      prompt:
+        "tuition_batch_sheet টেমপ্লেটে শিক্ষার্থীদের মাসিক ফি (৳), বকেয়া ও মডেল টেস্ট নম্বর ছক তৈরি করে দাও",
+    },
+    {
       label: "Office Notice",
       badge: "নোটিশ",
       layoutId: "office_notice_circular",
       prompt:
         "office_notice_circular টেমপ্লেট ব্যবহার করে স্মারক নং, বিষয় ও করণীয় চেকলিস্টসহ একটি আনুষ্ঠানিক অফিস নোটিশ সাজিয়ে দাও",
+    },
+    {
+      label: "Marriage Bio-Data",
+      badge: "পারিবারিক",
+      layoutId: "marriage_family_biodata",
+      prompt:
+        "marriage_family_biodata টেমপ্লেট ব্যবহার করে ব্যক্তিগত, শিক্ষা, পেশা ও পারিবারিক তথ্যের ছকসহ সুন্দর বিবাহ বায়োডাটা সাজিয়ে দাও",
     },
     {
       label: "Leave / Cover Letter",
@@ -249,11 +312,11 @@ export function getContextualSuggestions(
       corpus,
     );
   const isCareerOrAppContext =
-    /(cv|resume|biodata|bio-data|cover letter|application|leave|noc|experience|আবেদন|ছুটি|জীবনবৃত্তান্ত|বায়োডাটা|বরাবর|অধ্যক্ষ|সনদ|এনওসি)/.test(
+    /(cv|resume|biodata|bio-data|cover letter|application|leave|noc|experience|offer|appointment|marriage|bank|nid|আবেদন|ছুটি|জীবনবৃত্তান্ত|বায়োডাটা|বিবাহ|বরাবর|অধ্যক্ষ|সনদ|এনওসি|নিয়োগ|ব্যাংক)/.test(
       corpus,
     );
   const isOfficeContext =
-    /(cash memo|voucher|rent|agreement|notice|circular|attendance|handover|সিল|মেমো|ভাউচার|চুক্তি|নোটিশ|হাজিরা|শিফট)/.test(
+    /(cash memo|voucher|payslip|salary|conveyance|ta\/da|quotation|tender|purchase order|po\b|rent|agreement|notice|circular|attendance|handover|সিল|মেমো|ভাউচার|বেতন|যাতায়াত|কনভেয়েন্স|দরপত্র|ক্রয়াদেশ|চুক্তি|নোটিশ|হাজিরা|শিফট)/.test(
       corpus,
     );
   const hasPlaceholders = /\[[^\]\n]{2,40}\]/.test(corpus);

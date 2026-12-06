@@ -1237,6 +1237,15 @@ export function CanvasStage() {
             onResize={(width, height) => updateElement(el.id, { width, height }, true)}
           />
         );
+      case "divider":
+        return (
+          <div className="flex h-full w-full items-center px-1">
+            <hr
+              className="w-full border-t-2 border-line-strong"
+              style={el.style.color ? { borderColor: el.style.color } : undefined}
+            />
+          </div>
+        );
       default:
         return null;
     }

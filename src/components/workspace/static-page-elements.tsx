@@ -344,7 +344,14 @@ export function StaticElementBody({
       );
 
     case "divider":
-      return <hr className="my-auto border-line-strong" />;
+      return (
+        <div className="flex h-full w-full items-center px-1">
+          <hr
+            className="w-full border-t-2 border-line-strong"
+            style={style.color ? { borderColor: style.color } : undefined}
+          />
+        </div>
+      );
 
     case "diagram":
       return (

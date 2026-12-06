@@ -11,7 +11,7 @@ import {
 
 describe("insert-layouts", () => {
   it("builds valid, non-overlapping, in-bounds elements for every unique preset", () => {
-    expect(INSERT_LAYOUT_PRESETS.length).toBeGreaterThanOrEqual(34);
+    expect(INSERT_LAYOUT_PRESETS.length).toBeGreaterThanOrEqual(42);
     const seenIds = new Set<string>();
 
     for (const preset of INSERT_LAYOUT_PRESETS) {
@@ -93,7 +93,9 @@ describe("insert-layouts", () => {
     expect(app[0].content.kind === "text" && app[0].content.text).toBe(
       "ছুটির আবেদন — ঢাকা কলেজ",
     );
-    expect(app[2].content.kind === "text" && app[2].content.text).toContain("পারিবারিক কারণে");
+    expect(app[1].type).toBe("divider");
+    expect(app[2].content.kind === "text" && app[2].content.text).toContain("ঢাকা কলেজ");
+    expect(app[3].content.kind === "text" && app[3].content.text).toContain("পারিবারিক কারণে");
   });
 
   it("places a layout in the next open vertical space below existing elements", () => {
