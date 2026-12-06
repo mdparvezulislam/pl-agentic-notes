@@ -14,6 +14,8 @@ import {
 import { LAYOUT_IDS, LayoutSlotValuesSchema } from "@/lib/notebooks/insert-layouts";
 import { buildCaseStorySlotValues } from "@/lib/ai/case-story/assembler";
 import { runCaseStoryPipeline } from "@/lib/ai/case-story/pipeline";
+import { buildPresentationSlotValues } from "@/lib/ai/presentation/compilers";
+import { runPresentationPipeline } from "@/lib/ai/presentation/pipeline";
 
 export interface NotebookToolContext {
   userId: string;
@@ -86,7 +88,7 @@ export function buildNotebookTools(ctx: NotebookToolContext): ToolSet {
 
     insert_layout: tool({
       description:
-        "Insert one of 46 unique full-page A4 working templates (Career & BD Letters: bd_modern_cv, bd_executive_cv, bd_ats_tech_cv, bd_biodata, marriage_family_biodata, cover_letter_bd, bangla_application, english_application, police_bank_application, noc_experience_cert, employee_appointment_offer; Office & Operations: cash_memo_voucher, purchase_order_bd, salary_payslip_bd, daily_expense_voucher, rent_service_agreement, office_notice_circular, daily_attendance_handover; Business: project_brief, quotation_tender_bd, campaign_planner, invoice_quote, meeting_summary; Study: cornell_notes, cq_mcq_sheet, formula_sheet, exam_revision, lab_report; Teacher: lesson_plan, tuition_batch_sheet, grading_rubric, assignment_sheet; Planning/Analysis: kanban_board, weekly_planner, goal_okr, swot_grid, comparison_matrix, mind_map, case_story; Tech: system_architecture_blueprint, tech_architecture, bug_report, api_spec; Daily: daily_routine, book_notes, budget_tracker). " +
+        "Insert one of 47 unique full-page A4 working templates (Career & BD Letters: bd_modern_cv, bd_executive_cv, bd_ats_tech_cv, bd_biodata, marriage_family_biodata, cover_letter_bd, bangla_application, english_application, police_bank_application, noc_experience_cert, employee_appointment_offer; Office & Operations: cash_memo_voucher, purchase_order_bd, salary_payslip_bd, daily_expense_voucher, rent_service_agreement, office_notice_circular, daily_attendance_handover; Business: project_brief, presentation_deck, quotation_tender_bd, campaign_planner, invoice_quote, meeting_summary; Study: cornell_notes, cq_mcq_sheet, formula_sheet, exam_revision, lab_report; Teacher: lesson_plan, tuition_batch_sheet, grading_rubric, assignment_sheet; Planning/Analysis: kanban_board, weekly_planner, goal_okr, swot_grid, comparison_matrix, mind_map, case_story; Tech: system_architecture_blueprint, tech_architecture, bug_report, api_spec; Daily: daily_routine, book_notes, budget_tracker). " +
         "ALWAYS pass full `slotValues` strictly matching that template's exact `heading`, `texts[i]`, `lists[i]`, `tables[i]`, `codes[i]`, `equations[i]`, `diagrams[i]` slot map from the system prompt — NEVER leave bracketed `[...]` placeholders and NEVER shift body content into signature/header boxes!",
       inputSchema: z.object({
         layoutId: z.enum(LAYOUT_IDS).default("cornell_notes"),
@@ -205,6 +207,61 @@ export function buildNotebookTools(ctx: NotebookToolContext): ToolSet {
           runId: ctx.agentRunId,
           markdown: storyResult.markdown,
           followUpQuestions: storyResult.followUpQuestions,
+        };
+      },
+    }),
+
+    generate_presentation: tool({
+      description:
+        "Run the multi-agent Presentation AI pipeline on raw data (CSV/JSON/text) or a topic brief (Bangla or English) to produce a Deck IR, Minto pyramid, action-title slide outline, and populate `presentation_deck` on the notebook page.",
+      inputSchema: z.object({
+        rawInput: z.string().min(15).max(35_000),
+        topicHint: z.string().max(160).optional(),
+        audienceAndGoalHint: z.string().max(200).optional(),
+        themeHint: z.string().max(80).optional(),
+        durationMin: z.number().int().min(5).max(60).optional(),
+        generateImages: z.boolean().default(true),
+        pageId: z.string().min(1).optional(),
+      }),
+      execute: async ({
+        rawInput,
+        topicHint,
+        audienceAndGoalHint,
+        themeHint,
+        durationMin,
+        generateImages,
+        pageId,
+      }) => {
+        const targetPageId = pageId ?? ctx.pageId;
+        const deck = await runPresentationPipeline({
+          rawInput,
+          topicHint,
+          audienceAndGoalHint,
+          themeHint,
+          durationMin,
+          generateImages,
+        });
+        const slotValues = buildPresentationSlotValues(deck);
+        const result = await applyAgentLayout({
+          userId: ctx.userId,
+          notebookId: ctx.notebookId,
+          pageId: targetPageId,
+          agentRunId: ctx.agentRunId,
+          layoutId: "presentation_deck",
+          title: slotValues.heading,
+          slotValues,
+          pagesAlreadyCreated: ctx.createdPages.length,
+        });
+        ctx.createdPages.push(...result.pages);
+        if (result.pages.length > 0) {
+          ctx.pageId = result.pageId;
+        }
+        return {
+          ...result,
+          runId: ctx.agentRunId,
+          deckTitle: deck.meta.title,
+          slideCount: deck.slides.length,
+          qaPassed: deck.qa.passed,
         };
       },
     }),

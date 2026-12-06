@@ -324,6 +324,10 @@ export async function POST(req: Request) {
       toolCallCount: 0,
     });
 
+    const detectedLayoutId = detectLayoutIdFromText(
+      [...input.messages].reverse().find((m) => m.role === "user")?.content ?? "",
+    );
+
     const docProfile = user.settings?.documentProfile;
     const system = buildNotebookSystemPrompt({
       mode: input.mode,
@@ -346,9 +350,7 @@ export async function POST(req: Request) {
         timeZone: "Asia/Dhaka",
         dateStyle: "long",
       }).format(new Date()),
-      targetLayoutId: detectLayoutIdFromText(
-        [...input.messages].reverse().find((m) => m.role === "user")?.content ?? "",
-      ),
+      targetLayoutId: detectedLayoutId,
     });
 
     const modelMessages = input.messages.map((message, index) => {
@@ -443,18 +445,31 @@ export async function POST(req: Request) {
       return finalizePromise;
     };
 
-    const streamAttempt = (selectedModel: typeof model, selectedProvider: typeof provider) =>
+    const activeTools =
+      input.mode === "write" && detectedLayoutId && built.tools
+        ? {
+            insert_layout: built.tools.insert_layout,
+            update_element: built.tools.update_element,
+          }
+        : built.tools;
+
+    const streamAttempt = (
+      selectedModel: typeof model,
+      selectedProvider: typeof provider,
+      useThinking = true,
+      temp = 0.3,
+    ) =>
       streamText({
         model: selectedModel,
         system,
         messages: modelMessages,
-        tools: built.tools,
-        stopWhen: built.tools ? stepCountIs(maxTurns) : undefined,
+        tools: activeTools,
+        stopWhen: activeTools ? stepCountIs(maxTurns) : undefined,
         maxOutputTokens: input.mode === "write" ? 4096 : AGENT_MAX_OUTPUT_TOKENS,
-        temperature: 0.3,
+        temperature: temp,
         maxRetries: 1,
         providerOptions:
-          selectedProvider === "google"
+          useThinking && selectedProvider === "google"
             ? {
                 google: {
                   thinkingConfig: {
@@ -555,6 +570,11 @@ export async function POST(req: Request) {
                 type: "tool_retry",
                 toolName: part.toolName,
               });
+            } else if (part.type === "finish-step" && part.finishReason === "error") {
+              log.warn("Agent step finished with provider error", {
+                runId,
+                rawFinishReason: part.rawFinishReason,
+              });
             } else if (part.type === "error") {
               const message =
                 part.error instanceof Error ? part.error.message : "The AI provider returned an error.";
@@ -573,9 +593,9 @@ export async function POST(req: Request) {
           await consumeStream(result);
 
           if (status === "success" && emittedTextChars === 0 && !wroteToCanvas && !errorMessage && !req.signal.aborted) {
-            // Retry once cleanly with the fast model if the first stream returned empty.
+            // Retry once cleanly without thinkingConfig and slightly higher temperature if attempt 1 returned empty.
             const fallback = getLanguageModel("fast");
-            result = streamAttempt(fallback.model, fallback.provider);
+            result = streamAttempt(fallback.model, fallback.provider, false, 0.5);
             await consumeStream(result);
           }
 

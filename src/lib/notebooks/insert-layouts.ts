@@ -208,6 +208,15 @@ export const INSERT_LAYOUT_PRESETS: InsertLayoutPreset[] = [
     badge: "Client",
   },
   {
+    id: "presentation_deck",
+    name: "Presentation Deck Blueprint",
+    nameBn: "প্রেজেন্টেশন ও স্লাইড ডেক",
+    description: "Data-backed slide deck: Minto pyramid, narrative arc, slide-by-slide outline, native PPTX & HTML export",
+    structure: "Brief · Minto · Arc Flow · Slide Table · Notes",
+    category: "Business",
+    badge: "Deck",
+  },
+  {
     id: "campaign_planner",
     name: "Ads & Marketing Campaign",
     nameBn: "বিজ্ঞাপন ও মার্কেটিং প্ল্যান",
@@ -643,8 +652,6 @@ const SINGLE_PAGE_LAYOUT_IDS = new Set([
   "api_spec",
   "system_architecture_blueprint",
   "daily_routine",
-  "book_notes",
-  "case_story",
   "budget_tracker",
 ]);
 
@@ -664,15 +671,18 @@ function estimateElementHeight(
   const { content, width, height, style } = el;
   if (content.kind === "text" || content.kind === "sticky") {
     const fontSize = style.fontSize ?? (content.kind === "sticky" ? 13 : 14);
-    const lineHeight = fontSize * (fontSize >= 18 ? 1.45 : 1.65) * compactScale;
-    const charWidth = fontSize * (hasBanglaChars(content.text) ? 0.66 : 0.57);
-    const charsPerLine = Math.max(14, Math.floor((width - 24) / charWidth));
+    const isBn = hasBanglaChars(content.text);
+    const lineHeight = fontSize * (fontSize >= 18 ? 1.48 : isBn ? 1.72 : 1.65) * compactScale;
+    const charWidth = fontSize * (isBn ? 0.7 : 0.58);
+    const padX = content.kind === "sticky" ? 32 : 24;
+    const charsPerLine = Math.max(14, Math.floor((width - padX) / charWidth));
     const lines = content.text.split("\n").reduce(
       (sum, line) => sum + Math.max(1, Math.ceil(Math.max(1, line.length) / charsPerLine)),
       0,
     );
-    const estimated = Math.ceil(lines * lineHeight + (compactScale < 1 ? 14 : 22));
-    return shrinkToFit ? Math.max(34, estimated) : Math.max(height, estimated);
+    const padY = content.kind === "sticky" ? 32 : 26;
+    const estimated = Math.ceil(lines * lineHeight + (compactScale < 1 ? 16 : padY));
+    return shrinkToFit ? Math.max(40, estimated) : Math.max(height, estimated);
   }
 
   if (content.kind === "list") {
@@ -1554,6 +1564,89 @@ export function buildInsertLayoutElements(
             },
             { stickyColor: "yellow", fontSize: 13 },
           ),
+        ];
+
+      case "presentation_deck":
+        return [
+          heading("Presentation: [Deck Title]", "bn", "#1D4ED8"),
+          rule(96, "#1D4ED8"),
+          el(
+            56,
+            114,
+            333,
+            110,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "DECK BRIEF & THEME\n• Audience: [Executive / Investors / Clients / Team]\n• Goal: [Inform / Persuade / Pitch / Report]\n• Duration: [20 min · ~10 slides]  |  Arc: [SCQA / QBR / Pitch]",
+              lang: "bn",
+            },
+            { stickyColor: "blue", fontSize: 12 },
+          ),
+          el(
+            405,
+            114,
+            333,
+            110,
+            "text",
+            {
+              kind: "text",
+              text: "GOVERNING THOUGHT (MINTO PYRAMID)\n• Main Claim: [One clear headline claim supported by verified data]\n• Supporting Pillars: [1. Growth driver · 2. Cost/risk · 3. Next action]",
+              lang: "bn",
+            },
+            { fontSize: 12, fontFamily: "bn" },
+          ),
+          el(56, 232, 682, 200, "diagram", {
+            kind: "diagram",
+            title: "Presentation Narrative Flow",
+            nodes: [
+              { id: "s1", label: "1. Hook & Context", x: 12, y: 12, width: 176, height: 46 },
+              { id: "s2", label: "2. Core Insight", x: 236, y: 12, width: 176, height: 46 },
+              { id: "s3", label: "3. Data & Proof", x: 460, y: 12, width: 176, height: 46 },
+              { id: "s4", label: "4. Recommendation", x: 110, y: 86, width: 190, height: 46 },
+              { id: "s5", label: "5. Next Steps / CTA", x: 360, y: 86, width: 200, height: 46 },
+            ],
+            edges: [
+              { from: "s1", to: "s2" },
+              { from: "s2", to: "s3" },
+              { from: "s3", to: "s4" },
+              { from: "s4", to: "s5" },
+            ],
+          }),
+          el(56, 442, 682, 266, "table", {
+            kind: "table",
+            hasHeader: true,
+            rows: [
+              ["Slide", "Action Title (Claim)", "Layout & Visual", "Source Ref"],
+              ["01", "[Deck Title & Governing Thesis]", "title_hero + AI cover", "brief"],
+              ["02", "[Situation & Key KPIs]", "kpi_row", "ds1"],
+              ["03", "[Primary Data Insight]", "chart_left_text_right", "ds1"],
+              ["04", "[Strategic Options / Comparison]", "comparison", "ds1"],
+              ["05", "[Recommended Action Plan & CTA]", "closing_cta", "brief"],
+            ],
+          }),
+          el(
+            56,
+            716,
+            682,
+            124,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "VERIFIED METRICS & DATA-VIZ PLAN\n• Verified KPIs: [All figures traced to dataset registry — zero hallucinated metrics]\n• QA Status: [Action titles · Density caps · WCAG contrast · Native PPTX/HTML ready]",
+              lang: "bn",
+            },
+            { stickyColor: "green", fontSize: 12 },
+          ),
+          el(56, 848, 682, 212, "list", {
+            kind: "list",
+            variant: "checklist",
+            items: [
+              { text: "Slide 1–2 Talk Track: Open with the governing claim and key metrics.", checked: false },
+              { text: "Slide 3–4 Talk Track: Walk through the chart callout and decision trade-offs.", checked: false },
+              { text: "Closing CTA: Confirm owner, timeline, and next milestone.", checked: false },
+            ],
+          }),
         ];
 
       case "project_brief":
@@ -2568,37 +2661,37 @@ export function buildInsertLayoutElements(
             56,
             114,
             682,
-            76,
+            96,
             "sticky",
             {
               kind: "sticky",
               text: "STORY BRIEF\n• Logline: [One-sentence summary of the full arc]\n• POV: [Hero / Witness / Retrospective]  |  Arc Type: [Success / Failure / Recovery / Mixed]  |  Outcome: [Stated outcome]",
               lang: "bn",
             },
-            { stickyColor: "purple", fontSize: 12 },
+            { stickyColor: "purple", fontSize: 13 },
           ),
           el(
             56,
-            198,
+            220,
             682,
-            92,
+            96,
             "text",
             {
               kind: "text",
               text: "STORY MAP (START TO END)\n[One grounded paragraph summarizing the full trajectory — starting point, disruption/catalyst, critical choices, outcome, and current equilibrium.]",
               lang: "bn",
             },
-            { fontSize: 13, fontFamily: "bn" },
+            { fontSize: 14, fontFamily: "bn" },
           ),
-          el(56, 298, 682, 194, "diagram", {
+          el(56, 326, 682, 200, "diagram", {
             kind: "diagram",
             title: "Narrative Arc Flow",
             nodes: [
-              { id: "n1", label: "1. Starting Point", x: 14, y: 24, width: 152, height: 48 },
-              { id: "n2", label: "2. Catalyst / Rupture", x: 246, y: 24, width: 168, height: 48 },
-              { id: "n3", label: "3. Struggle & Choice", x: 492, y: 24, width: 166, height: 48 },
-              { id: "n4", label: "4. Turning Point", x: 130, y: 112, width: 180, height: 48 },
-              { id: "n5", label: "5. Outcome & New Normal", x: 392, y: 112, width: 196, height: 48 },
+              { id: "n1", label: "1. Starting Point", x: 12, y: 12, width: 176, height: 46 },
+              { id: "n2", label: "2. Catalyst / Rupture", x: 236, y: 12, width: 176, height: 46 },
+              { id: "n3", label: "3. Struggle & Choice", x: 460, y: 12, width: 176, height: 46 },
+              { id: "n4", label: "4. Turning Point", x: 110, y: 86, width: 190, height: 46 },
+              { id: "n5", label: "5. Outcome & New Normal", x: 360, y: 86, width: 200, height: 46 },
             ],
             edges: [
               { from: "n1", to: "n2" },
@@ -2609,31 +2702,31 @@ export function buildInsertLayoutElements(
           }),
           el(
             56,
-            500,
-            333,
-            252,
+            536,
+            682,
+            170,
             "text",
             {
               kind: "text",
               text: "ACTS 1–2: ORIGIN, TENSION & EARLY CHOICES\n• Context: [Where the protagonist started and what was at stake]\n• Tension: [The disruption, pressure, or opportunity]\n• Early Choices & Evidence: [Key actions taken and direct facts from input]",
               lang: "bn",
             },
-            { fontSize: 13, fontFamily: "bn" },
+            { fontSize: 14, fontFamily: "bn" },
           ),
           el(
-            405,
-            500,
-            333,
-            252,
+            56,
+            716,
+            682,
+            170,
             "text",
             {
               kind: "text",
               text: "ACTS 3–4: TURNING POINT, OUTCOME & AFTERMATH\n• Pivotal Choice: [The make-or-break decision]\n• Evidence: [Concrete outcome, quote, or consequence]\n• New Equilibrium: [Where things stand now and lasting impact]",
               lang: "bn",
             },
-            { fontSize: 13, fontFamily: "bn" },
+            { fontSize: 14, fontFamily: "bn" },
           ),
-          el(56, 762, 682, 168, "list", {
+          el(56, 896, 682, 114, "list", {
             kind: "list",
             variant: "bullet",
             items: [
@@ -2644,9 +2737,9 @@ export function buildInsertLayoutElements(
           }),
           el(
             56,
-            940,
+            1018,
             682,
-            124,
+            92,
             "sticky",
             {
               kind: "sticky",

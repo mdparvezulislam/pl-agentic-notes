@@ -105,10 +105,12 @@ export function buildCaseStorySlotValues(input: AssembleInput): LayoutSlotValues
 
   const formatSceneDigest = (list: WrittenScene[], fallback: string): string => {
     if (list.length === 0) return fallback;
+    const choiceLbl = isBn ? "সিদ্ধান্ত" : "Choice";
+    const resultLbl = isBn ? "প্রমাণ ও ফলাফল" : "Evidence & Result";
     return list
       .map(
         (s) =>
-          `${s.sceneNumber}. ${s.title}\n• Context: ${s.context}\n• Tension & Choice: ${s.tension} → ${s.choice}\n• Evidence & Result: ${s.evidence} (${s.consequence})`,
+          `${s.sceneNumber}. ${s.title}\n${s.prose.trim()}\n• ${choiceLbl}: ${s.choice}\n• ${resultLbl}: ${s.evidence} — ${s.consequence}`,
       )
       .join("\n\n");
   };
@@ -161,7 +163,15 @@ export function buildCaseStorySlotValues(input: AssembleInput): LayoutSlotValues
     ],
     lists: [
       {
-        items: (lessons.length > 0 ? lessons : ["Not stated in input."])
+        items: (
+          lessons.length > 0
+            ? lessons
+            : [
+                isBn
+                  ? "ইনপুটে আলাদা কোনো শিক্ষা বা প্রতিফলন উল্লেখ করা হয়নি।"
+                  : "Not stated in input.",
+              ]
+        )
           .slice(0, 8)
           .map((text) => ({ text: text.slice(0, 580) })),
       },

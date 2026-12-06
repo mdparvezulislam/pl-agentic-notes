@@ -9,6 +9,7 @@ import {
 import {
   buildInsertLayoutElements,
   LayoutSlotValuesSchema,
+  splitLayoutOverflowPages,
 } from "@/lib/notebooks/insert-layouts";
 import { detectLayoutIdFromText } from "@/lib/notebooks/layout-guides";
 import { boxesOverlap } from "@/lib/notebooks/placement";
@@ -120,5 +121,54 @@ describe("case-story system", () => {
   it("detects case_story from Bangla and English natural language prompts", () => {
     expect(detectLayoutIdFromText("আমার জীবনের গল্প দিয়ে একটা case story তৈরি করো")).toBe("case_story");
     expect(detectLayoutIdFromText("একটা ব্যর্থতার গল্প বা কেস স্টোরি লিখো")).toBe("case_story");
+  });
+
+  it("flows long Bangla case stories cleanly across multiple A4 pages without shrinking or clipping", () => {
+    const longAct = Array.from(
+      { length: 6 },
+      (_, i) =>
+        `${i + 1}. অধ্যায়\n২০১৮ সালে ছোট কোচিং সেন্টার শুরু করে ২০২১ সালে আর্থিক সংকটে বন্ধ হয় এবং ২০২৫ সালে অনলাইন প্ল্যাটফর্মে ১০ হাজার শিক্ষার্থীর কাছে পৌঁছায়।`,
+    ).join("\n\n");
+
+    const elements = buildInsertLayoutElements("case_story", "page-1", 1, "agent", undefined, {
+      heading: "Case Story: রাফির ঘুরে দাঁড়ানোর গল্প",
+      texts: [
+        "STORY BRIEF — রাফি আহমেদ\n• Logline: ২০১৮ সালে শুরু করে ২০২১ সালে বন্ধ হওয়ার পর ২০২৫ সালে ১০ হাজার শিক্ষার্থীর কাছে পৌঁছান।\n• POV: hero | Arc: recovery | Outcome: ১০ হাজার শিক্ষার্থী",
+        "STORY MAP\n" + longAct.slice(0, 350),
+        "ACTS 1–2: ORIGIN, TENSION & EARLY CHOICES\n" + longAct,
+        "ACTS 3–4: TURNING POINT, OUTCOME & AFTERMATH\n" + longAct,
+        "SOURCE NOTES\n• Gaps: কোনো ঘাটতি নেই।",
+      ],
+      diagrams: [
+        {
+          title: "Recovery Arc — Flow",
+          nodes: [
+            { label: "1. Pre-Setback" },
+            { label: "2. The Fall" },
+            { label: "3. Reassessment" },
+            { label: "4. Rebuilding" },
+            { label: "5. New Equilibrium" },
+          ],
+        },
+      ],
+      lists: [{ items: [{ text: "কম খরচে অনলাইন মডেল যাচাই করা জরুরি।" }] }],
+    });
+
+    const pages = splitLayoutOverflowPages(elements);
+    expect(pages.length).toBeGreaterThanOrEqual(2);
+    for (const pageEls of pages) {
+      for (const el of pageEls) {
+        expect(el.x + el.width).toBeLessThanOrEqual(PAGE_WIDTH);
+        expect(el.y + el.height).toBeLessThanOrEqual(PAGE_HEIGHT);
+      }
+    }
+    const diag = elements.find((e) => e.type === "diagram");
+    expect(diag?.content.kind).toBe("diagram");
+    if (diag?.content.kind === "diagram") {
+      for (const node of diag.content.nodes) {
+        expect(node.x + node.width).toBeLessThanOrEqual(660);
+        expect(node.y + node.height).toBeLessThanOrEqual(148);
+      }
+    }
   });
 });

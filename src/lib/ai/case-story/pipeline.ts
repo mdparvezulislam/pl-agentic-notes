@@ -66,21 +66,21 @@ async function callStructuredAgent<T>(params: {
 }
 
 const StructuringOutputSchema = z.object({
-  units: z.array(ExtractedUnitSchema).min(1).max(30),
-  lessons: z.array(z.string().max(320)).max(8).default([]),
+  units: z.array(ExtractedUnitSchema),
+  lessons: z.array(z.string()).default([]),
 });
 
 const GapDetectorOutputSchema = z.object({
-  gaps: z.array(StoryGapSchema).max(6).default([]),
+  gaps: z.array(StoryGapSchema).default([]),
 });
 
 const ArcPlannerOutputSchema = z.object({
-  storyMap: z.string().min(1).max(900),
-  scenes: z.array(SceneBeatSchema).min(3).max(7),
+  storyMap: z.string(),
+  scenes: z.array(SceneBeatSchema),
 });
 
 const SceneWriterBatchSchema = z.object({
-  scenes: z.array(WrittenSceneSchema).min(1).max(7),
+  scenes: z.array(WrittenSceneSchema),
 });
 
 /**

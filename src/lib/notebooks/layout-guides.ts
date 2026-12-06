@@ -1942,6 +1942,81 @@ export const LAYOUT_GUIDES: Record<string, LayoutGuide> = {
       ],
     },
   },
+
+  presentation_deck: {
+    layoutId: "presentation_deck",
+    summaryBn: "ডেটা (CSV/JSON/টেবিল) বা মূল পয়েন্ট দিন — AI মিন্টো পিরামিড, অ্যাকশন-টাইটেল স্লাইড, চার্ট, স্পিকার নোটস এবং এডিটেবল PPTX ও HTML ডেক তৈরি করবে।",
+    summaryEn: "Turn raw data or a brief into an editable, source-grounded presentation deck with native PPTX, HTML, and speaker notes exports.",
+    fields: [
+      {
+        key: "topicOrTitle",
+        labelBn: "প্রেজেন্টেশনের বিষয় বা শিরোনাম",
+        labelEn: "Presentation Topic / Title",
+        placeholder: "যেমন: Q3 Business Review — Enterprise Growth",
+        defaultExample: "Q3 Business Review — Enterprise Growth & Margin Plan",
+      },
+      {
+        key: "audienceAndGoal",
+        labelBn: "দর্শক ও মূল লক্ষ্য",
+        labelEn: "Audience & Goal",
+        placeholder: "যেমন: Investors — Fundraising Pitch / Board — QBR",
+        defaultExample: "Executive Board — Report Q3 KPIs & Approve Q4 Expansion",
+        quickOptions: [
+          "Investors — Fundraising Pitch",
+          "Executive / Board — QBR Report",
+          "Clients / Sales — Proposal Deck",
+          "Students / Team — Training Workshop",
+        ],
+      },
+      {
+        key: "themeId",
+        labelBn: "ভিজ্যুয়াল থিম",
+        labelEn: "Visual Theme",
+        placeholder: "corporate_clean / startup_pitch / consulting_scqa / bangla_editorial",
+        defaultExample: "corporate_clean",
+        quickOptions: [
+          "corporate_clean",
+          "startup_pitch",
+          "consulting_scqa",
+          "bangla_editorial",
+        ],
+      },
+      {
+        key: "durationMin",
+        labelBn: "সময়কাল (মিনিট)",
+        labelEn: "Duration (Minutes)",
+        placeholder: "যেমন: 15",
+        defaultExample: "15",
+        quickOptions: ["10", "15", "25", "40"],
+      },
+      {
+        key: "rawData",
+        labelBn: "ডেটা (CSV / JSON / টেবিল) বা মূল পয়েন্ট (ভয়েস/টেক্সট)",
+        labelEn: "Data (CSV/JSON) or Brief",
+        placeholder: "CSV ডেটা, পরিসংখ্যান বা প্রেজেন্টেশনের মূল পয়েন্ট বাংলা বা ইংরেজিতে লিখুন/বলুন...",
+        defaultExample:
+          "Segment,Q2_Revenue,Q3_Revenue,YoY_Growth\nEnterprise,420000,562800,34%\nSMB,210000,214200,2%\nSelf-Serve,95000,118750,25%\nKey note: Churn dropped to 3.1% and enterprise onboarding time fell from 14 days to 6 days.",
+        multiline: true,
+      },
+    ],
+    slotMap: {
+      heading: "Presentation: <Deck Title>",
+      texts: [
+        "texts[0] DECK BRIEF sticky: Audience | Goal | Duration & Slide Count | Arc Archetype | Theme",
+        "texts[1] GOVERNING THOUGHT: Minto pyramid main claim + 3 supporting pillars",
+        "texts[2] VERIFIED METRICS & QA sticky: dataset-verified KPIs + QA status",
+      ],
+      diagrams: [
+        "5-node Presentation Narrative Flow diagram (Hook/Context → Core Insight → Data & Proof → Recommendation → Next Steps/CTA)",
+      ],
+      tables: [
+        "Slide-by-Slide Outline table: Slide | Action Title (Claim) | Layout & Visual | Source Ref",
+      ],
+      lists: [
+        "Speaker Notes & Presenter Checklist items",
+      ],
+    },
+  },
 };
 
 export function getLayoutGuide(layoutId: string): LayoutGuide | undefined {
@@ -2090,6 +2165,7 @@ const KEYWORD_LAYOUT_RULES: Array<[RegExp, string]> = [
   [/ডেইলি\s*রুটিন|daily\s*routine/i, "daily_routine"],
   [/বইয়ের\s*সারসংক্ষেপ|book\s*notes/i, "book_notes"],
   [/case\s*story|life\s*story|success\s*story|failure\s*story|কেস\s*স্টোরি|জীবনগল্প|সাফল্যের\s*গল্প|ব্যর্থতার\s*গল্প/i, "case_story"],
+  [/presentation|slide\s*deck|pitch\s*deck|\bpptx\b|প্রেজেন্টেশন|স্লাইড\s*ডেক|পিচ\s*ডেক/i, "presentation_deck"],
   [/বাজেট|আয়-ব্যয়|budget/i, "budget_tracker"],
 ];
 

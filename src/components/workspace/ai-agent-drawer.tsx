@@ -62,6 +62,13 @@ interface ChatMessage {
   wroteToPage?: boolean;
   caseStoryMarkdown?: string;
   caseStoryTitle?: string;
+  presentationDeck?: {
+    title: string;
+    slideCount: number;
+    pptxBase64: string;
+    htmlDeck: string;
+    notesMarkdown: string;
+  };
 }
 
 interface AttachedDocument {
@@ -1197,6 +1204,204 @@ export function AiAgentDrawer({ userProfile = null }: { userProfile?: GuidedUser
     [handlePageCreated, handlePreviewEvent, notebookId, streaming],
   );
 
+  const submitPresentation = useCallback(
+    async (values: Record<string, string>, submitMode: "guided" | "auto") => {
+      if (streaming) return;
+      const state = useNotebookDoc.getState();
+      const currentPage = state.pages.find((page) => page.id === state.activePageId);
+      if (!currentPage) return;
+
+      const resolvedValues =
+        submitMode === "auto" ? fillDemoGuidedValues("presentation_deck", values) : values;
+      const rawData = (resolvedValues.rawData ?? "").trim();
+      const topicHint = (resolvedValues.topicOrTitle ?? "").trim();
+      const audienceAndGoalHint = (resolvedValues.audienceAndGoal ?? "").trim();
+      const themeHint = (resolvedValues.themeId ?? "").trim();
+      const durationParsed = Number.parseInt((resolvedValues.durationMin ?? "15").trim(), 10);
+      const durationMin = Number.isFinite(durationParsed)
+        ? Math.min(60, Math.max(5, durationParsed))
+        : 15;
+
+      const combinedInput = [topicHint, audienceAndGoalHint, rawData].filter(Boolean).join("\n");
+      if (combinedInput.length < 15) {
+        toast.error("প্রেজেন্টেশন তৈরি করতে বিষয় বা ডেটা লিখুন।");
+        return;
+      }
+
+      const previousRun = uncommittedRunRef.current;
+      if (previousRun) {
+        void fetch(`/api/agent?runId=${encodeURIComponent(previousRun.runId)}`, {
+          method: "DELETE",
+        }).catch(() => null);
+        uncommittedRunRef.current = null;
+      }
+      state.discardPreview();
+      setPreviewInfo(null);
+
+      const userMessage: ChatMessage = {
+        id: crypto.randomUUID(),
+        role: "user",
+        content: topicHint
+          ? `Presentation Deck তৈরি করো — ${topicHint}`
+          : "Presentation Deck তৈরি করো (Deck IR + PPTX)",
+      };
+      const assistantId = crypto.randomUUID();
+      setMessages((prev) => [
+        ...prev,
+        userMessage,
+        {
+          id: assistantId,
+          role: "assistant",
+          content: "Presentation AI Agent পাইপলাইন শুরু হচ্ছে…",
+          status: "streaming",
+        },
+      ]);
+      setGuidedLayoutId(null);
+      setShowAllSuggestions(false);
+      setStreamStage("tool");
+      clientTimedOutRef.current = false;
+      setStreaming(true);
+
+      const controller = new AbortController();
+      abortRef.current = controller;
+      const clientTimeout = window.setTimeout(() => {
+        clientTimedOutRef.current = true;
+        controller.abort();
+      }, 90_000);
+
+      try {
+        const response = await fetch("/api/presentation", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
+          body: JSON.stringify({
+            notebookId: state.notebookId || notebookId,
+            pageId: currentPage.id,
+            rawInput: rawData || combinedInput,
+            topicHint: topicHint || undefined,
+            audienceAndGoalHint: audienceAndGoalHint || undefined,
+            themeHint: themeHint || undefined,
+            durationMin,
+            generateImages: true,
+          }),
+        });
+
+        if (!response.ok || !response.body) {
+          const errData = (await response.json().catch(() => ({}))) as {
+            error?: { messageBn?: string; message?: string };
+          };
+          throw new Error(
+            errData.error?.messageBn ?? errData.error?.message ?? "Presentation generation failed",
+          );
+        }
+
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+        let wroteToPage = false;
+
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const frames = buffer.split("\n\n");
+          buffer = frames.pop() ?? "";
+
+          for (const frame of frames) {
+            const dataLine = frame
+              .split("\n")
+              .find((line) => line.startsWith("data: "));
+            if (!dataLine) continue;
+            let event: AgentStreamEvent & {
+              messageEn?: string;
+              deck?: {
+                meta: { title: string; arc: string; themeId: string };
+                slides: Array<{ slideNumber: number; title: string }>;
+                qa: { passed: boolean; warnings: string[] };
+              };
+              pptxBase64?: string;
+              htmlDeck?: string;
+              notesMarkdown?: string;
+            };
+            try {
+              event = JSON.parse(dataLine.slice(6)) as typeof event;
+            } catch {
+              continue;
+            }
+
+            if (event.type === "stage") {
+              setMessages((prev) =>
+                prev.map((m) =>
+                  m.id === assistantId
+                    ? { ...m, content: event.messageBn || event.messageEn || m.content }
+                    : m,
+                ),
+              );
+            } else if (event.type === "page_created" && event.page) {
+              handlePageCreated(event.page);
+            } else if (event.type === "preview") {
+              wroteToPage = true;
+              handlePreviewEvent(event);
+            } else if (event.type === "result" && event.deck) {
+              const title = event.deck.meta.title;
+              const slideCount = event.deck.slides.length;
+              const qaText = event.deck.qa.passed
+                ? "QA: Passed all checks"
+                : `QA notes: ${event.deck.qa.warnings.slice(0, 2).join("; ")}`;
+              const slidePreview = event.deck.slides
+                .slice(0, 5)
+                .map((s) => `${s.slideNumber}. ${s.title}`)
+                .join("\n");
+
+              setMessages((prev) =>
+                prev.map((m) =>
+                  m.id === assistantId
+                    ? {
+                        ...m,
+                        content: `Presentation Deck প্রস্তুত: ${title} (${slideCount} slides · ${event.deck?.meta.arc.toUpperCase()})\n${qaText}\n\n${slidePreview}`,
+                        wroteToPage,
+                        presentationDeck:
+                          event.pptxBase64 && event.htmlDeck && event.notesMarkdown
+                            ? {
+                                title,
+                                slideCount,
+                                pptxBase64: event.pptxBase64,
+                                htmlDeck: event.htmlDeck,
+                                notesMarkdown: event.notesMarkdown,
+                              }
+                            : undefined,
+                        status: "done",
+                      }
+                    : m,
+                ),
+              );
+            } else if (event.type === "error") {
+              throw new Error(event.messageBn || event.message || "Presentation error");
+            }
+          }
+        }
+      } catch (err) {
+        const message =
+          err instanceof Error
+            ? err.name === "AbortError"
+              ? "প্রেজেন্টেশন তৈরি বাতিল হয়েছে বা সময় শেষ হয়েছে।"
+              : err.message
+            : "প্রেজেন্টেশন তৈরি ব্যর্থ হয়েছে।";
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === assistantId ? { ...m, content: message, status: "done" } : m,
+          ),
+        );
+      } finally {
+        window.clearTimeout(clientTimeout);
+        abortRef.current = null;
+        setStreaming(false);
+        setStreamStage("thinking");
+      }
+    },
+    [handlePageCreated, handlePreviewEvent, notebookId, streaming],
+  );
+
   const submitGuidedTemplate = useCallback(
     (submitMode: "guided" | "auto") => {
       if (!guidedLayoutId || !activeGuide || streaming) return;
@@ -1207,6 +1412,10 @@ export function AiAgentDrawer({ userProfile = null }: { userProfile?: GuidedUser
       }
       if (guidedLayoutId === "case_story") {
         void submitCaseStory(guidedValues, submitMode);
+        return;
+      }
+      if (guidedLayoutId === "presentation_deck") {
+        void submitPresentation(guidedValues, submitMode);
         return;
       }
       if (mode === "chat") setMode("write");
@@ -1238,6 +1447,7 @@ export function AiAgentDrawer({ userProfile = null }: { userProfile?: GuidedUser
       sendPrompt,
       streaming,
       submitCaseStory,
+      submitPresentation,
       userProfile,
     ],
   );
@@ -1512,6 +1722,13 @@ export function AiAgentDrawer({ userProfile = null }: { userProfile?: GuidedUser
                     <HugeiconsIcon icon={Mic01Icon} size={11} />
                     <span>Case Story</span>
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => openGuidedTemplate("presentation_deck")}
+                    className="inline-flex items-center gap-1 rounded-full border border-accent/40 bg-accent-tint/80 px-2 py-0.5 text-[11px] font-semibold text-accent-ink hover:bg-accent-tint"
+                  >
+                    <span>Deck / PPTX</span>
+                  </button>
                   <span className="text-[11px] text-muted">{categorizedPresets.length} টি</span>
                 </div>
               </div>
@@ -1687,6 +1904,70 @@ export function AiAgentDrawer({ userProfile = null }: { userProfile?: GuidedUser
                   >
                     <span>Download .md</span>
                   </button>
+                )}
+                {message.presentationDeck && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const deck = message.presentationDeck;
+                        if (!deck) return;
+                        const bin = atob(deck.pptxBase64);
+                        const bytes = new Uint8Array(bin.length);
+                        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+                        const blob = new Blob([bytes], {
+                          type: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+                        });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement("a");
+                        a.href = url;
+                        a.download = "presentation-deck.pptx";
+                        a.click();
+                        URL.revokeObjectURL(url);
+                      }}
+                      className="inline-flex items-center gap-1 rounded-[var(--radius-sm)] border border-ai/40 bg-ai-tint px-2 py-1 text-[11px] font-semibold text-ai hover:opacity-90"
+                    >
+                      <span>Download .pptx</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const deck = message.presentationDeck;
+                        if (!deck) return;
+                        const blob = new Blob([deck.htmlDeck], {
+                          type: "text/html;charset=utf-8",
+                        });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement("a");
+                        a.href = url;
+                        a.download = "presentation-deck.html";
+                        a.click();
+                        URL.revokeObjectURL(url);
+                      }}
+                      className="inline-flex items-center gap-1 rounded-[var(--radius-sm)] border border-line bg-paper px-2 py-1 text-[11px] font-medium text-ink hover:border-ai/40"
+                    >
+                      <span>HTML Deck</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const deck = message.presentationDeck;
+                        if (!deck) return;
+                        const blob = new Blob([deck.notesMarkdown], {
+                          type: "text/markdown;charset=utf-8",
+                        });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement("a");
+                        a.href = url;
+                        a.download = "speaker-notes.md";
+                        a.click();
+                        URL.revokeObjectURL(url);
+                      }}
+                      className="inline-flex items-center gap-1 rounded-[var(--radius-sm)] border border-line bg-paper px-2 py-1 text-[11px] font-medium text-ink hover:border-ai/40"
+                    >
+                      <span>Notes .md</span>
+                    </button>
+                  </>
                 )}
                 {message.citations && message.citations.length > 0 && (
                   <span className="text-[11px] text-muted">

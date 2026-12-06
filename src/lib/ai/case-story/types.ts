@@ -38,84 +38,84 @@ export const ArcTypeSchema = z.enum([
 export type ArcType = z.infer<typeof ArcTypeSchema>;
 
 export const StoryBriefSchema = z.object({
-  title: z.string().min(1).max(160),
-  protagonist: z.string().min(1).max(120),
+  title: z.string(),
+  protagonist: z.string(),
   pov: StoryPOVSchema,
   storyType: StoryTypeSchema,
   scope: StoryScopeSchema,
-  logline: z.string().min(1).max(320),
-  claimedOutcome: z.string().min(1).max(320),
+  logline: z.string(),
+  claimedOutcome: z.string(),
   language: z.enum(["bn", "en"]).default("bn"),
 });
 export type StoryBrief = z.infer<typeof StoryBriefSchema>;
 
 export const ExtractedUnitSchema = z.object({
-  id: z.string().min(1),
-  timePhase: z.string().min(1).max(80),
+  id: z.string(),
+  timePhase: z.string(),
   narrativeFunction: NarrativeFunctionSchema,
   equilibriumState: EquilibriumStateSchema,
-  summary: z.string().min(1).max(600),
-  actors: z.array(z.string().max(100)).default([]),
-  decision: z.string().max(400).optional(),
-  evidenceQuote: z.string().min(1).max(500),
+  summary: z.string(),
+  actors: z.array(z.string()).default([]),
+  decision: z.string().optional(),
+  evidenceQuote: z.string(),
 });
 export type ExtractedUnit = z.infer<typeof ExtractedUnitSchema>;
 
 export const StoryGapSchema = z.object({
-  id: z.string().min(1),
-  phase: z.string().min(1).max(80),
-  description: z.string().min(1).max(320),
-  followUpQuestion: z.string().min(1).max(320),
+  id: z.string(),
+  phase: z.string(),
+  description: z.string(),
+  followUpQuestion: z.string(),
 });
 export type StoryGap = z.infer<typeof StoryGapSchema>;
 
 export const CharacterProfileSchema = z.object({
-  name: z.string().min(1).max(100),
-  role: z.string().min(1).max(160),
-  psychology: z.string().max(240).default("Not stated"),
-  sociology: z.string().max(240).default("Not stated"),
+  name: z.string(),
+  role: z.string(),
+  psychology: z.string().default("Not stated"),
+  sociology: z.string().default("Not stated"),
 });
 export type CharacterProfile = z.infer<typeof CharacterProfileSchema>;
 
 export const CharacterContextSchema = z.object({
-  characters: z.array(CharacterProfileSchema).max(12),
+  characters: z.array(CharacterProfileSchema),
   setting: z.object({
-    timePeriod: z.string().max(120).default("Not stated"),
-    place: z.string().max(120).default("Not stated"),
-    institutionalContext: z.string().max(240).default("Not stated"),
-    constraints: z.array(z.string().max(200)).max(8).default([]),
+    timePeriod: z.string().default("Not stated"),
+    place: z.string().default("Not stated"),
+    institutionalContext: z.string().default("Not stated"),
+    constraints: z.array(z.string()).default([]),
   }),
 });
 export type CharacterContext = z.infer<typeof CharacterContextSchema>;
 
 export const SceneBeatSchema = z.object({
-  sceneNumber: z.number().int().min(1).max(7),
-  title: z.string().min(1).max(140),
-  beatName: z.string().min(1).max(80),
-  purpose: z.string().min(1).max(280),
+  sceneNumber: z.number(),
+  title: z.string(),
+  beatName: z.string(),
+  purpose: z.string(),
   keyEvidenceIds: z.array(z.string()).default([]),
-  emotionalShift: z.string().min(1).max(160),
+  emotionalShift: z.string(),
 });
 export type SceneBeat = z.infer<typeof SceneBeatSchema>;
 
 export const WrittenSceneSchema = z.object({
-  sceneNumber: z.number().int().min(1).max(7),
-  title: z.string().min(1).max(140),
-  context: z.string().min(1).max(1000),
-  tension: z.string().min(1).max(1000),
-  choice: z.string().min(1).max(1000),
-  evidence: z.string().min(1).max(1000),
-  consequence: z.string().min(1).max(1000),
-  narrativeBridges: z.array(z.string().max(320)).default([]),
-  prose: z.string().min(1).max(3000),
+  sceneNumber: z.number(),
+  title: z.string(),
+  context: z.string(),
+  tension: z.string(),
+  choice: z.string(),
+  evidence: z.string(),
+  consequence: z.string(),
+  narrativeBridges: z.array(z.string()).default([]),
+  prose: z.string(),
 });
 export type WrittenScene = z.infer<typeof WrittenSceneSchema>;
 
 export const ContinuityIssueSchema = z.object({
-  sceneNumber: z.number().int().min(1).max(7),
+  sceneNumber: z.number(),
   issueType: z.enum(["contradiction", "fabrication", "pov_drift", "missing_beat"]),
-  description: z.string().min(1).max(320),
-  revisionInstruction: z.string().min(1).max(320),
+  description: z.string(),
+  revisionInstruction: z.string(),
 });
 export type ContinuityIssue = z.infer<typeof ContinuityIssueSchema>;
 
