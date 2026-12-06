@@ -426,6 +426,15 @@ export function getContextualSuggestions(
     });
   }
 
+  if (hasCode || isPlanningContext) {
+    chips.push({
+      label: "System Design A–Z",
+      badge: "System A-Z",
+      layoutId: "system_architecture_blueprint",
+      prompt: `${topicRef} জন্য system_architecture_blueprint টেমপ্লেটে ডায়াগ্রাম, ডেটা মডেল, ফিচার ও AI স্টার্টার স্পেক সাজিয়ে দাও`,
+    });
+  }
+
   if (hasCode) {
     chips.push({
       label: "Bug Root-Cause",

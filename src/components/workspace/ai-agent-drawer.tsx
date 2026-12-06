@@ -206,6 +206,8 @@ export function AiAgentDrawer({ userProfile = null }: { userProfile?: GuidedUser
   const [input, setInput] = useState("");
   const [streaming, setStreaming] = useState(false);
   const [streamElapsedSec, setStreamElapsedSec] = useState(0);
+  const [streamStage, setStreamStage] = useState<"thinking" | "tool">("thinking");
+  const clientTimedOutRef = useRef(false);
   const [documents, setDocuments] = useState<AttachedDocument[]>(
     () => initialSnapshot?.documents ?? [],
   );
@@ -783,6 +785,10 @@ export function AiAgentDrawer({ userProfile = null }: { userProfile?: GuidedUser
           }
           return;
         }
+        case "tool_call": {
+          setStreamStage("tool");
+          return;
+        }
         case "tool_retry": {
           // Transient tool validation retry handled server-side; don't clutter the chat.
           return;
@@ -853,10 +859,16 @@ export function AiAgentDrawer({ userProfile = null }: { userProfile?: GuidedUser
       setAiAttachedContext(null);
       setShowAllSuggestions(false);
       setGuidedLayoutId(null);
+      setStreamStage("thinking");
+      clientTimedOutRef.current = false;
       setStreaming(true);
 
       const controller = new AbortController();
       abortRef.current = controller;
+      const clientTimeout = window.setTimeout(() => {
+        clientTimedOutRef.current = true;
+        controller.abort();
+      }, 55_000);
 
       try {
         const freshElements = useNotebookDoc.getState().elementsByPage[currentPage.id] ?? [];
@@ -927,9 +939,11 @@ export function AiAgentDrawer({ userProfile = null }: { userProfile?: GuidedUser
               message.id === assistantId
                 ? {
                     ...message,
-                    content: message.content
-                      ? `${message.content}\n\n_— stopped —_`
-                      : "⏹ Stopped.",
+                    content: clientTimedOutRef.current
+                      ? "⚠️ AI থেকে উত্তর আসতে বেশি সময় লাগছে। অনুগ্রহ করে আবার চেষ্টা করুন।"
+                      : message.content
+                        ? `${message.content}\n\n_— stopped —_`
+                        : "⏹ Stopped.",
                     status: "done",
                   }
                 : message,
@@ -947,6 +961,7 @@ export function AiAgentDrawer({ userProfile = null }: { userProfile?: GuidedUser
           );
         }
       } finally {
+        window.clearTimeout(clientTimeout);
         abortRef.current = null;
         setStreaming(false);
         setMessages((previous) =>
@@ -1373,11 +1388,13 @@ export function AiAgentDrawer({ userProfile = null }: { userProfile?: GuidedUser
                           <span className="inline-flex items-center gap-1.5 font-medium text-ink">
                             <HugeiconsIcon icon={Loading03Icon} size={13} className="animate-spin text-ai" />
                             <span lang="bn">
-                              {mode === "write"
-                                ? "পেজে সুন্দরভাবে সাজানো হচ্ছে…"
-                                : mode === "browser"
-                                  ? "লাইভ ওয়েবে খোঁজা হচ্ছে…"
-                                  : "উত্তর তৈরি হচ্ছে…"}
+                              {streamStage === "tool"
+                                ? "টেমপ্লেট ও পেজ তৈরি হচ্ছে…"
+                                : mode === "write"
+                                  ? "পেজে সুন্দরভাবে সাজানো হচ্ছে…"
+                                  : mode === "browser"
+                                    ? "লাইভ ওয়েবে খোঁজা হচ্ছে…"
+                                    : "উত্তর তৈরি হচ্ছে…"}
                             </span>
                           </span>
                           <span lang="bn" className="shrink-0 text-[11px] font-medium text-ai">

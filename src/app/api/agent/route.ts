@@ -456,6 +456,8 @@ export async function POST(req: Request) {
           }
         : undefined;
 
+    const agentSignal = AbortSignal.any([req.signal, AbortSignal.timeout(45_000)]);
+
     const result = streamText({
       model,
       system,
@@ -465,7 +467,7 @@ export async function POST(req: Request) {
       maxOutputTokens: input.mode === "write" ? 4096 : AGENT_MAX_OUTPUT_TOKENS,
       temperature: 0.3,
       providerOptions,
-      abortSignal: req.signal,
+      abortSignal: agentSignal,
       onFinish: async (event) => {
         const toolCalls = event.steps.reduce(
           (total, step) => total + step.toolCalls.length,
@@ -585,14 +587,17 @@ export async function POST(req: Request) {
           }
         } catch (err) {
           const message = err instanceof Error ? err.message : "Streaming error";
-          const aborted = req.signal.aborted || /abort/i.test(message);
-          status = aborted ? "aborted" : "failed";
-          errorMessage = message;
-          if (!aborted) {
+          const userAborted = req.signal.aborted;
+          const timedOut = !userAborted && (err instanceof DOMException && err.name === "TimeoutError" || /timeout|timed out|abort/i.test(message));
+          status = userAborted ? "aborted" : "failed";
+          errorMessage = timedOut ? "AI request timed out" : message;
+          if (!userAborted) {
             emit({
               type: "error",
-              message,
-              messageBn: "উত্তর তৈরির সময় সমস্যা হয়েছে।",
+              message: errorMessage,
+              messageBn: timedOut
+                ? "AI থেকে উত্তর আসতে বেশি সময় লাগছে। অনুগ্রহ করে আবার চেষ্টা করুন।"
+                : "উত্তর তৈরির সময় সমস্যা হয়েছে। আবার চেষ্টা করুন।",
             });
           }
         } finally {

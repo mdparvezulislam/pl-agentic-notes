@@ -298,6 +298,15 @@ export const INSERT_LAYOUT_PRESETS: InsertLayoutPreset[] = [
     badge: "Dev",
   },
   {
+    id: "system_architecture_blueprint",
+    name: "A–Z Project & System Design",
+    nameBn: "A–Z প্রজেক্ট ও সিস্টেম ডিজাইন",
+    description: "Full A–Z project setup: stack, 5-node diagram, data models, MVP & AI spec",
+    structure: "Stack · Diagram · Models · MVP · AI Spec",
+    category: "Tech",
+    badge: "System A-Z",
+  },
+  {
     id: "bug_report",
     name: "Bug & Root-Cause Log",
     nameBn: "বাগ রিপোর্ট ও ডিবাগ লগ",
@@ -623,6 +632,7 @@ const SINGLE_PAGE_LAYOUT_IDS = new Set([
   "meeting_summary",
   "bug_report",
   "api_spec",
+  "system_architecture_blueprint",
   "daily_routine",
   "budget_tracker",
 ]);
@@ -2230,6 +2240,75 @@ export function buildInsertLayoutElements(
               lang: "bn",
             },
             { fontSize: 14, fontFamily: "bn" },
+          ),
+        ];
+
+      case "system_architecture_blueprint":
+        return [
+          heading("[Project Name] — A–Z System Design & Core Blueprint", "en", "#0F766E"),
+          rule(96, "#0F766E"),
+          el(
+            56,
+            110,
+            682,
+            96,
+            "text",
+            {
+              kind: "text",
+              text: "PROJECT CORE & TECH STACK\n• Problem & Users: [Who it serves & core value]\n• Stack: [Next.js / React + TypeScript]  |  API: [REST / tRPC / Workers]  |  DB: [PostgreSQL + Drizzle]  |  Auth: [Session / OAuth]\n• Targets: [< 200ms p95 API, RBAC/Ownership on all queries, Zero secret leaks]",
+              lang: "en",
+            },
+            { fontSize: 12, fontFamily: "sans" },
+          ),
+          el(56, 218, 682, 220, "diagram", {
+            kind: "diagram",
+            title: "End-to-End System Architecture",
+            nodes: [
+              { id: "n1", label: "Web / Mobile UI", x: 18, y: 28, width: 152, height: 50 },
+              { id: "n2", label: "API Gateway & Auth", x: 250, y: 28, width: 168, height: 50 },
+              { id: "n3", label: "Core Services", x: 496, y: 28, width: 164, height: 50 },
+              { id: "n4", label: "Postgres & Cache", x: 140, y: 126, width: 180, height: 50 },
+              { id: "n5", label: "Jobs / Storage / AI", x: 400, y: 126, width: 180, height: 50 },
+            ],
+            edges: [
+              { from: "n1", to: "n2", label: "HTTPS" },
+              { from: "n2", to: "n3", label: "Auth" },
+              { from: "n3", to: "n4", label: "SQL" },
+              { from: "n3", to: "n5", label: "Async" },
+            ],
+          }),
+          el(56, 452, 682, 198, "table", {
+            kind: "table",
+            hasHeader: true,
+            rows: [
+              ["Model / Table", "Key Fields & Types", "Relations / Index", "Access / Notes"],
+              ["users", "id, email, name, role, plan", "unique(email)", "Owner + Admin RBAC"],
+              ["projects / items", "id, userId, title, status, data", "idx(userId, updatedAt)", "Scoped by userId"],
+              ["activity_logs", "id, entityId, action, createdAt", "idx(entityId)", "Audit & analytics"],
+            ],
+          }),
+          el(56, 664, 682, 220, "list", {
+            kind: "list",
+            variant: "checklist",
+            items: [
+              { text: "Phase 1 Core Setup: Auth, DB schema, Zod boundary validation & ownership guards", checked: false },
+              { text: "Phase 2 Main Features: CRUD APIs, responsive UI screens & real-time state", checked: false },
+              { text: "Phase 3 Integrations: Payments / Notifications / File storage / AI workflow", checked: false },
+              { text: "Phase 4 Launch QA: Typecheck, unit/E2E tests, rate limits & edge deploy", checked: false },
+            ],
+          }),
+          el(
+            56,
+            898,
+            682,
+            164,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "AI / ENGINEERING STARTER SPEC (COPY TO BUILD):\n• Repo Layout: src/app (routes & API) · src/db/schema.ts · src/lib (services, zod, auth) · src/components\n• Required Env: DATABASE_URL, AUTH_SECRET, APP_URL  |  Healthcheck: /api/health\n• Kickoff Prompt: Implement Phase 1 schema + auth + CRUD APIs with strict ownership checks & tests.",
+              lang: "en",
+            },
+            { stickyColor: "blue", fontSize: 12 },
           ),
         ];
 

@@ -87,7 +87,10 @@ export async function POST(req: Request) {
 
     const formData = await req.formData();
     const audio = formData.get("audio");
-    const durationSec = Math.max(1, Math.min(300, Number(formData.get("durationSec") ?? 3)));
+    const durationSec = Math.max(
+      1,
+      Math.min(300, Math.round(Number(formData.get("durationSec") ?? 3) || 3)),
+    );
 
     if (!(audio instanceof Blob)) {
       throw new AppError({

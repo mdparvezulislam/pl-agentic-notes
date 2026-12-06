@@ -708,6 +708,71 @@ export const LAYOUT_GUIDES: Record<string, LayoutGuide> = {
     },
   },
 
+  system_architecture_blueprint: {
+    layoutId: "system_architecture_blueprint",
+    summaryBn: "শুধু প্রজেক্টের নাম ও সংক্ষিপ্ত ফিচার দিন — AI ডায়াগ্রাম, ডেটা মডেল, API ও AI-রেডি A–Z সিস্টেম ডিজাইন তৈরি করবে।",
+    summaryEn: "Complete A–Z Project & System Design Blueprint readable by both humans and coding AIs.",
+    fields: [
+      {
+        key: "projectName",
+        labelBn: "প্রজেক্টের নাম",
+        labelEn: "Project Name",
+        placeholder: "যেমন: TuitionBD / ClinicFlow / ShopPulse",
+        defaultExample: "TuitionBD — Smart Coaching & Batch Manager",
+      },
+      {
+        key: "coreFeatures",
+        labelBn: "মূল ফিচার বা সংক্ষিপ্ত আইডিয়া",
+        labelEn: "Core Features / Idea",
+        placeholder: "যেমন: স্টুডেন্ট হাজিরা, ফি কালেকশন, bKash পেমেন্ট, SMS অ্যালার্ট",
+        defaultExample: "স্টুডেন্ট ভর্তি ও হাজিরা, মাসিক ফি ট্র্যাকিং, bKash অনলাইন পেমেন্ট, অভিভাবক SMS ও পরীক্ষা রেজাল্ট ড্যাশবোর্ড",
+        quickOptions: [
+          "SaaS Dashboard + Auth + Billing",
+          "E-Commerce + bKash + Inventory",
+          "AI App + Chat + PDF",
+          "Booking / Clinic / Coaching App",
+        ],
+        multiline: true,
+      },
+      {
+        key: "techPreference",
+        labelBn: "পছন্দের টেক স্ট্যাক",
+        labelEn: "Preferred Tech Stack",
+        placeholder: "যেমন: Next.js + Postgres + Cloudflare",
+        defaultExample: "Next.js (TypeScript) + PostgreSQL (Drizzle) + Better Auth + Cloudflare Workers",
+        quickOptions: [
+          "Next.js + Postgres + Cloudflare",
+          "React + Node + MongoDB",
+          "Flutter + Supabase",
+          "Python FastAPI + Postgres",
+        ],
+      },
+      {
+        key: "goalScale",
+        labelBn: "লক্ষ্য ও ইউজার স্কেল",
+        labelEn: "Target Scale & Phase",
+        placeholder: "যেমন: MVP Launch (1K–10K users)",
+        defaultExample: "MVP Launch (1K–10K active users, mobile-first Bangla + English UI)",
+      },
+    ],
+    slotMap: {
+      heading: "<Project Name> — A–Z System Design & Core Blueprint",
+      texts: [
+        "Project Core & Tech Stack summary (Problem, Users, Frontend, API, DB, Auth, Performance/Security targets)",
+        "AI / Engineering Starter Spec sticky note (Repo layout, Env vars, Healthcheck, AI Kickoff prompt)",
+      ],
+      diagrams: [
+        "5-node End-to-End System Architecture diagram (title + 5 concrete component labels for UI, API/Auth, Core Service, DB/Cache, Jobs/Storage/AI)",
+      ],
+      tables: [
+        "Core Data Models & Database Schema table: Model / Table | Key Fields & Types | Relations / Index | Access / Notes (4-5 core models)",
+      ],
+      lists: [
+        "Core Features, API Routes & Build Roadmap checklist (4-6 concrete phases/features that can be checked, added, or removed)",
+      ],
+    },
+  },
+
   tech_architecture: {
     layoutId: "tech_architecture",
     summaryBn: "সিস্টেম বা সার্ভিসের নাম দিন — আর্কিটেকচার ডায়াগ্রাম, স্কিমা কোড ও লেয়ার স্পেক তৈরি হবে।",
@@ -1958,6 +2023,7 @@ const KEYWORD_LAYOUT_RULES: Array<[RegExp, string]> = [
   [/\bswot\b/i, "swot_grid"],
   [/তুলনা|matrix|comparison/i, "comparison_matrix"],
   [/মাইন্ড\s*ম্যাপ|mind\s*map/i, "mind_map"],
+  [/a-?z.*system|system.*design|project.*blueprint|সিস্টেম\s*ডিজাইন|প্রজেক্ট.*প্ল্যান/i, "system_architecture_blueprint"],
   [/আর্কিটেকচার|system\s*arch/i, "tech_architecture"],
   [/বাগ\s*রিপোর্ট|bug\s*report/i, "bug_report"],
   [/api\s*spec|এপিআই/i, "api_spec"],

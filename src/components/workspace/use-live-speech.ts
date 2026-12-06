@@ -54,6 +54,24 @@ function getSpeechConstructor(): SpeechRecognitionConstructor | null {
   return win.SpeechRecognition ?? win.webkitSpeechRecognition ?? null;
 }
 
+function hasMediaRecorderSupport(): boolean {
+  if (typeof window === "undefined" || typeof navigator === "undefined") return false;
+  return Boolean(navigator.mediaDevices?.getUserMedia) && typeof MediaRecorder !== "undefined";
+}
+
+function pickSupportedAudioMime(): string {
+  if (typeof MediaRecorder === "undefined") return "";
+  for (const mime of [
+    "audio/webm;codecs=opus",
+    "audio/webm",
+    "audio/mp4",
+    "audio/ogg;codecs=opus",
+  ]) {
+    if (MediaRecorder.isTypeSupported(mime)) return mime;
+  }
+  return "";
+}
+
 export interface UseLiveSpeechOptions {
   lang: SpeechLangMode;
   onFinalText: (text: string) => void;
@@ -65,18 +83,26 @@ interface PendingInterim {
 }
 
 /**
- * Reliable continuous Web Speech API hook for mobile & desktop:
- * - Tracks committed text per `resultIndex` so interim flushes on pause NEVER
- *   force `rec.stop()` and NEVER duplicate words when `isFinal` arrives later.
- * - Retries transient `start()`/`onend` races cleanly on mobile Chrome & Safari.
+ * Reliable continuous voice dictation hook for mobile & desktop:
+ * 1. Uses free browser Web Speech API (`SpeechRecognition`) for instant live captions.
+ * 2. Automatically falls back to `MediaRecorder` -> `/api/voice/transcribe` (free Gemini STT)
+ *    when `SpeechRecognition` is unavailable or returns `network` / `service-not-allowed` /
+ *    `language-not-supported` (common on Brave, Firefox, iOS WebViews, and restricted Chromium).
  */
 export function useLiveSpeech({ lang, onFinalText, onError }: UseLiveSpeechOptions) {
   const [supported, setSupported] = useState(false);
   const [listening, setListening] = useState(false);
+  const [transcribing, setTranscribing] = useState(false);
   const [interimText, setInterimText] = useState("");
 
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const audioChunksRef = useRef<BlobPart[]>([]);
+  const recorderStartedAtRef = useRef<number>(0);
+
   const shouldListenRef = useRef(false);
+  const activeEngineRef = useRef<"speech" | "recorder" | null>(null);
   const onFinalTextRef = useRef(onFinalText);
   const onErrorRef = useRef(onError);
   const langRef = useRef(lang);
@@ -88,7 +114,7 @@ export function useLiveSpeech({ lang, onFinalText, onError }: UseLiveSpeechOptio
   const restartTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
-    setSupported(getSpeechConstructor() !== null);
+    setSupported(getSpeechConstructor() !== null || hasMediaRecorderSupport());
   }, []);
 
   useEffect(() => {
@@ -144,13 +170,21 @@ export function useLiveSpeech({ lang, onFinalText, onError }: UseLiveSpeechOptio
     }
   }, [commitText]);
 
-  const stop = useCallback(() => {
-    shouldListenRef.current = false;
-    clearTimers();
-    flushInterim();
-    committedByIndexRef.current.clear();
-    setListening(false);
-    setInterimText("");
+  const stopMediaStream = useCallback(() => {
+    const stream = mediaStreamRef.current;
+    mediaStreamRef.current = null;
+    if (stream) {
+      stream.getTracks().forEach((track) => {
+        try {
+          track.stop();
+        } catch {
+          // ignore
+        }
+      });
+    }
+  }, []);
+
+  const stopSpeechRecognition = useCallback(() => {
     const rec = recognitionRef.current;
     recognitionRef.current = null;
     if (rec) {
@@ -163,12 +197,136 @@ export function useLiveSpeech({ lang, onFinalText, onError }: UseLiveSpeechOptio
         // Ignore stop errors on cleanup
       }
     }
-  }, [clearTimers, flushInterim]);
+  }, []);
+
+  const startRecorder = useCallback(async (): Promise<boolean> => {
+    if (!hasMediaRecorderSupport()) {
+      shouldListenRef.current = false;
+      activeEngineRef.current = null;
+      setListening(false);
+      setInterimText("");
+      onErrorRef.current?.("এই ব্রাউজারে মাইক্রোফোন রেকর্ডিং সাপোর্ট নেই।");
+      return false;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (!shouldListenRef.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        return false;
+      }
+
+      mediaStreamRef.current = stream;
+      audioChunksRef.current = [];
+      const mimeType = pickSupportedAudioMime();
+      const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+
+      recorder.ondataavailable = (event) => {
+        if (event.data && event.data.size > 0) {
+          audioChunksRef.current.push(event.data);
+        }
+      };
+
+      recorder.onstop = () => {
+        stopMediaStream();
+        const chunks = audioChunksRef.current;
+        audioChunksRef.current = [];
+        mediaRecorderRef.current = null;
+
+        const durationSec = Math.max(
+          1,
+          Math.round((Date.now() - recorderStartedAtRef.current) / 1000),
+        );
+        const blob = new Blob(chunks, {
+          type: mimeType || recorder.mimeType || "audio/webm",
+        });
+
+        if (blob.size < 400) {
+          setInterimText("");
+          return;
+        }
+
+        setTranscribing(true);
+        setInterimText("ভয়েস টেক্সট করা হচ্ছে…");
+
+        const form = new FormData();
+        form.append("audio", blob, "speech.webm");
+        form.append("durationSec", String(durationSec));
+
+        void fetch("/api/voice/transcribe", {
+          method: "POST",
+          body: form,
+        })
+          .then(async (res) => {
+            const data = (await res.json().catch(() => ({}))) as {
+              text?: string;
+              error?: { messageBn?: string; message?: string };
+            };
+            if (!res.ok) {
+              throw new Error(
+                data.error?.messageBn ?? data.error?.message ?? "ভয়েস ট্রান্সক্রিপশন ব্যর্থ হয়েছে।",
+              );
+            }
+            if (data.text?.trim()) {
+              commitText(data.text);
+            } else {
+              onErrorRef.current?.("কোনো কথা শোনা যায়নি, আবার বলুন।");
+            }
+          })
+          .catch((err: unknown) => {
+            onErrorRef.current?.(
+              err instanceof Error ? err.message : "ভয়েস ট্রান্সক্রিপশন ব্যর্থ হয়েছে।",
+            );
+          })
+          .finally(() => {
+            setTranscribing(false);
+            setInterimText("");
+          });
+      };
+
+      activeEngineRef.current = "recorder";
+      mediaRecorderRef.current = recorder;
+      recorderStartedAtRef.current = Date.now();
+      recorder.start(250);
+      setListening(true);
+      setInterimText("ভয়েস রেকর্ড হচ্ছে… কথা শেষে আবার ক্লিক করুন");
+      return true;
+    } catch {
+      shouldListenRef.current = false;
+      activeEngineRef.current = null;
+      stopMediaStream();
+      setListening(false);
+      setInterimText("");
+      onErrorRef.current?.("মাইক্রোফোনের অনুমতি পাওয়া যায়নি। ব্রাউজার সেটিংস থেকে Allow করুন।");
+      return false;
+    }
+  }, [commitText, stopMediaStream]);
+
+  const stop = useCallback(() => {
+    shouldListenRef.current = false;
+    activeEngineRef.current = null;
+    clearTimers();
+    flushInterim();
+    committedByIndexRef.current.clear();
+    setListening(false);
+    setInterimText("");
+    stopSpeechRecognition();
+
+    const recorder = mediaRecorderRef.current;
+    if (recorder && recorder.state !== "inactive") {
+      try {
+        recorder.stop();
+      } catch {
+        stopMediaStream();
+      }
+    } else {
+      stopMediaStream();
+    }
+  }, [clearTimers, flushInterim, stopMediaStream, stopSpeechRecognition]);
 
   useEffect(() => {
     langRef.current = lang;
-    // Restart active recognition when switching Bangla/English mid-session.
-    if (shouldListenRef.current && recognitionRef.current) {
+    if (shouldListenRef.current && activeEngineRef.current === "speech" && recognitionRef.current) {
       flushInterim();
       try {
         recognitionRef.current.stop();
@@ -179,18 +337,20 @@ export function useLiveSpeech({ lang, onFinalText, onError }: UseLiveSpeechOptio
   }, [lang, flushInterim]);
 
   const start = useCallback(() => {
-    const Ctor = getSpeechConstructor();
-    if (!Ctor) {
-      onErrorRef.current?.("এই ব্রাউজারে লাইভ ভয়েস সাপোর্ট নেই — AI Auto মোড ব্যবহার করুন।");
-      return false;
-    }
-
     stop();
     shouldListenRef.current = true;
     setListening(true);
 
+    const Ctor = getSpeechConstructor();
+    if (!Ctor) {
+      void startRecorder();
+      return true;
+    }
+
+    activeEngineRef.current = "speech";
+
     const launch = (attempt = 0) => {
-      if (!shouldListenRef.current) return;
+      if (!shouldListenRef.current || activeEngineRef.current !== "speech") return;
       committedByIndexRef.current.clear();
       pendingInterimRef.current = { entries: [] };
 
@@ -238,16 +398,16 @@ export function useLiveSpeech({ lang, onFinalText, onError }: UseLiveSpeechOptio
         setInterimText(preview);
 
         if (preview) {
-          // Commit uncommitted interim text after 1.6s pause without tearing down the mic.
           flushTimerRef.current = window.setTimeout(() => {
             flushInterim();
-          }, 1600);
+          }, 1500);
         }
       };
 
       rec.onerror = (event) => {
-        if (event.error === "not-allowed" || event.error === "service-not-allowed") {
+        if (event.error === "not-allowed") {
           shouldListenRef.current = false;
+          activeEngineRef.current = null;
           clearTimers();
           pendingInterimRef.current = { entries: [] };
           setListening(false);
@@ -257,13 +417,26 @@ export function useLiveSpeech({ lang, onFinalText, onError }: UseLiveSpeechOptio
         }
         if (event.error === "audio-capture") {
           shouldListenRef.current = false;
+          activeEngineRef.current = null;
           clearTimers();
           pendingInterimRef.current = { entries: [] };
           setListening(false);
           setInterimText("");
           onErrorRef.current?.("মাইক্রোফোন পাওয়া যায়নি।");
+          return;
         }
-        // Transient errors like "no-speech", "aborted", "network" recover via onend.
+        if (
+          event.error === "network" ||
+          event.error === "service-not-allowed" ||
+          event.error === "language-not-supported"
+        ) {
+          // Seamless fallback to MediaRecorder + /api/voice/transcribe when browser speech service fails.
+          clearTimers();
+          stopSpeechRecognition();
+          if (shouldListenRef.current) {
+            void startRecorder();
+          }
+        }
       };
 
       rec.onend = () => {
@@ -271,11 +444,11 @@ export function useLiveSpeech({ lang, onFinalText, onError }: UseLiveSpeechOptio
         if (recognitionRef.current === rec) {
           recognitionRef.current = null;
         }
-        if (shouldListenRef.current) {
+        if (shouldListenRef.current && activeEngineRef.current === "speech") {
           restartTimerRef.current = window.setTimeout(() => {
-            if (shouldListenRef.current) launch(0);
+            if (shouldListenRef.current && activeEngineRef.current === "speech") launch(0);
           }, 220);
-        } else {
+        } else if (!shouldListenRef.current) {
           setListening(false);
         }
       };
@@ -285,27 +458,29 @@ export function useLiveSpeech({ lang, onFinalText, onError }: UseLiveSpeechOptio
         rec.start();
         setListening(true);
       } catch {
-        if (shouldListenRef.current && attempt < 3) {
+        if (shouldListenRef.current && attempt < 2) {
           restartTimerRef.current = window.setTimeout(() => {
-            if (shouldListenRef.current) launch(attempt + 1);
-          }, 300);
-        } else {
-          shouldListenRef.current = false;
-          setListening(false);
-          onErrorRef.current?.("ভয়েস সেশন চালু করা যায়নি — AI Auto মোড ব্যবহার করুন।");
+            if (shouldListenRef.current && activeEngineRef.current === "speech") {
+              launch(attempt + 1);
+            }
+          }, 280);
+        } else if (shouldListenRef.current) {
+          stopSpeechRecognition();
+          void startRecorder();
         }
       }
     };
 
     launch(0);
     return true;
-  }, [clearTimers, commitText, flushInterim, stop]);
+  }, [clearTimers, commitText, flushInterim, startRecorder, stop, stopSpeechRecognition]);
 
   useEffect(() => stop, [stop]);
 
   return {
     supported,
     listening,
+    transcribing,
     interimText,
     start,
     stop,

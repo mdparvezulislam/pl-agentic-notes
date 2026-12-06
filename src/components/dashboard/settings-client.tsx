@@ -13,12 +13,14 @@ import {
   CreditCardIcon,
   Delete02Icon,
   LockIcon,
+  Mic01Icon,
   Moon02Icon,
   PaintBoardIcon,
   Sun03Icon,
   UserIcon,
 } from "@hugeicons/core-free-icons";
 import { toast } from "sonner";
+import { useLiveSpeech } from "@/components/workspace/use-live-speech";
 import { authClient } from "@/lib/auth-client";
 import { formatBdt, toBanglaDigits, type PlanCard, type PlanId } from "@/lib/billing/plans";
 
@@ -149,6 +151,36 @@ export function SettingsClient({
     weeklyDigest: user.settings.notifications?.weeklyDigest ?? false,
   });
   const [saving, setSaving] = useState<string | null>(null);
+  const [speechFieldKey, setSpeechFieldKey] = useState<keyof DocumentProfile | null>(null);
+  const speechTargetRef = useRef<keyof DocumentProfile | null>(null);
+
+  const profileSpeech = useLiveSpeech({
+    lang: "bn-BD",
+    onFinalText: (spoken) => {
+      const targetKey = speechTargetRef.current;
+      if (!targetKey) return;
+      setDocProfile((prev) => {
+        const existing = (prev[targetKey] ?? "").trim();
+        return { ...prev, [targetKey]: existing ? `${existing} ${spoken}` : spoken };
+      });
+    },
+    onError: (msg) => toast.error(msg),
+  });
+
+  function toggleProfileSpeech(fieldKey: keyof DocumentProfile) {
+    if (profileSpeech.listening && speechTargetRef.current === fieldKey) {
+      profileSpeech.stop();
+      speechTargetRef.current = null;
+      setSpeechFieldKey(null);
+      return;
+    }
+    if (profileSpeech.listening) {
+      profileSpeech.stop();
+    }
+    speechTargetRef.current = fieldKey;
+    setSpeechFieldKey(fieldKey);
+    profileSpeech.start();
+  }
   const [profileMessage, setProfileMessage] = useState<string | null>(null);
   const [docProfile, setDocProfile] = useState<DocumentProfile>({
     fullNameBn: user.settings.documentProfile?.fullNameBn ?? "",
@@ -389,20 +421,46 @@ export function SettingsClient({
                     ["guardianName", "Father / Guardian (পিতা / অভিভাবক)", "বায়োডাটা ও আবেদনপত্রের জন্য", "bn"],
                     ["address", "Present address (বর্তমান ঠিকানা)", "Mirpur-10, Dhaka-1216", "bn"],
                   ] as const
-                ).map(([fieldKey, label, placeholder, langCode]) => (
+                ).map(([fieldKey, label, placeholder, langCode]) => {
+                  const isVoiceActive = profileSpeech.listening && speechFieldKey === fieldKey;
+                  const currentVal = docProfile[fieldKey] ?? "";
+                  return (
                   <div key={fieldKey}>
-                    <label
-                      htmlFor={`doc-profile-${fieldKey}`}
-                      lang={langCode}
-                      className="block text-xs font-medium text-ink"
-                    >
-                      {label}
-                    </label>
+                    <div className="flex items-center justify-between gap-2">
+                      <label
+                        htmlFor={`doc-profile-${fieldKey}`}
+                        lang={langCode}
+                        className="block text-xs font-medium text-ink"
+                      >
+                        {label}
+                      </label>
+                      {profileSpeech.supported && (
+                        <button
+                          type="button"
+                          onClick={() => toggleProfileSpeech(fieldKey)}
+                          aria-label={`Voice input for ${label}`}
+                          className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium transition-colors ${
+                            isVoiceActive
+                              ? "animate-pulse border-danger bg-danger/10 text-danger"
+                              : "border-line bg-paper text-ink-soft hover:border-ai/40 hover:text-ai"
+                          }`}
+                        >
+                          <HugeiconsIcon icon={Mic01Icon} size={10} />
+                          <span>{isVoiceActive ? "Stop" : "Voice"}</span>
+                        </button>
+                      )}
+                    </div>
                     <input
                       id={`doc-profile-${fieldKey}`}
                       type={fieldKey === "email" ? "email" : "text"}
                       lang={langCode}
-                      value={docProfile[fieldKey] ?? ""}
+                      value={
+                        isVoiceActive && profileSpeech.interimText
+                          ? currentVal.trim()
+                            ? `${currentVal.trim()} ${profileSpeech.interimText}`
+                            : profileSpeech.interimText
+                          : currentVal
+                      }
                       onChange={(event) =>
                         setDocProfile((prev) => ({ ...prev, [fieldKey]: event.target.value }))
                       }
@@ -410,7 +468,8 @@ export function SettingsClient({
                       className="mt-1 h-10 w-full rounded-[var(--radius-md)] border border-line-strong bg-paper px-3 text-sm text-ink placeholder:text-muted focus:border-accent focus:outline-none"
                     />
                   </div>
-                ))}
+                  );
+                })}
                 <div className="pt-1 sm:col-span-2">
                   <button
                     type="submit"
