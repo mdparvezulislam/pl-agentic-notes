@@ -5,7 +5,7 @@ import { agentRuns } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { handleApiError } from "@/lib/api-response";
 import { applyAgentLayout, deleteElementsForRun } from "@/lib/ai/apply";
-import { getDefaultModelLabel } from "@/lib/ai/provider";
+import { getLanguageModel } from "@/lib/ai/provider";
 import {
   buildPresentationSlotValues,
   compileDeckNotesMarkdown,
@@ -16,7 +16,7 @@ import { runPresentationPipeline } from "@/lib/ai/presentation/pipeline";
 import { AppError } from "@/lib/errors";
 import { log } from "@/lib/log";
 import { getNotebookOrThrow, getPageOrThrow } from "@/lib/notebooks/access";
-import { assertAndConsume, assertPlanAllows } from "@/lib/quotas";
+import { assertAndConsume } from "@/lib/quotas";
 
 const PresentationRequestSchema = z.object({
   notebookId: z.string().min(1),
@@ -44,24 +44,46 @@ export async function POST(req: Request) {
     }
 
     const body = parsed.data;
-    await getNotebookOrThrow(user.id, body.notebookId);
-    await getPageOrThrow(user.id, body.pageId);
+    const [, pageLookup] = await Promise.all([
+      getNotebookOrThrow(user.id, body.notebookId),
+      getPageOrThrow(user.id, body.pageId),
+    ]);
+    if (pageLookup.page.notebookId !== body.notebookId) {
+      throw new AppError({
+        code: "PAGE_NOT_FOUND",
+        status: 404,
+        messageBn: "পেজটি এই নোটবুকের নয়।",
+        messageEn: "Page does not belong to this notebook.",
+      });
+    }
 
-    await assertPlanAllows(user.id, "ai_chat");
-    await assertAndConsume(user.id, "ai_chat");
+    await assertAndConsume(user.id, "ai_chat", {
+      amount: 1,
+      notebookId: body.notebookId,
+      prefetchedUser: user,
+    });
 
     const db = getDb();
     const runId = crypto.randomUUID();
-    await db.insert(agentRuns).values({
-      id: runId,
-      notebookId: body.notebookId,
-      pageId: body.pageId,
-      userId: user.id,
-      mode: "presentation",
-      model: getDefaultModelLabel(),
-      status: "running",
-      toolCallCount: 0,
-    });
+    const { modelId } = getLanguageModel("sonnet");
+    const insertRunPromise = db
+      .insert(agentRuns)
+      .values({
+        id: runId,
+        notebookId: body.notebookId,
+        pageId: body.pageId,
+        userId: user.id,
+        mode: "presentation",
+        model: modelId,
+        status: "running",
+        toolCallCount: 0,
+      })
+      .catch((err: unknown) => {
+        log.warn("Failed to insert presentation agent run", {
+          runId,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      });
 
     const encoder = new TextEncoder();
     const stream = new ReadableStream<Uint8Array>({
@@ -147,6 +169,7 @@ export async function POST(req: Request) {
             notesMarkdown,
           });
 
+          await insertRunPromise;
           await db
             .update(agentRuns)
             .set({
@@ -171,6 +194,7 @@ export async function POST(req: Request) {
 
           log.error("Presentation pipeline failed", { runId, message });
           await deleteElementsForRun(user.id, runId).catch(() => undefined);
+          await insertRunPromise;
           await db
             .update(agentRuns)
             .set({ status: "failed", error: message, finishedAt: new Date() })

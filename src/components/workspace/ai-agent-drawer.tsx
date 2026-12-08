@@ -1151,13 +1151,13 @@ export function AiAgentDrawer({ userProfile = null }: { userProfile?: GuidedUser
               handlePreviewEvent(event);
             } else if (event.type === "result") {
               const followUps = Array.isArray(event.followUpQuestions)
-                ? event.followUpQuestions
+                ? event.followUpQuestions.filter((q) => typeof q === "string" && q.trim().length > 0)
                 : [];
               const summaryLines = [
                 `Case Story প্রস্তুত: ${event.brief?.title ?? "Untitled"}`,
                 event.brief?.logline ? `Logline: ${event.brief.logline}` : null,
                 followUps.length > 0
-                  ? `\nআরও বিস্তারিত করতে চাইলে নিচের প্রশ্নগুলোর উত্তর দিন:\n${followUps.map((q, i) => `${i + 1}. ${q}`).join("\n")}`
+                  ? `\nঅসম্পূর্ণ তথ্য (ঐচ্ছিক):\n${followUps.map((q, i) => `${i + 1}. ${q}`).join("\n")}`
                   : null,
               ]
                 .filter(Boolean)
@@ -2421,10 +2421,11 @@ export function AiAgentDrawer({ userProfile = null }: { userProfile?: GuidedUser
             <button
               type="button"
               disabled={streaming}
+              title="নমুনা/ডেমো উদাহরণ হিসেবে পেজ তৈরি করুন"
               onClick={() => submitGuidedTemplate("auto")}
               className="inline-flex h-9 items-center justify-center rounded-[var(--radius-sm)] border border-line bg-paper px-3 text-xs font-medium text-ink-soft hover:border-ai/40 hover:text-ink disabled:opacity-50"
             >
-              <span lang="bn">অটো-পূরণ (স্কিপ)</span>
+              <span lang="bn">নমুনা ডেমো</span>
             </button>
             <button
               type="button"

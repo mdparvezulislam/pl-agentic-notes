@@ -17,6 +17,44 @@ import { runCaseStoryPipeline } from "@/lib/ai/case-story/pipeline";
 import { buildPresentationSlotValues } from "@/lib/ai/presentation/compilers";
 import { runPresentationPipeline } from "@/lib/ai/presentation/pipeline";
 
+const ModelSlotValuesSchema = z
+  .object({
+    heading: z.string().optional(),
+    texts: z.array(z.string()).optional(),
+    lists: z
+      .array(
+        z.object({
+          items: z.array(z.object({ text: z.string(), checked: z.boolean().optional() })),
+        }),
+      )
+      .optional(),
+    tables: z
+      .array(
+        z.object({
+          rows: z.array(z.array(z.string())),
+        }),
+      )
+      .optional(),
+    codes: z
+      .array(
+        z.object({
+          code: z.string(),
+          language: z.string().optional(),
+        }),
+      )
+      .optional(),
+    equations: z.array(z.object({ latex: z.string() })).optional(),
+    diagrams: z
+      .array(
+        z.object({
+          title: z.string().optional(),
+          nodes: z.array(z.object({ id: z.string().optional(), label: z.string() })).optional(),
+        }),
+      )
+      .optional(),
+  })
+  .optional();
+
 export interface NotebookToolContext {
   userId: string;
   notebookId: string;
@@ -88,24 +126,28 @@ export function buildNotebookTools(ctx: NotebookToolContext): ToolSet {
 
     insert_layout: tool({
       description:
-        "Insert one of 47 unique full-page A4 working templates (Career & BD Letters: bd_modern_cv, bd_executive_cv, bd_ats_tech_cv, bd_biodata, marriage_family_biodata, cover_letter_bd, bangla_application, english_application, police_bank_application, noc_experience_cert, employee_appointment_offer; Office & Operations: cash_memo_voucher, purchase_order_bd, salary_payslip_bd, daily_expense_voucher, rent_service_agreement, office_notice_circular, daily_attendance_handover; Business: project_brief, presentation_deck, quotation_tender_bd, campaign_planner, invoice_quote, meeting_summary; Study: cornell_notes, cq_mcq_sheet, formula_sheet, exam_revision, lab_report; Teacher: lesson_plan, tuition_batch_sheet, grading_rubric, assignment_sheet; Planning/Analysis: kanban_board, weekly_planner, goal_okr, swot_grid, comparison_matrix, mind_map, case_story; Tech: system_architecture_blueprint, tech_architecture, bug_report, api_spec; Daily: daily_routine, book_notes, budget_tracker). " +
+        "Insert one of 50 unique full-page A4 working templates (Career & BD Letters: bd_modern_cv, bd_executive_cv, bd_ats_tech_cv, bd_photo_corporate_cv, bdjobs_standard_cv, bd_classic_formal_cv, bd_biodata, marriage_family_biodata, cover_letter_bd, bangla_application, english_application, police_bank_application, noc_experience_cert, employee_appointment_offer; Office & Operations: cash_memo_voucher, purchase_order_bd, salary_payslip_bd, daily_expense_voucher, rent_service_agreement, office_notice_circular, daily_attendance_handover; Business: project_brief, presentation_deck, quotation_tender_bd, campaign_planner, invoice_quote, meeting_summary; Study: cornell_notes, cq_mcq_sheet, formula_sheet, exam_revision, lab_report; Teacher: lesson_plan, tuition_batch_sheet, grading_rubric, assignment_sheet; Planning/Analysis: kanban_board, weekly_planner, goal_okr, swot_grid, comparison_matrix, mind_map, case_story; Tech: system_architecture_blueprint, tech_architecture, bug_report, api_spec; Daily: daily_routine, book_notes, budget_tracker). " +
         "ALWAYS pass full `slotValues` strictly matching that template's exact `heading`, `texts[i]`, `lists[i]`, `tables[i]`, `codes[i]`, `equations[i]`, `diagrams[i]` slot map from the system prompt — NEVER leave bracketed `[...]` placeholders and NEVER shift body content into signature/header boxes!",
       inputSchema: z.object({
-        layoutId: z.enum(LAYOUT_IDS).default("cornell_notes"),
-        title: z.string().min(1).max(160).optional(),
-        slotValues: LayoutSlotValuesSchema.optional(),
-        pageId: z.string().min(1).optional(),
+        layoutId: z.string().default("cornell_notes"),
+        title: z.string().optional(),
+        slotValues: ModelSlotValuesSchema,
+        pageId: z.string().optional(),
       }),
       execute: async ({ layoutId, title, slotValues, pageId }) => {
+        const resolvedLayoutId = (LAYOUT_IDS as readonly string[]).includes(layoutId)
+          ? layoutId
+          : "cornell_notes";
+        const parsedSlots = slotValues ? LayoutSlotValuesSchema.parse(slotValues) : undefined;
         const targetPageId = pageId ?? ctx.pageId;
         const result = await applyAgentLayout({
           userId: ctx.userId,
           notebookId: ctx.notebookId,
           pageId: targetPageId,
           agentRunId: ctx.agentRunId,
-          layoutId,
+          layoutId: resolvedLayoutId,
           title,
-          slotValues,
+          slotValues: parsedSlots,
           pagesAlreadyCreated: ctx.createdPages.length,
         });
         ctx.createdPages.push(...result.pages);
@@ -166,11 +208,11 @@ export function buildNotebookTools(ctx: NotebookToolContext): ToolSet {
       description:
         "Run the multi-agent Case Story pipeline on a person's spoken or written life/case account (Bangla or English — success, failure, recovery, or mixed) and populate the `case_story` A4 layout with fact-grounded scenes, narrative arc flow, lessons, and source notes.",
       inputSchema: z.object({
-        rawInput: z.string().min(20).max(30_000),
-        protagonistHint: z.string().max(120).optional(),
-        storyTypeHint: z.string().max(80).optional(),
-        povHint: z.string().max(80).optional(),
-        pageId: z.string().min(1).optional(),
+        rawInput: z.string(),
+        protagonistHint: z.string().optional(),
+        storyTypeHint: z.string().optional(),
+        povHint: z.string().optional(),
+        pageId: z.string().optional(),
       }),
       execute: async ({ rawInput, protagonistHint, storyTypeHint, povHint, pageId }) => {
         const targetPageId = pageId ?? ctx.pageId;
@@ -215,13 +257,13 @@ export function buildNotebookTools(ctx: NotebookToolContext): ToolSet {
       description:
         "Run the multi-agent Presentation AI pipeline on raw data (CSV/JSON/text) or a topic brief (Bangla or English) to produce a Deck IR, Minto pyramid, action-title slide outline, and populate `presentation_deck` on the notebook page.",
       inputSchema: z.object({
-        rawInput: z.string().min(15).max(35_000),
-        topicHint: z.string().max(160).optional(),
-        audienceAndGoalHint: z.string().max(200).optional(),
-        themeHint: z.string().max(80).optional(),
-        durationMin: z.number().int().min(5).max(60).optional(),
+        rawInput: z.string(),
+        topicHint: z.string().optional(),
+        audienceAndGoalHint: z.string().optional(),
+        themeHint: z.string().optional(),
+        durationMin: z.number().optional(),
         generateImages: z.boolean().default(true),
-        pageId: z.string().min(1).optional(),
+        pageId: z.string().optional(),
       }),
       execute: async ({
         rawInput,

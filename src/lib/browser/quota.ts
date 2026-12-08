@@ -15,9 +15,13 @@ import { getUsagePeriod, getUsageSummary } from "@/lib/quotas";
  * the correct counter themselves or a 30-second reservation would eat a free
  * user's five monthly AI actions.
  */
-export async function consumeBrowserSeconds(userId: string, seconds = 30): Promise<void> {
+export async function consumeBrowserSeconds(
+  userId: string,
+  seconds = 30,
+  prefetchedUser?: Parameters<typeof getUsageSummary>[1],
+): Promise<void> {
   const amount = Math.max(1, Math.ceil(seconds));
-  const summary = await getUsageSummary(userId);
+  const summary = await getUsageSummary(userId, prefetchedUser);
   const limit = Number.isFinite(summary.limits.monthlyBrowserSeconds)
     ? summary.limits.monthlyBrowserSeconds
     : 1_000_000_000;

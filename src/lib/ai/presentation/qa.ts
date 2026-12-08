@@ -78,6 +78,36 @@ export function runDeckQA(deck: Omit<DeckIR, "qa">): QAReport {
       if (block.type === "chart" || block.type === "kpi_row" || block.type === "table") {
         hasDataBlock = true;
       }
+      if (block.type === "chart" && deck.datasets.length > 0) {
+        const refDataset = block.dataRef
+          ? deck.datasets.find((ds) => ds.id === block.dataRef)
+          : deck.datasets[0];
+        if (!refDataset) {
+          unverifiedNumbers.push(`Slide ${slide.slideNumber}: missing dataset ref "${block.dataRef ?? ""}".`);
+          warnings.push(`Slide ${slide.slideNumber}: chart references unknown dataset "${block.dataRef ?? ""}".`);
+        } else {
+          const validNums = new Set<number>();
+          for (const row of refDataset.rows) {
+            for (const cell of row) {
+              if (typeof cell === "number" && Number.isFinite(cell)) {
+                validNums.add(cell);
+              }
+            }
+          }
+          for (const s of block.series) {
+            for (const v of s.values) {
+              const matches = [...validNums].some(
+                (refVal) => Math.abs(refVal - v) <= Math.max(0.01, Math.abs(refVal) * 0.001),
+              );
+              if (!matches) {
+                const label = `${s.name}: ${v}`;
+                unverifiedNumbers.push(label);
+                warnings.push(`Slide ${slide.slideNumber}: chart value (${label}) not found in ${refDataset.id}.`);
+              }
+            }
+          }
+        }
+      }
     }
 
     if (hasDataBlock && slide.sourceRefs.length === 0 && deck.datasets.length > 0) {

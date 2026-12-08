@@ -1,8 +1,8 @@
 import { stepCountIs, streamText, type ToolSet } from "ai";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db";
-import { agentRuns, documents } from "@/db/schema";
+import { agentRuns } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { getNotebookOrThrow, getPageOrThrow } from "@/lib/notebooks/access";
 import { assertAndConsume, assertPlanAllows } from "@/lib/quotas";
@@ -21,7 +21,7 @@ import {
   tierForMode,
   type AgentMode,
 } from "@/lib/ai/budget";
-import { deleteElementsForRun, type AgentPageInfo, type AppliedElement } from "@/lib/ai/apply";
+import { applyAgentLayout, deleteElementsForRun, type AgentPageInfo, type AppliedElement } from "@/lib/ai/apply";
 import { buildNotebookTools } from "@/lib/ai/tools/notebook-tools";
 import { buildDocumentTools } from "@/lib/ai/tools/document-tools";
 import { buildBrowserTools } from "@/lib/browser/tools";
@@ -242,9 +242,30 @@ export async function POST(req: Request) {
     const rawBody: unknown = await req.json();
     const input: AgentInput = AgentRequestSchema.parse(rawBody);
 
-    const notebook = await getNotebookOrThrow(user.id, input.notebookId);
-    const { page } = await getPageOrThrow(user.id, input.pageId);
-    if (page.notebookId !== input.notebookId) {
+    const lastUserMessage = [...input.messages].reverse().find((message) => message.role === "user");
+    const question = lastUserMessage?.content ?? "";
+    const history = input.messages.slice(0, -1);
+    const uniqueDocIds = [...new Set(input.documentIds)];
+
+    const [notebook, pageLookup, retrieval] = await Promise.all([
+      getNotebookOrThrow(user.id, input.notebookId),
+      getPageOrThrow(user.id, input.pageId),
+      uniqueDocIds.length > 0
+        ? retrieveDocumentContext({
+            userId: user.id,
+            documentIds: uniqueDocIds,
+            question,
+            history,
+          })
+        : Promise.resolve({
+            contextText: "",
+            citations: [] as DocumentCitation[],
+            chunksUsed: 0,
+            documents: [] as { id: string; title: string; pageCount: number }[],
+          }),
+    ]);
+
+    if (pageLookup.page.notebookId !== input.notebookId) {
       throw new AppError({
         code: "PAGE_NOT_FOUND",
         status: 404,
@@ -253,51 +274,34 @@ export async function POST(req: Request) {
       });
     }
 
-    // Ownership check for every attached document id.
-    if (input.documentIds.length > 0) {
-      const ownedRows = await getDb()
-        .select({ id: documents.id })
-        .from(documents)
-        .where(and(eq(documents.userId, user.id), inArray(documents.id, input.documentIds)));
-      if (ownedRows.length !== new Set(input.documentIds).size) {
-        throw new AppError({
-          code: "DOCUMENT_NOT_FOUND",
-          status: 403,
-          messageBn: "সংযুক্ত ডকুমেন্টগুলোর একটি বা একাধিক আপনার নয়।",
-          messageEn: "One or more attached documents do not belong to you.",
-        });
-      }
-    }
-
-    // Quota is consumed before any tokens are spent.
-    if (input.mode === "browser") {
-      await assertPlanAllows(user.id, "browser");
-    }
-    await assertAndConsume(user.id, "ai_chat", { amount: 1, notebookId: input.notebookId });
-    if (input.mode === "browser") {
-      await consumeBrowserSeconds(user.id, BROWSER_RUN_SECONDS);
-    }
-
-    const lastUserMessage = [...input.messages].reverse().find((message) => message.role === "user");
-    const question = lastUserMessage?.content ?? "";
-    const history = input.messages.slice(0, -1);
-
-    const retrieval = await retrieveDocumentContext({
-      userId: user.id,
-      documentIds: input.documentIds,
-      question,
-      history,
-    }).catch((err: unknown) => {
-      log.warn("Document retrieval failed", {
-        error: err instanceof Error ? err.message : String(err),
+    if (uniqueDocIds.length > 0 && retrieval.documents.length !== uniqueDocIds.length) {
+      throw new AppError({
+        code: "DOCUMENT_NOT_FOUND",
+        status: 403,
+        messageBn: "সংযুক্ত ডকুমেন্টগুলোর একটি বা একাধিক আপনার নয়।",
+        messageEn: "One or more attached documents do not belong to you.",
       });
-      return {
-        contextText: "",
-        citations: [] as DocumentCitation[],
-        chunksUsed: 0,
-        documents: [],
-      };
-    });
+    }
+    const { page } = pageLookup;
+
+    // Quota is consumed before any tokens are spent (using prefetched user to avoid duplicate DB read).
+    if (input.mode === "browser") {
+      await assertPlanAllows(user.id, "browser", { prefetchedUser: user });
+      await Promise.all([
+        assertAndConsume(user.id, "ai_chat", {
+          amount: 1,
+          notebookId: input.notebookId,
+          prefetchedUser: user,
+        }),
+        consumeBrowserSeconds(user.id, BROWSER_RUN_SECONDS, Promise.resolve(user)),
+      ]);
+    } else {
+      await assertAndConsume(user.id, "ai_chat", {
+        amount: 1,
+        notebookId: input.notebookId,
+        prefetchedUser: user,
+      });
+    }
 
     // Use sonnet tier (`gemini-3.5-flash` / Claude Sonnet) for `write` and `browser`
     // where accurate structured tool calls matter, while `chat` stays on `haiku`
@@ -313,16 +317,24 @@ export async function POST(req: Request) {
     const maxTurns = maxTurnsForMode(input.mode);
 
     const db = getDb();
-    await db.insert(agentRuns).values({
-      id: runId,
-      userId: user.id,
-      notebookId: input.notebookId,
-      pageId: input.pageId,
-      mode: input.mode,
-      model: modelId,
-      status: "running",
-      toolCallCount: 0,
-    });
+    const insertRunPromise = db
+      .insert(agentRuns)
+      .values({
+        id: runId,
+        userId: user.id,
+        notebookId: input.notebookId,
+        pageId: input.pageId,
+        mode: input.mode,
+        model: modelId,
+        status: "running",
+        toolCallCount: 0,
+      })
+      .catch((err: unknown) => {
+        log.warn("Failed to insert initial agent run", {
+          runId,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      });
 
     const detectedLayoutId = detectLayoutIdFromText(
       [...input.messages].reverse().find((m) => m.role === "user")?.content ?? "",
@@ -376,12 +388,9 @@ export async function POST(req: Request) {
       return { role: message.role, content: message.content };
     });
 
-    /* ─────────────── client event queue (works during tool runs) ─────────────── */
+    /* ─────────────── client event queue (flushes immediately during streams) ─────────────── */
     const pending: string[] = [];
     let controllerRef: StreamController | null = null;
-    const emit = (event: unknown): void => {
-      pending.push(`${JSON.stringify(event)}\n`);
-    };
     const flush = (): void => {
       if (!controllerRef) return;
       while (pending.length > 0) {
@@ -389,6 +398,10 @@ export async function POST(req: Request) {
         if (!next) break;
         controllerRef.enqueue(next);
       }
+    };
+    const emit = (event: unknown): void => {
+      pending.push(`${JSON.stringify(event)}\n`);
+      flush();
     };
 
     const createdPages: AgentPageInfo[] = [];
@@ -418,6 +431,7 @@ export async function POST(req: Request) {
     ): Promise<void> => {
       if (finalizePromise) return finalizePromise;
       finalizePromise = (async () => {
+      await insertRunPromise;
       await db
         .update(agentRuns)
         .set({
@@ -458,12 +472,16 @@ export async function POST(req: Request) {
       selectedProvider: typeof provider,
       useThinking = true,
       temp = 0.3,
+      forceInsertLayout = false,
     ) =>
       streamText({
         model: selectedModel,
         system,
         messages: modelMessages,
         tools: activeTools,
+        ...(forceInsertLayout && activeTools && "insert_layout" in activeTools
+          ? { toolChoice: { type: "tool" as const, toolName: "insert_layout" as const } }
+          : {}),
         stopWhen: activeTools ? stepCountIs(maxTurns) : undefined,
         maxOutputTokens: input.mode === "write" ? 4096 : AGENT_MAX_OUTPUT_TOKENS,
         temperature: temp,
@@ -593,18 +611,45 @@ export async function POST(req: Request) {
           await consumeStream(result);
 
           if (status === "success" && emittedTextChars === 0 && !wroteToCanvas && !errorMessage && !req.signal.aborted) {
-            // Retry once cleanly without thinkingConfig and slightly higher temperature if attempt 1 returned empty.
+            // Retry once cleanly without thinkingConfig; force insert_layout when a target template was detected.
             const fallback = getLanguageModel("fast");
-            result = streamAttempt(fallback.model, fallback.provider, false, 0.5);
+            result = streamAttempt(fallback.model, fallback.provider, false, 0.5, Boolean(detectedLayoutId));
             await consumeStream(result);
           }
 
           if (status === "success" && emittedTextChars === 0 && !errorMessage) {
+            let appliedSkeletonFallback = false;
+            if (!wroteToCanvas && input.mode === "write" && detectedLayoutId) {
+              const applied = await applyAgentLayout({
+                userId: user.id,
+                notebookId: input.notebookId,
+                pageId: input.pageId,
+                agentRunId: runId,
+                layoutId: detectedLayoutId,
+                pagesAlreadyCreated: createdPages.length,
+              });
+              for (const created of applied.pages) {
+                onCreatePage(created);
+                emit({ type: "page_created", page: created });
+              }
+              if (applied.elements.length > 0) {
+                wroteToCanvas = true;
+                appliedSkeletonFallback = true;
+                emit({
+                  type: "preview",
+                  runId,
+                  elements: applied.elements,
+                  pageIds: [...new Set(applied.elements.map((el) => el.pageId))],
+                });
+              }
+            }
+
             if (wroteToCanvas) {
               emit({
                 type: "text",
-                delta:
-                  "নির্ধারিত টেমপ্লেট অনুযায়ী পূর্ণাঙ্গ কনটেন্ট পেজে সাজানো হয়েছে। কোনো নাম, তারিখ বা অংশ বদলাতে চাইলে বলুন।",
+                delta: appliedSkeletonFallback
+                  ? "নির্ধারিত টেমপ্লেট পেজে যোগ করা হয়েছে।"
+                  : "নির্ধারিত টেমপ্লেট অনুযায়ী কনটেন্ট পেজে সাজানো হয়েছে।",
               });
             } else {
               emit({

@@ -17,16 +17,18 @@ export type ResolvedModel = {
 };
 
 /**
- * Model policy (Gemini-first):
- *   gemini-3.5-flash-lite is used across chat and write-to-notebook for
- *   consistent 3-5s tool calling without upstream stalls on Workers.
+ * Model policy (Gemini-first, tier-differentiated):
+ *   - `haiku` / `fast`: `gemini-3.5-flash-lite` for fast chat, lightweight
+ *     intake/review, suggestions, and cursor explanations.
+ *   - `sonnet`: `gemini-3.5-flash` for complex document writing, write/browser
+ *     tool calling, story structuring/drafting, and slide synthesis.
  */
 export function getLanguageModel(tier: ModelTier = "haiku"): ResolvedModel {
   const env = getEnv();
 
   if (env.GOOGLE_GENERATIVE_AI_API_KEY) {
     const google = createGoogleGenerativeAI({ apiKey: env.GOOGLE_GENERATIVE_AI_API_KEY });
-    const modelId = "gemini-3.5-flash-lite";
+    const modelId = tier === "sonnet" ? "gemini-3.5-flash" : "gemini-3.5-flash-lite";
     return { model: google(modelId), provider: "google", modelId, tier };
   }
 

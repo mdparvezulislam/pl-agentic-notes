@@ -247,23 +247,31 @@ function measureContent(content: AgentContentInput): {
       const normalizedText = cleanNotebookText(content.text);
       const lang = content.lang ?? (hasBangla(normalizedText) ? "bn" : "en");
       const fontSize = 17;
-      const charsPerLine = Math.max(24, Math.floor(640 / (fontSize * 0.55)));
+      const isBn = lang === "bn";
+      const charsPerLine = Math.max(22, Math.floor(620 / (fontSize * (isBn ? 0.68 : 0.55))));
       return {
         type: "text",
         content: ElementContentSchema.parse({ ...content, text: normalizedText, lang }),
         width: 640,
-        height: Math.max(56, estimateTextHeight(normalizedText, charsPerLine)),
+        height: Math.max(56, estimateTextHeight(normalizedText, charsPerLine, fontSize, isBn)),
       };
     }
     case "sticky": {
       const normalizedText = cleanNotebookText(content.text);
       const lang = content.lang ?? (hasBangla(normalizedText) ? "bn" : "en");
-      const lines = Math.max(1, normalizedText.split("\n").length);
+      const isBn = lang === "bn";
+      const charsPerLine = isBn ? 18 : 24;
+      const wrappedLines = Math.max(
+        1,
+        normalizedText
+          .split("\n")
+          .reduce((sum, seg) => sum + Math.max(1, Math.ceil(Math.max(1, seg.length) / charsPerLine)), 0),
+      );
       return {
         type: "sticky",
         content: ElementContentSchema.parse({ ...content, text: normalizedText, lang }),
         width: 220,
-        height: Math.max(68, Math.min(360, lines * 26 + 28)),
+        height: Math.max(68, Math.min(480, wrappedLines * (isBn ? 26 : 24) + 28)),
       };
     }
     case "list": {
@@ -271,10 +279,13 @@ function measureContent(content: AgentContentInput): {
         ...item,
         text: cleanNotebookText(item.text),
       }));
+      const hasBnItems = normalizedItems.some((item) => hasBangla(item.text));
+      const charsPerLine = hasBnItems ? 46 : 56;
+      const rowStep = hasBnItems ? 29 : 26;
       const totalLines = normalizedItems.reduce((sum, item) => {
         const segments = item.text.split("\n");
         const wrapped = segments.reduce(
-          (acc, seg) => acc + Math.max(1, Math.ceil(seg.length / 56)),
+          (acc, seg) => acc + Math.max(1, Math.ceil(Math.max(1, seg.length) / charsPerLine)),
           0,
         );
         return sum + wrapped;
@@ -283,15 +294,28 @@ function measureContent(content: AgentContentInput): {
         type: "list",
         content: ElementContentSchema.parse({ ...content, items: normalizedItems }),
         width: 640,
-        height: Math.max(84, totalLines * 28 + 36),
+        height: Math.max(84, totalLines * rowStep + normalizedItems.length * 6 + 30),
       };
     }
     case "table": {
+      const colCount = Math.max(1, ...content.rows.map((r) => r.length));
+      const colWidth = Math.max(56, Math.floor(680 / colCount) - 18);
+      const allCells = content.rows.flat().join(" ");
+      const isBn = hasBangla(allCells);
+      const charsPerLine = Math.max(8, Math.floor(colWidth / (isBn ? 8.5 : 7.0)));
+      const rowStep = isBn ? 22 : 19;
+      const totalHeight = content.rows.reduce((sum, row) => {
+        const maxLines = Math.max(
+          1,
+          ...row.map((cell) => Math.max(1, Math.ceil((cell || " ").length / charsPerLine))),
+        );
+        return sum + maxLines * rowStep + 14;
+      }, 16);
       return {
         type: "table",
         content: ElementContentSchema.parse(content),
         width: 680,
-        height: Math.max(100, content.rows.length * 36 + 24),
+        height: Math.max(100, totalHeight),
       };
     }
     case "code":
@@ -523,7 +547,8 @@ export async function applyAgentElements(params: {
   let remaining = overflowed;
   const pageBudget = Math.max(0, MAX_PAGES_PER_RUN - (params.pagesAlreadyCreated ?? 0));
 
-  let pageNumber = await nextPageNumber(params.notebookId);
+  let pageNumber =
+    remaining.length > 0 && pageBudget > 0 ? await nextPageNumber(params.notebookId) : 0;
   while (remaining.length > 0 && createdPages.length < pageBudget) {
     const newPageId = crypto.randomUUID();
     const moved = remaining.map((element) => ({
@@ -644,7 +669,11 @@ export async function applyAgentLayout(params: {
   let finalElements: CanvasElement[] = placed;
 
   const pageBudget = Math.max(0, MAX_PAGES_PER_RUN - (params.pagesAlreadyCreated ?? 0));
-  let nextPageNum = await nextPageNumber(params.notebookId);
+  const preliminaryChunks = isSinglePageLayout(params.layoutId)
+    ? [placed]
+    : splitLayoutOverflowPages(placed);
+  const needsPageNumber = (needsNewPage && pageBudget > 0) || preliminaryChunks.length > 1;
+  let nextPageNum = needsPageNumber ? await nextPageNumber(params.notebookId) : 0;
 
   if (needsNewPage && pageBudget > 0) {
     const newPageId = crypto.randomUUID();

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { ElementContent, ElementStyle, ElementType, TextRun } from "@/lib/notebooks/elements";
-import { PAGE_HEIGHT } from "@/lib/notebooks/geometry";
+import { PAGE_HEIGHT, PAGE_WIDTH } from "@/lib/notebooks/geometry";
 
 export type LayoutCategory =
   | "Career"
@@ -82,7 +82,7 @@ export const LayoutSlotValuesSchema = z.object({
   lists: z
     .array(
       z.object({
-        items: z.array(SlotListItemSchema).min(1).max(20),
+        items: z.array(SlotListItemSchema).min(0).max(20),
       }),
     )
     .max(6)
@@ -90,7 +90,7 @@ export const LayoutSlotValuesSchema = z.object({
   tables: z
     .array(
       z.object({
-        rows: z.array(SlotTableRowSchema).min(1).max(15),
+        rows: z.array(SlotTableRowSchema).min(0).max(15),
       }),
     )
     .max(4)
@@ -397,6 +397,33 @@ export const INSERT_LAYOUT_PRESETS: InsertLayoutPreset[] = [
     badge: "Tech CV",
   },
   {
+    id: "bd_photo_corporate_cv",
+    name: "BD Corporate Photo CV",
+    nameBn: "ছবিসহ কর্পোরেট বিডি সিভি",
+    description: "Teal corporate layout with passport photo box, personal details, education & employment",
+    structure: "Photo · Objective · Personal · Education · Career",
+    category: "Career",
+    badge: "Photo CV",
+  },
+  {
+    id: "bdjobs_standard_cv",
+    name: "BDJobs Standard Resume",
+    nameBn: "বিডিজবস স্ট্যান্ডার্ড সিভি",
+    description: "Classic BDJobs format with photo, academic & professional tables and career info",
+    structure: "Photo · Tables · Career Info · Specialization",
+    category: "Career",
+    badge: "BDJobs",
+  },
+  {
+    id: "bd_classic_formal_cv",
+    name: "Classic Formal BD CV",
+    nameBn: "ক্লাসিক ফরমাল চাকরির সিভি",
+    description: "Formal Bangladeshi CV with photo, detailed working experience, degree list & computer literacy",
+    structure: "Photo · Objective · Experience · Degrees · IT",
+    category: "Career",
+    badge: "Formal CV",
+  },
+  {
     id: "bd_biodata",
     name: "BD Job / Personal Bio-Data",
     nameBn: "সরকারি ও বেসরকারি বায়োডাটা",
@@ -621,13 +648,21 @@ export function positionLayoutInPageSpace(
 }
 
 function unescapeSlotText(value: string): string {
-  return value.replace(/\\r\\n/g, "\n").replace(/\\n/g, "\n").replace(/\\t/g, "  ").trim();
+  return value
+    .replace(/\\r\\n/g, "\n")
+    .replace(/\\n/g, "\n")
+    .replace(/\\t/g, "  ")
+    .replace(/\*\*([^*\n]+)\*\*/g, "$1")
+    .trim();
 }
 
 const SINGLE_PAGE_LAYOUT_IDS = new Set([
   "bd_modern_cv",
   "bd_executive_cv",
   "bd_ats_tech_cv",
+  "bd_photo_corporate_cv",
+  "bdjobs_standard_cv",
+  "bd_classic_formal_cv",
   "bd_biodata",
   "marriage_family_biodata",
   "cover_letter_bd",
@@ -670,41 +705,47 @@ function estimateElementHeight(
   if (content.kind === "text" || content.kind === "sticky") {
     const fontSize = style.fontSize ?? (content.kind === "sticky" ? 13 : 14);
     const isBn = hasBanglaChars(content.text);
-    const lineHeight = fontSize * (fontSize >= 18 ? 1.48 : isBn ? 1.72 : 1.65) * compactScale;
-    const charWidth = fontSize * (isBn ? 0.7 : 0.58);
-    const padX = content.kind === "sticky" ? 32 : 24;
+    // Preserve Bangla line-height >= 1.72 so matras and conjuncts never clip.
+    const lineHeightFactor = isBn ? 1.72 : fontSize >= 18 ? 1.48 : 1.58;
+    const lineHeight = fontSize * lineHeightFactor;
+    const charWidth = fontSize * (isBn ? 0.68 : 0.56);
+    const padX = content.kind === "sticky" ? 28 : 20;
     const charsPerLine = Math.max(14, Math.floor((width - padX) / charWidth));
     const lines = content.text.split("\n").reduce(
       (sum, line) => sum + Math.max(1, Math.ceil(Math.max(1, line.length) / charsPerLine)),
       0,
     );
-    const padY = content.kind === "sticky" ? 36 : 30;
-    const estimated = Math.ceil(lines * lineHeight + (compactScale < 1 ? 26 : padY + 12));
-    return shrinkToFit ? Math.max(48, estimated) : Math.max(height, estimated);
+    const padY = content.kind === "sticky" ? 28 : 22;
+    const estimated = Math.ceil(lines * lineHeight + padY);
+    void compactScale;
+    return shrinkToFit ? Math.max(40, estimated) : Math.max(height, estimated);
   }
 
   if (content.kind === "list") {
     const allText = content.items.map((i) => i.text).join(" ");
-    const charWidth = (hasBanglaChars(allText) ? 9.2 : 8.0) * compactScale;
-    const charsPerLine = Math.max(14, Math.floor((width - 48) / charWidth));
-    const rowStep = Math.round(23 * compactScale);
-    const itemPad = compactScale < 1 ? 5 : 8;
+    const isBn = hasBanglaChars(allText);
+    const fontSize = style.fontSize ?? 14;
+    const charWidth = fontSize * (isBn ? 0.68 : 0.56);
+    const charsPerLine = Math.max(14, Math.floor((width - 44) / charWidth));
+    const rowStep = Math.ceil(fontSize * (isBn ? 1.72 : 1.56));
+    const itemPad = 6;
     const totalHeight = content.items.reduce((sum, item) => {
       const wrapped = item.text
         .split("\n")
         .reduce((lines, part) => lines + Math.max(1, Math.ceil(Math.max(1, part.length) / charsPerLine)), 0);
       return sum + wrapped * rowStep + itemPad;
-    }, compactScale < 1 ? 18 : 26);
-    return shrinkToFit ? Math.max(56, totalHeight) : Math.max(height, totalHeight);
+    }, 20);
+    return shrinkToFit ? Math.max(48, totalHeight) : Math.max(height, totalHeight);
   }
 
   if (content.kind === "table") {
     const colCount = Math.max(1, ...content.rows.map((r) => r.length));
-    const colWidth = Math.max(48, Math.floor(width / colCount) - 18);
+    const colWidth = Math.max(48, Math.floor(width / colCount) - 16);
     const allCells = content.rows.flat().join(" ");
-    const charsPerLine = Math.max(7, Math.floor(colWidth / (hasBanglaChars(allCells) ? 8.2 : 7.0)));
-    const rowStep = Math.round(18 * compactScale);
-    const rowPad = compactScale < 1 ? 10 : 14;
+    const isBn = hasBanglaChars(allCells);
+    const charsPerLine = Math.max(7, Math.floor(colWidth / (isBn ? 8.4 : 7.0)));
+    const rowStep = isBn ? 22 : 18;
+    const rowPad = 12;
     const totalHeight = content.rows.reduce((sum, row) => {
       const maxLines = Math.max(
         1,
@@ -712,7 +753,7 @@ function estimateElementHeight(
       );
       return sum + maxLines * rowStep + rowPad;
     }, 10);
-    return shrinkToFit ? Math.max(64, totalHeight) : Math.max(height, totalHeight);
+    return shrinkToFit ? Math.max(56, totalHeight) : Math.max(height, totalHeight);
   }
 
   return height;
@@ -722,32 +763,50 @@ function layoutWithGap(
   original: BuiltLayoutElement[],
   sized: BuiltLayoutElement[],
   minGap: number,
+  compactGaps = false,
 ): BuiltLayoutElement[] {
   const result = sized.map((el) => ({ ...el }));
   const order = result
     .map((_, idx) => idx)
     .sort((a, b) => original[a]!.y - original[b]!.y || original[a]!.x - original[b]!.x);
 
-  for (let i = 0; i < order.length; i++) {
-    const idxA = order[i]!;
-    const origA = original[idxA]!;
-    const curA = result[idxA]!;
-    const origBottomA = origA.y + origA.height;
-    const curBottomA = curA.y + curA.height;
+  const placedIndices: number[] = [];
 
-    for (let j = i + 1; j < order.length; j++) {
-      const idxB = order[j]!;
-      const origB = original[idxB]!;
-      if (origB.y >= origBottomA - 8) {
+  for (const idxB of order) {
+    const origB = original[idxB]!;
+    let nextY = result[idxB]!.y;
+    let hasPredecessor = false;
+    let minRequiredY = 0;
+
+    for (const idxA of placedIndices) {
+      const origA = original[idxA]!;
+      const curA = result[idxA]!;
+      const horizOverlap =
+        origA.x < origB.x + origB.width && origA.x + origA.width > origB.x;
+      const origBottomA = origA.y + origA.height;
+
+      if (horizOverlap && origB.y >= origBottomA - 8) {
+        hasPredecessor = true;
+        const curBottomA = curA.y + curA.height;
         const origGap = Math.max(0, origB.y - origBottomA);
-        const gap = Math.min(origGap, Math.max(minGap, origGap));
-        const minY = curBottomA + Math.max(minGap, gap);
-        if (result[idxB]!.y < minY) {
-          result[idxB] = { ...result[idxB]!, y: minY };
-        }
+        const effectiveMinGap =
+          origA.type === "divider" || origB.type === "divider"
+            ? Math.min(minGap, 8)
+            : minGap;
+        const targetGap = compactGaps
+          ? Math.max(effectiveMinGap, Math.min(origGap, 14))
+          : Math.max(effectiveMinGap, origGap);
+        minRequiredY = Math.max(minRequiredY, curBottomA + targetGap);
       }
     }
+
+    if (hasPredecessor) {
+      nextY = compactGaps ? minRequiredY : Math.max(nextY, minRequiredY);
+      result[idxB] = { ...result[idxB]!, y: nextY };
+    }
+    placedIndices.push(idxB);
   }
+
   return result;
 }
 
@@ -756,15 +815,17 @@ function reflowAfterSlotValues(
   updated: BuiltLayoutElement[],
   replacedMask: boolean[],
   layoutId: string,
+  forceCompactGaps = false,
 ): BuiltLayoutElement[] {
   const sized = updated.map((el, idx) => ({
     ...el,
     height: estimateElementHeight(el, replacedMask[idx], 1),
   }));
 
-  let placed = layoutWithGap(original, sized, 12);
+  const shouldCompact = forceCompactGaps || replacedMask.some(Boolean);
+  let placed = layoutWithGap(original, sized, 12, shouldCompact);
   const pageLimit = PAGE_HEIGHT - 36;
-  const maxBottom = Math.max(...placed.map((el) => el.y + el.height));
+  const maxBottom = placed.length > 0 ? Math.max(...placed.map((el) => el.y + el.height)) : 0;
 
   if (maxBottom > pageLimit) {
     const passes: Array<{ gap: number; minBodyFont: number; scale: number; step: number }> =
@@ -772,8 +833,8 @@ function reflowAfterSlotValues(
         ? [
             { gap: 8, minBodyFont: 11, scale: 1, step: 0 },
             { gap: 7, minBodyFont: 11, scale: 0.94, step: 1 },
-            { gap: 6, minBodyFont: 10, scale: 0.88, step: 2 },
-            { gap: 5, minBodyFont: 10, scale: 0.82, step: 3 },
+            { gap: 6, minBodyFont: 11, scale: 0.88, step: 2 },
+            { gap: 5, minBodyFont: 10.5, scale: 0.84, step: 2.5 },
           ]
         : [
             { gap: 8, minBodyFont: 11, scale: 1, step: 0 },
@@ -783,8 +844,10 @@ function reflowAfterSlotValues(
     for (const pass of passes) {
       const compacted = sized.map((el, idx) => {
         if (idx > 0 && (el.content.kind === "text" || el.content.kind === "sticky")) {
+          const isBn = hasBanglaChars(el.content.text);
+          const minFont = isBn ? Math.max(11, pass.minBodyFont) : pass.minBodyFont;
           const currentSize = el.style.fontSize ?? (el.content.kind === "sticky" ? 13 : 14);
-          const nextSize = Math.max(pass.minBodyFont, currentSize - pass.step);
+          const nextSize = Math.max(minFont, currentSize - pass.step);
           const nextEl = {
             ...el,
             style: { ...el.style, fontSize: nextSize },
@@ -799,7 +862,7 @@ function reflowAfterSlotValues(
           height: estimateElementHeight(el, replacedMask[idx], pass.scale),
         };
       });
-      placed = layoutWithGap(original, compacted, pass.gap);
+      placed = layoutWithGap(original, compacted, pass.gap, shouldCompact);
       if (Math.max(...placed.map((el) => el.y + el.height)) <= pageLimit) {
         break;
       }
@@ -817,7 +880,7 @@ function buildCvStyledRuns(text: string, baseFontSize = 13.5): TextRun[] | undef
     const suffix = idx < lines.length - 1 ? "\n" : "";
     const trimmed = line.trim();
     if (
-      /^(PROFESSIONAL SUMMARY|CAREER SUMMARY|TECHNICAL STACK|TECHNICAL SKILLS|WORK EXPERIENCE|EXPERIENCE|PROJECTS|EDUCATION & CERTIFICATIONS|EDUCATION|CORE SKILLS & TOOLS|LANGUAGES & AVAILABILITY|PERSONAL DETAILS & REFERENCE)\b/i.test(
+      /^(PROFESSIONAL SUMMARY|CAREER SUMMARY|CAREER OBJECTIVE|PERSONAL DETAILS|EDUCATIONAL QUALIFICATIONS?|ACADEMIC QUALIFICATION|PROFESSIONAL QUALIFICATION|EMPLOYMENT HISTORY|WORKING EXPERIENCE|WORK EXPERIENCE|EXPERIENCE|PROJECTS|TECHNICAL STACK|TECHNICAL SKILLS|CORE SKILLS & TOOLS|TRAINING & CERTIFICATIONS|COMPUTER LITERACY|SPECIAL QUALIFICATION|CAREER & APPLICATION INFORMATION|SPECIALIZATION|LANGUAGES & AVAILABILITY|PERSONAL DETAILS & REFERENCE)\b/i.test(
         trimmed,
       )
     ) {
@@ -833,6 +896,10 @@ function buildCvStyledRuns(text: string, baseFontSize = 13.5): TextRun[] | undef
         fontWeight: "bold",
         color: "#1E293B",
       });
+    } else if (/^[A-Za-z][A-Za-z0-9\s/&'().-]{1,32}:\s+\S/.test(trimmed)) {
+      const colonIdx = line.indexOf(":");
+      runs.push({ text: line.slice(0, colonIdx + 1), fontWeight: "bold", color: "#0F172A" });
+      runs.push({ text: line.slice(colonIdx + 1) + suffix });
     } else if (/^•\s+[^:]{2,32}:/.test(trimmed)) {
       const colonIdx = line.indexOf(":");
       runs.push({ text: line.slice(0, colonIdx + 1), fontWeight: "bold", color: "#0F172A" });
@@ -901,14 +968,15 @@ export function splitLayoutOverflowPages<T extends { y: number; height: number }
     const remainingSpace = pageHeightLimit - el.y;
     if (
       overflow.length === 0 &&
-      remainingSpace >= 150 &&
+      remainingSpace >= 120 &&
       maybeBuilt.content?.kind === "text" &&
-      maybeBuilt.content.text.includes("\n\n")
+      maybeBuilt.content.text.includes("\n")
     ) {
-      const paras = maybeBuilt.content.text.split("\n\n");
+      const separator = maybeBuilt.content.text.includes("\n\n") ? "\n\n" : "\n";
+      const paras = maybeBuilt.content.text.split(separator);
       let splitIdx = 0;
       for (let k = 1; k < paras.length; k++) {
-        const candidateText = paras.slice(0, k).join("\n\n");
+        const candidateText = paras.slice(0, k).join(separator);
         const candidateHeight = estimateElementHeight(
           { ...maybeBuilt, content: { ...maybeBuilt.content, text: candidateText } },
           true,
@@ -922,8 +990,8 @@ export function splitLayoutOverflowPages<T extends { y: number; height: number }
       }
 
       if (splitIdx >= 1 && splitIdx < paras.length) {
-        const headText = paras.slice(0, splitIdx).join("\n\n");
-        const tailText = paras.slice(splitIdx).join("\n\n");
+        const headText = paras.slice(0, splitIdx).join(separator);
+        const tailText = paras.slice(splitIdx).join(separator);
         const baseSize = maybeBuilt.style?.fontSize ?? 15;
         const headEl: BuiltLayoutElement = {
           ...maybeBuilt,
@@ -958,6 +1026,54 @@ export function splitLayoutOverflowPages<T extends { y: number; height: number }
       }
     }
 
+    if (
+      overflow.length === 0 &&
+      remainingSpace >= 120 &&
+      maybeBuilt.content?.kind === "list" &&
+      maybeBuilt.content.items.length >= 3
+    ) {
+      const items = maybeBuilt.content.items;
+      let splitIdx = 0;
+      for (let k = 1; k < items.length; k++) {
+        const candidateHeight = estimateElementHeight(
+          { ...maybeBuilt, content: { ...maybeBuilt.content, items: items.slice(0, k) } },
+          true,
+          1,
+        );
+        if (candidateHeight <= remainingSpace) {
+          splitIdx = k;
+        } else {
+          break;
+        }
+      }
+      if (splitIdx >= 1 && splitIdx < items.length) {
+        const headItems = items.slice(0, splitIdx);
+        const tailItems = items.slice(splitIdx);
+        const headEl: BuiltLayoutElement = {
+          ...maybeBuilt,
+          height: estimateElementHeight(
+            { ...maybeBuilt, content: { ...maybeBuilt.content, items: headItems } },
+            true,
+            1,
+          ),
+          content: { ...maybeBuilt.content, items: headItems },
+        };
+        const tailEl: BuiltLayoutElement = {
+          ...maybeBuilt,
+          id: crypto.randomUUID(),
+          height: estimateElementHeight(
+            { ...maybeBuilt, content: { ...maybeBuilt.content, items: tailItems } },
+            true,
+            1,
+          ),
+          content: { ...maybeBuilt.content, items: tailItems },
+        };
+        page1.push(headEl as unknown as T);
+        overflow.push(tailEl as unknown as T);
+        continue;
+      }
+    }
+
     overflow.push(el);
   }
 
@@ -971,19 +1087,95 @@ export function splitLayoutOverflowPages<T extends { y: number; height: number }
     y: 48 + (el.y - minOverflowY),
   }));
 
-  return [page1, ...splitLayoutOverflowPages(rebasedOverflow, pageHeightLimit)];
+  // Compact vertical gaps in rebasedOverflow with predecessor awareness (no overlap, no large holes)
+  const compactedOverflow = rebasedOverflow.map((el) => ({ ...el }));
+  const overflowOrder = compactedOverflow
+    .map((_, idx) => idx)
+    .sort((a, b) => compactedOverflow[a]!.y - compactedOverflow[b]!.y);
+
+  const placedOverflow: number[] = [];
+  for (const idxB of overflowOrder) {
+    const b = compactedOverflow[idxB]!;
+    const maybeBuiltB = b as unknown as BuiltLayoutElement;
+    const bx = maybeBuiltB.x ?? 0;
+    const bw = maybeBuiltB.width ?? PAGE_WIDTH;
+    let hasPred = false;
+    let minRequiredY = 0;
+
+    for (const idxA of placedOverflow) {
+      const a = compactedOverflow[idxA]!;
+      const maybeBuiltA = a as unknown as BuiltLayoutElement;
+      const ax = maybeBuiltA.x ?? 0;
+      const aw = maybeBuiltA.width ?? PAGE_WIDTH;
+      const horizOverlap = ax < bx + bw && ax + aw > bx;
+      if (horizOverlap && overflow[idxB]!.y >= overflow[idxA]!.y + overflow[idxA]!.height - 8) {
+        hasPred = true;
+        const origGap = Math.max(0, overflow[idxB]!.y - (overflow[idxA]!.y + overflow[idxA]!.height));
+        minRequiredY = Math.max(minRequiredY, a.y + a.height + Math.max(10, Math.min(origGap, 14)));
+      }
+    }
+
+    if (hasPred) {
+      compactedOverflow[idxB] = { ...b, y: minRequiredY };
+    }
+    placedOverflow.push(idxB);
+  }
+
+  return [page1, ...splitLayoutOverflowPages(compactedOverflow, pageHeightLimit)];
 }
 
 /**
  * Applies AI/Voice-supplied slot overrides cleanly onto any layout skeleton
  * without breaking column coordinates or overlapping subsequent blocks.
  */
+function normalizeAtsCvSlots(slotValues: LayoutSlotValues): LayoutSlotValues {
+  const hasLegacyListsOrTables =
+    (slotValues.lists && slotValues.lists.length > 0) ||
+    (slotValues.tables && slotValues.tables.length > 0);
+  if (!hasLegacyListsOrTables) return slotValues;
+
+  const texts = [...(slotValues.texts ?? [])];
+  const contact = texts[0] ?? "";
+  const summaryOrStack = texts[1] ?? "";
+  const tailLang = texts.length <= 3 ? (texts[2] ?? "") : (texts[5] ?? "");
+
+  const expItems = slotValues.lists?.[0]?.items ?? [];
+  const expText =
+    expItems.length > 0
+      ? `WORK EXPERIENCE\n${expItems.map((i) => `• ${i.text}`).join("\n")}`
+      : (texts[2] ?? "");
+
+  const projItems = slotValues.lists?.[1]?.items ?? [];
+  const projText =
+    projItems.length > 0
+      ? `PROJECTS\n${projItems.map((i) => `• ${i.text}`).join("\n")}`
+      : (texts[3] ?? "");
+
+  const eduRows = slotValues.tables?.[0]?.rows ?? [];
+  const eduText =
+    eduRows.length > 0
+      ? `EDUCATION & CERTIFICATIONS\n${eduRows
+          .filter((r, idx) => !(idx === 0 && /degree|exam|cert/i.test(r[0] ?? "")))
+          .map((r) => `• ${r.filter(Boolean).join(" | ")}`)
+          .join("\n")}`
+      : (texts[4] ?? "");
+
+  return {
+    ...slotValues,
+    texts: [contact, summaryOrStack, expText, projText, eduText, tailLang],
+    lists: undefined,
+    tables: undefined,
+  };
+}
+
 function applySlotValues(
   elements: BuiltLayoutElement[],
-  slotValues: LayoutSlotValues | undefined,
+  rawSlotValues: LayoutSlotValues | undefined,
   layoutId: string,
 ): BuiltLayoutElement[] {
-  if (!slotValues) return elements;
+  if (!rawSlotValues) return elements;
+  const slotValues =
+    layoutId === "bd_ats_tech_cv" ? normalizeAtsCvSlots(rawSlotValues) : rawSlotValues;
 
   let textIdx = 0;
   let listIdx = 0;
@@ -993,6 +1185,7 @@ function applySlotValues(
   let diagIdx = 0;
 
   const replacedMask = new Array<boolean>(elements.length).fill(false);
+  const omittedIndices = new Set<number>();
 
   const updated: BuiltLayoutElement[] = elements.map((item, idx) => {
     if (idx === 0 && item.content.kind === "text" && slotValues.heading?.trim()) {
@@ -1005,6 +1198,10 @@ function applySlotValues(
 
     if (idx > 0 && (item.content.kind === "text" || item.content.kind === "sticky")) {
       const replacement = slotValues.texts?.[textIdx++];
+      if (typeof replacement === "string" && replacement === "") {
+        omittedIndices.add(idx);
+        return item;
+      }
       if (typeof replacement === "string" && replacement.trim()) {
         replacedMask[idx] = true;
         const cleaned = unescapeSlotText(replacement);
@@ -1017,6 +1214,9 @@ function applySlotValues(
             : layoutId === "bd_ats_tech_cv" ||
                 layoutId === "bd_modern_cv" ||
                 layoutId === "bd_executive_cv" ||
+                layoutId === "bd_photo_corporate_cv" ||
+                layoutId === "bdjobs_standard_cv" ||
+                layoutId === "bd_classic_formal_cv" ||
                 layoutId === "employee_appointment_offer"
               ? buildCvStyledRuns(cleaned, item.style.fontSize ?? 13.5)
               : undefined;
@@ -1043,6 +1243,10 @@ function applySlotValues(
 
     if (item.content.kind === "list") {
       const replacement = slotValues.lists?.[listIdx++];
+      if (replacement && replacement.items.length === 0) {
+        omittedIndices.add(idx);
+        return item;
+      }
       if (replacement && replacement.items.length > 0) {
         replacedMask[idx] = true;
         return {
@@ -1063,6 +1267,10 @@ function applySlotValues(
 
     if (item.content.kind === "table") {
       const replacement = slotValues.tables?.[tableIdx++];
+      if (replacement && replacement.rows.length === 0) {
+        omittedIndices.add(idx);
+        return item;
+      }
       if (replacement && replacement.rows.length > 0) {
         replacedMask[idx] = true;
         return {
@@ -1127,7 +1335,161 @@ function applySlotValues(
     return item;
   });
 
+  if (omittedIndices.size > 0) {
+    const keptOriginal = elements.filter((_, idx) => !omittedIndices.has(idx));
+    const keptUpdated = updated.filter((_, idx) => !omittedIndices.has(idx));
+    const keptMask = replacedMask.filter((_, idx) => !omittedIndices.has(idx));
+    return reflowAfterSlotValues(keptOriginal, keptUpdated, keptMask, layoutId, true);
+  }
+
   return reflowAfterSlotValues(elements, updated, replacedMask, layoutId);
+}
+
+export interface LayoutAuditIssue {
+  kind: "overlap" | "out_of_bounds" | "clipped_text" | "excessive_gap" | "placeholder_leak";
+  elementId?: string;
+  pageIndex: number;
+  message: string;
+}
+
+export interface LayoutAuditReport {
+  passed: boolean;
+  pageCount: number;
+  issues: LayoutAuditIssue[];
+  maxVerticalGap: number;
+  minFontSize: number;
+}
+
+function hasUnfilledTemplatePlaceholder(text: string): boolean {
+  const matches = text.match(/\[[^\]\n]{2,60}\]/g);
+  if (!matches) return false;
+  return matches.some((token) => {
+    const inner = token.slice(1, -1).trim();
+    // Allow genuine source/page/bridge citations such as [ds1.col.Revenue], [p.12], [1], [narrative bridge: ...]
+    if (/^(ds\d+\b|p\.\s*\d+|narrative bridge:|\d+$|brief$)/i.test(inner)) {
+      return false;
+    }
+    return true;
+  });
+}
+
+/**
+ * Deterministic spacing, text-clipping, bounds, overlap, and pagination validator.
+ * Runs pure geometry checks on generated A4 layouts before/after page splitting.
+ */
+export function auditLayoutQuality(
+  elements: BuiltLayoutElement[],
+  opts: {
+    maxVerticalGapPx?: number;
+    singlePage?: boolean;
+    checkPlaceholders?: boolean;
+  } = {},
+): LayoutAuditReport {
+  const maxAllowedGap = opts.maxVerticalGapPx ?? 36;
+  const pages = opts.singlePage ? [elements] : splitLayoutOverflowPages(elements);
+  const issues: LayoutAuditIssue[] = [];
+  let maxVerticalGap = 0;
+  let minFontSize = Number.POSITIVE_INFINITY;
+
+  pages.forEach((pageEls, pageIndex) => {
+    for (let i = 0; i < pageEls.length; i++) {
+      const el = pageEls[i]!;
+      if (
+        el.x < 0 ||
+        el.y < 0 ||
+        el.x + el.width > PAGE_WIDTH ||
+        el.y + el.height > PAGE_HEIGHT
+      ) {
+        issues.push({
+          kind: "out_of_bounds",
+          elementId: el.id,
+          pageIndex,
+          message: `Element ${el.id} exceeds A4 bounds (${el.x},${el.y} ${el.width}x${el.height}).`,
+        });
+      }
+
+      if (el.content.kind === "text" || el.content.kind === "sticky") {
+        const fontSize = el.style.fontSize ?? (el.content.kind === "sticky" ? 13 : 14);
+        minFontSize = Math.min(minFontSize, fontSize);
+        const minHeight = estimateElementHeight(el, true, 1);
+        if (el.height + 2 < minHeight) {
+          issues.push({
+            kind: "clipped_text",
+            elementId: el.id,
+            pageIndex,
+            message: `Element ${el.id} height ${el.height}px is below estimated text height ${minHeight}px.`,
+          });
+        }
+        if (opts.checkPlaceholders && hasUnfilledTemplatePlaceholder(el.content.text)) {
+          issues.push({
+            kind: "placeholder_leak",
+            elementId: el.id,
+            pageIndex,
+            message: `Element ${el.id} contains unreplaced placeholder brackets.`,
+          });
+        }
+      } else if (el.content.kind === "list" || el.content.kind === "table") {
+        const minHeight = estimateElementHeight(el, true, 1);
+        if (el.height + 2 < minHeight) {
+          issues.push({
+            kind: "clipped_text",
+            elementId: el.id,
+            pageIndex,
+            message: `Element ${el.id} (${el.type}) height ${el.height}px is below estimated content height ${minHeight}px.`,
+          });
+        }
+      }
+
+      for (let j = i + 1; j < pageEls.length; j++) {
+        const other = pageEls[j]!;
+        const overlapX = el.x < other.x + other.width + 2 && other.x < el.x + el.width + 2;
+        const overlapY = el.y < other.y + other.height + 2 && other.y < el.y + el.height + 2;
+        if (overlapX && overlapY) {
+          issues.push({
+            kind: "overlap",
+            elementId: el.id,
+            pageIndex,
+            message: `Elements ${el.id} and ${other.id} overlap.`,
+          });
+        }
+      }
+    }
+
+    // Check consecutive vertical gaps between elements sharing horizontal band
+    const sorted = [...pageEls].sort((a, b) => a.y - b.y || a.x - b.x);
+    for (let j = 1; j < sorted.length; j++) {
+      const curr = sorted[j]!;
+      let nearestPredBottom = -1;
+      for (let i = 0; i < j; i++) {
+        const prev = sorted[i]!;
+        const horizOverlap = prev.x < curr.x + curr.width && prev.x + prev.width > curr.x;
+        const prevBottom = prev.y + prev.height;
+        if (horizOverlap && prevBottom <= curr.y + 4 && prevBottom > nearestPredBottom) {
+          nearestPredBottom = prevBottom;
+        }
+      }
+      if (nearestPredBottom >= 0) {
+        const gap = curr.y - nearestPredBottom;
+        maxVerticalGap = Math.max(maxVerticalGap, gap);
+        if (gap > maxAllowedGap) {
+          issues.push({
+            kind: "excessive_gap",
+            elementId: curr.id,
+            pageIndex,
+            message: `Gap of ${Math.round(gap)}px before ${curr.id} exceeds ${maxAllowedGap}px.`,
+          });
+        }
+      }
+    }
+  });
+
+  return {
+    passed: issues.length === 0,
+    pageCount: pages.length,
+    issues,
+    maxVerticalGap: Math.round(maxVerticalGap),
+    minFontSize: Number.isFinite(minFontSize) ? minFontSize : 14,
+  };
 }
 
 /**
@@ -3153,6 +3515,313 @@ export function buildInsertLayoutElements(
               { text: "Recognition: [Best Performer Award / Industry Fellowship]" },
             ],
           }),
+        ];
+
+      case "bd_photo_corporate_cv":
+        return [
+          el(
+            56,
+            44,
+            542,
+            44,
+            "text",
+            { kind: "text", text: customTitle?.trim() || "[MD. RAKIBUL HASAN]", lang: "en" },
+            { fontSize: 22, fontFamily: "sans", color: "#0F172A" },
+          ),
+          el(
+            56,
+            94,
+            542,
+            54,
+            "text",
+            {
+              kind: "text",
+              text: "[Mirpur, Dhaka-1216]  ·  [+880 1712-345678]  ·  [you@email.com]\nLinkedIn: [linkedin.com/in/username]",
+              lang: "en",
+            },
+            { fontSize: 12.5, fontFamily: "sans", color: "#334155" },
+          ),
+          el(
+            614,
+            44,
+            124,
+            140,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "PASSPORT PHOTO\n(35 × 45 mm)\n\nAttach / Insert Photo",
+              lang: "en",
+            },
+            { stickyColor: "blue", fontSize: 11.5 },
+          ),
+          rule(192, "#0F766E"),
+          el(
+            56,
+            212,
+            682,
+            92,
+            "text",
+            {
+              kind: "text",
+              text: "CAREER OBJECTIVE\nResults-oriented professional with [5 years'] experience in [Sales, Operations & Team Management], seeking a challenging [Assistant Manager] role to drive measurable growth and operational excellence.",
+              lang: "en",
+            },
+            { fontSize: 13, fontFamily: "sans" },
+          ),
+          el(
+            56,
+            312,
+            682,
+            176,
+            "text",
+            {
+              kind: "text",
+              text: "PERSONAL DETAILS\nFather's Name: [Md. Abdul Hasan]   |   Mother's Name: [Mrs. Rahima Begum]\nDate of Birth: [12 March 1996]   |   Nationality: Bangladeshi (by birth)   |   Marital Status: [Single / Married]\nNID No.: [1996 1234 567890]\nPresent Address: [House 42, Road 7, Block C, Mirpur, Dhaka-1216]\nPermanent Address: [Village, P.O., Upazila, District]",
+              lang: "en",
+            },
+            { fontSize: 12.5, fontFamily: "sans" },
+          ),
+          el(
+            56,
+            496,
+            682,
+            200,
+            "text",
+            {
+              kind: "text",
+              text: "EDUCATIONAL QUALIFICATIONS\nMBA — Major in [Marketing] (CGPA 3.62 / 4.00) | [University of Dhaka] (2019–2021)\n• 1st Class — Thesis on [Rural Distribution & Channel Reach].\nBBA — Major in [Marketing] (CGPA 3.48 / 4.00) | [University of Dhaka] (2014–2018)\nHSC — [Science / Business] (GPA 5.00 / 5.00) | [Notre Dame College, Dhaka] (2014)\nSSC — [Science / Business] (GPA 5.00 / 5.00) | [Govt. Laboratory High School] (2012)",
+              lang: "en",
+            },
+            { fontSize: 12.5, fontFamily: "sans" },
+          ),
+          el(
+            56,
+            704,
+            682,
+            250,
+            "text",
+            {
+              kind: "text",
+              text: "EMPLOYMENT HISTORY\nSenior Executive — [Sales & Distribution] | [Padma Consumer Brands Ltd., Dhaka] (Jan 2022–Present)\n• Managed a 42-outlet general-trade territory and grew secondary sales by 31% over two years.\n• Cut market return from 4.2% to 1.6% by reworking SKU-wise order planning and training 6 SRs.\n\nExecutive — [Sales] | [Shatabdi Distribution Ltd., Chattogram] (Jul 2019–Dec 2021)\n• Handled 5 distribution routes; achieved 104% of annual target and added 68 new retail outlets.",
+              lang: "en",
+            },
+            { fontSize: 12.5, fontFamily: "sans" },
+          ),
+          el(
+            56,
+            962,
+            682,
+            118,
+            "text",
+            {
+              kind: "text",
+              text: "TRAINING & CERTIFICATIONS\n• Certificate in Professional Selling — Bangladesh Institute of Management (BIM), 2023\n• Advanced Excel for Business Reporting — BDJobs Training, 2022",
+              lang: "en",
+            },
+            { fontSize: 12.5, fontFamily: "sans" },
+          ),
+        ];
+
+      case "bdjobs_standard_cv":
+        return [
+          el(
+            56,
+            44,
+            542,
+            44,
+            "text",
+            { kind: "text", text: customTitle?.trim() || "[MD. TOUFIQ UR RAHMAN]", lang: "en" },
+            { fontSize: 21, fontFamily: "sans", color: "#1E3A8A" },
+          ),
+          el(
+            56,
+            94,
+            542,
+            56,
+            "text",
+            {
+              kind: "text",
+              text: "Address: [House # 14, Road # 9, Nikunja # 2, Khilkhet, Dhaka-1229]\nMobile: [+88 019XX-XXXXXX]   |   Email: [you@gmail.com]",
+              lang: "en",
+            },
+            { fontSize: 12, fontFamily: "sans", color: "#334155" },
+          ),
+          el(
+            614,
+            44,
+            124,
+            136,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "PASSPORT PHOTO\n(35 × 45 mm)\n\nBDJobs Photo",
+              lang: "en",
+            },
+            { stickyColor: "blue", fontSize: 11.5 },
+          ),
+          rule(188, "#1E3A8A"),
+          el(
+            56,
+            208,
+            682,
+            108,
+            "text",
+            {
+              kind: "text",
+              text: "CAREER OBJECTIVE\nTo prove myself as a quick learner and dedicated professional ready to face challenges and contribute to organizational growth.\n\nSPECIAL QUALIFICATION\n[Completed CCNA / Full-Stack Web Training / Advanced MS Office & Database Management].",
+              lang: "en",
+            },
+            { fontSize: 12.5, fontFamily: "sans" },
+          ),
+          el(
+            56,
+            324,
+            682,
+            120,
+            "text",
+            {
+              kind: "text",
+              text: "EMPLOYMENT HISTORY\nTotal Year of Experience: [2.5 Year(s) / Fresher]\n• [Junior Executive / Officer] — [Company Name] ([2024–Present]): [Handled daily operations, reporting, and client coordination].",
+              lang: "en",
+            },
+            { fontSize: 12.5, fontFamily: "sans" },
+          ),
+          el(56, 452, 682, 224, "table", {
+            kind: "table",
+            hasHeader: true,
+            rows: [
+              ["Exam Title", "Concentration / Major", "Institute", "Result", "Pas.Year", "Duration"],
+              ["B.Sc. in CSE", "Computer Science & Eng.", "[AIUB / University]", "CGPA: 3.54 / 4", "2023", "4 years"],
+              ["HSC", "Science", "[BAF Shaheen College]", "GPA: 4.80 / 5", "2019", "2 years"],
+              ["SSC", "Science", "[Govt. High School]", "GPA: 5.00 / 5", "2017", "2 years"],
+            ],
+          }),
+          el(56, 684, 682, 120, "table", {
+            kind: "table",
+            hasHeader: true,
+            rows: [
+              ["Certification", "Institute", "Location", "From", "To"],
+              ["[CCNA / AWS / Digital Marketing]", "[AIUB / BASIS]", "Dhaka", "Jan 2024", "Jun 2024"],
+            ],
+          }),
+          el(
+            56,
+            812,
+            682,
+            156,
+            "text",
+            {
+              kind: "text",
+              text: "CAREER & APPLICATION INFORMATION\nLooking For: [Entry / Mid Level Job]   |   Available For: Full Time\nPreferred Job Category: [IT / Telecommunication / Operations / Administration]\nPreferred District: [Dhaka, Chattogram, Gazipur]   |   Expected Salary: [Negotiable]",
+              lang: "en",
+            },
+            { fontSize: 12.5, fontFamily: "sans" },
+          ),
+          el(
+            56,
+            976,
+            682,
+            110,
+            "text",
+            {
+              kind: "text",
+              text: "SPECIALIZATION & LANGUAGES\nFields of Specialization: [Networking, Linux, SQL, MS Office (Word/Excel/PowerPoint), Web Tools]\nLanguages: Bangla (Fluent), English (Professional Working)",
+              lang: "en",
+            },
+            { fontSize: 12.5, fontFamily: "sans" },
+          ),
+        ];
+
+      case "bd_classic_formal_cv":
+        return [
+          el(
+            56,
+            44,
+            542,
+            44,
+            "text",
+            { kind: "text", text: customTitle?.trim() || "[MD. KOWSAR-UL-HABIB]", lang: "en" },
+            { fontSize: 21, fontFamily: "sans", color: "#1E293B" },
+          ),
+          el(
+            56,
+            94,
+            542,
+            56,
+            "text",
+            {
+              kind: "text",
+              text: "Address: [Flat: 6-C, House No: 173/4, Arambagh, Dhaka-1000]\nMobile: [+880 1XXX-XXXXXX]   |   E-mail: [you@gmail.com]",
+              lang: "en",
+            },
+            { fontSize: 12, fontFamily: "sans", color: "#334155" },
+          ),
+          el(
+            614,
+            44,
+            124,
+            136,
+            "sticky",
+            {
+              kind: "sticky",
+              text: "PASSPORT PHOTO\n(35 × 45 mm)\n\nFormal Photo",
+              lang: "en",
+            },
+            { stickyColor: "yellow", fontSize: 11.5 },
+          ),
+          rule(188, "#1E293B"),
+          el(
+            56,
+            208,
+            682,
+            116,
+            "text",
+            {
+              kind: "text",
+              text: "CAREER OBJECTIVE\nTo work in a challenging environment, apply professional skills effectively, and contribute to the simultaneous progression of the organization and myself.",
+              lang: "en",
+            },
+            { fontSize: 13, fontFamily: "sans" },
+          ),
+          el(
+            56,
+            332,
+            682,
+            270,
+            "text",
+            {
+              kind: "text",
+              text: "WORKING EXPERIENCE\nOrganization: [American & Efird (Bangladesh) Limited]\nPosition: [Commercial Officer / Divisional Manager]   |   Location: [Banani, Dhaka]\nWorking Period: [November 2021 to Present]\nResponsibilities:\n• Follow up and collection of customer acceptance on Export Documents & Utilization Declarations.\n• Prepare monthly sales/operations forecasts, KPI reporting to management, and client coordination.\n• Maintain updated databases and resolve buyer/client operational escalations promptly.",
+              lang: "en",
+            },
+            { fontSize: 12.5, fontFamily: "sans" },
+          ),
+          el(
+            56,
+            610,
+            682,
+            290,
+            "text",
+            {
+              kind: "text",
+              text: "EDUCATIONAL QUALIFICATION\nBachelor of Business Administration (BBA) — [United International University (UIU)]\n• CGPA: [3.45 / 4.00]   |   Passing Year: [2021]   |   Major: [Accounting]   |   Minor: [Finance]\n\nHigher Secondary Certificate (H.S.C) — [Dhaka City College, Dhaka Board]\n• Group: [Business Studies]   |   Result: [GPA 4.80 / 5.00]   |   Passing Year: [2017]\n\nSecondary School Certificate (S.S.C) — [Motijheel Model High School, Dhaka Board]\n• Group: [Business Studies]   |   Result: [GPA 5.00 / 5.00]   |   Passing Year: [2015]",
+              lang: "en",
+            },
+            { fontSize: 12.5, fontFamily: "sans" },
+          ),
+          el(
+            56,
+            908,
+            682,
+            174,
+            "text",
+            {
+              kind: "text",
+              text: "COMPUTER LITERACY & SPECIAL QUALIFICATION\n• Microsoft Office: MS Word, MS Excel (Advanced Formulas & Pivot), PowerPoint, MS Access\n• Software & Tools: Windows/Linux, SPSS, Adobe Photoshop, Email & Cloud Collaboration\n• Core Strengths: Team leadership, analytical problem solving, and deadline-driven execution.",
+              lang: "en",
+            },
+            { fontSize: 12.5, fontFamily: "sans" },
+          ),
         ];
 
       case "bd_ats_tech_cv":

@@ -161,9 +161,16 @@ describe("case-story system", () => {
     const pages = splitLayoutOverflowPages(elements);
     expect(pages.length).toBeGreaterThanOrEqual(2);
     for (const pageEls of pages) {
-      for (const el of pageEls) {
+      const sorted = [...pageEls].sort((a, b) => a.y - b.y);
+      for (let i = 0; i < sorted.length; i++) {
+        const el = sorted[i];
         expect(el.x + el.width).toBeLessThanOrEqual(PAGE_WIDTH);
         expect(el.y + el.height).toBeLessThanOrEqual(PAGE_HEIGHT);
+        if (i > 0) {
+          const prev = sorted[i - 1];
+          const gap = el.y - (prev.y + prev.height);
+          expect(gap).toBeLessThanOrEqual(32);
+        }
       }
     }
     const diag = elements.find((e) => e.type === "diagram");

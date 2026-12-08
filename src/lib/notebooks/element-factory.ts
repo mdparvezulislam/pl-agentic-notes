@@ -14,11 +14,17 @@ export function hasBangla(text: string): boolean {
   return /[\u0980-\u09FF]/.test(text);
 }
 
-export function estimateTextHeight(text: string, charsPerLine = 65): number {
+export function estimateTextHeight(
+  text: string,
+  charsPerLine = 65,
+  fontSize = 17,
+  isBn = hasBangla(text),
+): number {
   const lines = text
     .split("\n")
-    .reduce((sum, line) => sum + Math.max(1, Math.ceil(line.length / charsPerLine)), 0);
-  return Math.max(56, lines * 28 + 24);
+    .reduce((sum, line) => sum + Math.max(1, Math.ceil(Math.max(1, line.length) / charsPerLine)), 0);
+  const lineHeightPx = Math.ceil(fontSize * (isBn ? 1.72 : fontSize >= 20 ? 1.48 : 1.6));
+  return Math.max(56, lines * lineHeightPx + 24);
 }
 
 /** Splits long paragraphs so a single text element stays editable. */
@@ -87,15 +93,16 @@ function makeBase(params: {
 }
 
 function textElement(text: string, pageId: string, zIndex: number, fontSize: number): CanvasElement {
-  const lang = hasBangla(text) ? "bn" : "en";
-  const charsPerLine = Math.max(24, Math.floor(640 / (fontSize * 0.55)));
+  const isBn = hasBangla(text);
+  const lang = isBn ? "bn" : "en";
+  const charsPerLine = Math.max(20, Math.floor(620 / (fontSize * (isBn ? 0.68 : 0.55))));
   return makeBase({
     pageId,
     type: "text",
     content: { kind: "text", text, lang },
     style: { fontFamily: lang === "bn" ? "bn" : "sans", fontSize },
     width: 640,
-    height: Math.max(fontSize * 1.6 + 24, estimateTextHeight(text, charsPerLine)),
+    height: Math.max(fontSize * (isBn ? 1.72 : 1.6) + 24, estimateTextHeight(text, charsPerLine, fontSize, isBn)),
     zIndex,
   });
 }
@@ -336,6 +343,17 @@ function blockToElement(block: MarkdownBlock, pageId: string, zIndex: number): C
     }
     case "list": {
       const items = block.listItems ?? [];
+      const hasBnItems = items.some((item) => hasBangla(item.text));
+      const charsPerLine = hasBnItems ? 44 : 54;
+      const rowStep = hasBnItems ? 29 : 26;
+      const totalLines = items.reduce(
+        (sum, item) =>
+          sum +
+          item.text
+            .split("\n")
+            .reduce((acc, seg) => acc + Math.max(1, Math.ceil(Math.max(1, seg.length) / charsPerLine)), 0),
+        0,
+      );
       return makeBase({
         pageId,
         type: "list",
@@ -348,19 +366,31 @@ function blockToElement(block: MarkdownBlock, pageId: string, zIndex: number): C
           })),
         },
         width: 600,
-        height: Math.max(72, items.length * 30 + 28),
+        height: Math.max(72, totalLines * rowStep + items.length * 6 + 28),
         zIndex,
       });
     }
     case "table": {
       const rows = block.tableRows ?? [];
+      const colCount = Math.max(1, ...rows.map((r) => r.length));
+      const colWidth = Math.max(56, Math.floor(680 / colCount) - 18);
+      const isBn = hasBangla(rows.flat().join(" "));
+      const charsPerLine = Math.max(8, Math.floor(colWidth / (isBn ? 8.5 : 7.0)));
+      const rowStep = isBn ? 22 : 19;
+      const totalHeight = rows.reduce((sum, row) => {
+        const maxLines = Math.max(
+          1,
+          ...row.map((cell) => Math.max(1, Math.ceil((cell || " ").length / charsPerLine))),
+        );
+        return sum + maxLines * rowStep + 14;
+      }, 16);
       return makeBase({
         pageId,
         type: "table",
         content: { kind: "table", rows, hasHeader: true },
         style: { textAlign: block.tableAlign ?? "left" },
         width: 680,
-        height: Math.max(100, rows.length * 36 + 24),
+        height: Math.max(100, totalHeight),
         zIndex,
       });
     }

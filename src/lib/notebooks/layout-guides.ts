@@ -1140,6 +1140,163 @@ export const LAYOUT_GUIDES: Record<string, LayoutGuide> = {
     },
   },
 
+  bd_photo_corporate_cv: {
+    layoutId: "bd_photo_corporate_cv",
+    summaryBn: "পাসপোর্ট ছবি বক্স, পার্সোনাল ডিটেইলস, শিক্ষাগত যোগ্যতা ও অভিজ্ঞতাসহ আধুনিক কর্পোরেট বিডি সিভি।",
+    summaryEn: "Teal BD Corporate CV with passport photo box, personal details, education & employment history.",
+    fields: [
+      {
+        key: "fullName",
+        labelBn: "পূর্ণ নাম ও পদবি",
+        labelEn: "Full Name & Target Role",
+        placeholder: "যেমন: Md. Rakibul Hasan — Assistant Manager (Sales)",
+        defaultExample: "Md. Rakibul Hasan",
+        profileKey: "fullNameEn",
+      },
+      {
+        key: "contact",
+        labelBn: "ঠিকানা, মোবাইল, ইমেইল ও লিংকডইন",
+        labelEn: "Address, Phone, Email & LinkedIn",
+        placeholder: "Mirpur, Dhaka · +880 1712-345678 · email@domain.com",
+        defaultExample: "Mirpur, Dhaka-1216 · +880 1712-345678 · rakibul@email.com",
+        profileKey: "phone",
+      },
+      {
+        key: "personalDetails",
+        labelBn: "পিতা-মাতার নাম, জন্মতারিখ ও NID",
+        labelEn: "Personal Details",
+        placeholder: "Father, Mother, DOB, Marital Status, Permanent Address",
+        defaultExample: "Father: Md. Abdul Hasan, Mother: Mrs. Rahima Begum, DOB: 12 Mar 1996, Nationality: Bangladeshi",
+        profileKey: "guardianName",
+      },
+      {
+        key: "experienceAndEdu",
+        labelBn: "অভিজ্ঞতা, শিক্ষাগত যোগ্যতা ও ট্রেনিং",
+        labelEn: "Experience, Education & Training",
+        placeholder: "MBA/BBA/HSC/SSC এবং কাজের অভিজ্ঞতা লিখুন...",
+        defaultExample: "MBA & BBA (DU), 5 yrs FMCG Sales & Distribution at Padma Consumer Brands, BIM Certificate",
+        multiline: true,
+      },
+    ],
+    slotMap: {
+      heading: "<FULL NAME>",
+      texts: [
+        "texts[0] TOP CONTACT BAR: Address · Phone · Email · LinkedIn",
+        "texts[1] PASSPORT PHOTO STICKY: Keep as 'PASSPORT PHOTO (35 × 45 mm)'",
+        "texts[2] CAREER OBJECTIVE: 2-3 sentence targeted objective",
+        "texts[3] PERSONAL DETAILS: Father, Mother, DOB, Nationality, Marital Status, NID, Present & Permanent Address",
+        "texts[4] EDUCATIONAL QUALIFICATIONS: Degree, Major, CGPA, Institute & Year",
+        "texts[5] EMPLOYMENT HISTORY: Role | Company (Dates) + quantified bullet achievements",
+        "texts[6] TRAINING & CERTIFICATIONS: Relevant courses and certificates",
+      ],
+    },
+  },
+
+  bdjobs_standard_cv: {
+    layoutId: "bdjobs_standard_cv",
+    summaryBn: "ছবিসহ ক্লাসিক BDJobs ফরম্যাট সিভি — একাডেমিক ও ট্রেনিং টেবিল এবং প্রেফার্ড জব ক্যাটাগরিসহ।",
+    summaryEn: "Classic BDJobs Resume with photo box, 6-col academic table, certification table & career info.",
+    fields: [
+      {
+        key: "fullName",
+        labelBn: "পূর্ণ নাম",
+        labelEn: "Full Name",
+        placeholder: "যেমন: Md. Toufiq Ur Rahman",
+        defaultExample: "Md. Toufiq Ur Rahman",
+        profileKey: "fullNameEn",
+      },
+      {
+        key: "contact",
+        labelBn: "ঠিকানা, মোবাইল ও ইমেইল",
+        labelEn: "Address, Mobile & Email",
+        placeholder: "Nikunja-2, Dhaka-1229 · +88 019XX-XXXXXX · email@gmail.com",
+        defaultExample: "Nikunja-2, Dhaka-1229 · +880 1711-234567 · toufiq@gmail.com",
+        profileKey: "phone",
+      },
+      {
+        key: "education",
+        labelBn: "শিক্ষাগত যোগ্যতা ও কোর্স/সার্টিফিকেশন",
+        labelEn: "Education & Certifications",
+        placeholder: "B.Sc. in CSE (CGPA, Year), HSC, SSC, CCNA / Training...",
+        defaultExample: "B.Sc. in CSE (AIUB, CGPA 3.54, 2023), HSC (4.80, 2019), SSC (5.00, 2017), CCNA",
+        multiline: true,
+      },
+      {
+        key: "careerPrefs",
+        labelBn: "কাজের ধরন, অভিজ্ঞতা ও পছন্দের জেলা",
+        labelEn: "Experience & Job Preferences",
+        placeholder: "Entry/Mid Level, IT/Admin/Operations, Dhaka/Chattogram...",
+        defaultExample: "Entry/Mid Level, Full Time, IT/Operations, Dhaka & Chattogram, Skills: SQL, Linux, MS Office",
+      },
+    ],
+    slotMap: {
+      heading: "<FULL NAME>",
+      texts: [
+        "texts[0] TOP CONTACT BAR: Address, Mobile & Email",
+        "texts[1] PASSPORT PHOTO STICKY: Keep as 'PASSPORT PHOTO (35 × 45 mm)'",
+        "texts[2] CAREER OBJECTIVE & SPECIAL QUALIFICATION",
+        "texts[3] EMPLOYMENT HISTORY: Total experience & roles",
+        "texts[4] CAREER & APPLICATION INFORMATION: Looking For, Available For, Preferred Category & District",
+        "texts[5] SPECIALIZATION & LANGUAGES: Technical/Office tools & languages",
+      ],
+      tables: [
+        "tables[0] 4x6 ACADEMIC QUALIFICATION table: Exam Title | Concentration/Major | Institute | Result | Pas.Year | Duration",
+        "tables[1] 2x5 PROFESSIONAL QUALIFICATION table: Certification | Institute | Location | From | To",
+      ],
+    },
+  },
+
+  bd_classic_formal_cv: {
+    layoutId: "bd_classic_formal_cv",
+    summaryBn: "চাকরির আবেদনের জন্য ছবিসহ ক্লাসিক ফরমাল বিডি সিভি — বিস্তারিত কাজের দায়িত্ব ও ডিগ্রি বিবরণসহ।",
+    summaryEn: "Classic Formal BD CV with photo box, detailed working experience, degree breakdown & computer literacy.",
+    fields: [
+      {
+        key: "fullName",
+        labelBn: "পূর্ণ নাম",
+        labelEn: "Full Name",
+        placeholder: "যেমন: Md. Kowsar-ul-Habib",
+        defaultExample: "Md. Kowsar-ul-Habib",
+        profileKey: "fullNameEn",
+      },
+      {
+        key: "contact",
+        labelBn: "ঠিকানা, মোবাইল ও ইমেইল",
+        labelEn: "Address, Mobile & Email",
+        placeholder: "Arambagh, Dhaka-1000 · +880 1XXX-XXXXXX · email@gmail.com",
+        defaultExample: "Arambagh, Dhaka-1000 · +880 1711-234567 · kowsar@gmail.com",
+        profileKey: "phone",
+      },
+      {
+        key: "experience",
+        labelBn: "কর্মঅভিজ্ঞতা (প্রতিষ্ঠান, পদবি ও দায়িত্ব)",
+        labelEn: "Working Experience & Responsibilities",
+        placeholder: "প্রতিষ্ঠানের নাম, পদবি, সময়কাল এবং মূল দায়িত্বগুলো লিখুন...",
+        defaultExample: "Commercial Officer at American & Efird BD Ltd (2021–Present): Export docs, KPI reporting & buyer coordination",
+        multiline: true,
+      },
+      {
+        key: "educationAndIt",
+        labelBn: "শিক্ষাগত যোগ্যতা ও কম্পিউটার দক্ষতা",
+        labelEn: "Education & Computer Literacy",
+        placeholder: "BBA/MBA/HSC/SSC (Board, Year, CGPA) ও MS Office / Software...",
+        defaultExample: "BBA Accounting (UIU, CGPA 3.45, 2021), HSC Business (4.80), SSC (5.00), MS Office & SPSS",
+        multiline: true,
+      },
+    ],
+    slotMap: {
+      heading: "<FULL NAME>",
+      texts: [
+        "texts[0] TOP CONTACT BAR: Address, Mobile & Email",
+        "texts[1] PASSPORT PHOTO STICKY: Keep as 'PASSPORT PHOTO (35 × 45 mm)'",
+        "texts[2] CAREER OBJECTIVE",
+        "texts[3] WORKING EXPERIENCE: Organization, Position, Location, Period & bullet Responsibilities",
+        "texts[4] EDUCATIONAL QUALIFICATION: Degree-by-degree Institute, CGPA/Result, Year & Board",
+        "texts[5] COMPUTER LITERACY & SPECIAL QUALIFICATION: Office tools, software & strengths",
+      ],
+    },
+  },
+
   bd_biodata: {
     layoutId: "bd_biodata",
     summaryBn: "বাংলায় চাকরির বা অফিসিয়াল জমা দেওয়ার পূর্ণাঙ্গ জীবনবৃত্তান্ত (Bio-Data) তৈরি করুন।",
@@ -2125,6 +2282,9 @@ const KEYWORD_LAYOUT_RULES: Array<[RegExp, string]> = [
   [/জীবনবৃত্তান্ত|bio-?data/i, "bd_biodata"],
   [/executive\s*cv|2-?column\s*cv|two-?column\s*cv|অন্য\s*স্টাইল.*সিভি|আরেকটি.*সিভি|ভিন্ন.*সিভি/i, "bd_executive_cv"],
   [/tech\s*cv|ats\s*cv|developer\s*cv|software.*cv|টেক.*সিভি/i, "bd_ats_tech_cv"],
+  [/bdjobs|bd\s*jobs|বিডিজবস/i, "bdjobs_standard_cv"],
+  [/photo\s*cv|ছবিসহ.*সিভি|corporate.*photo/i, "bd_photo_corporate_cv"],
+  [/classic\s*cv|formal\s*cv|ক্লাসিক.*সিভি|ফরমাল.*সিভি/i, "bd_classic_formal_cv"],
   [/\bcv\b|সিভি|রেজুমে|resume/i, "bd_modern_cv"],
   [/\bnoc\b|অভিজ্ঞতা\s*সনদ|experience\s*cert/i, "noc_experience_cert"],
   [/নিয়োগপত্র|offer\s*letter|appointment/i, "employee_appointment_offer"],
@@ -2200,24 +2360,32 @@ export function buildGuidedSuperPrompt(
     );
 
   const lines: string[] = [];
-  const hasAnyValue = Object.values(values).some((v) => v.trim().length > 0);
+  const isExplicitSample = opts?.mode === "auto";
 
-  if (opts?.mode === "auto" || !hasAnyValue) {
+  if (isExplicitSample) {
     lines.push(
-      `\`${layoutId}\` টেমপ্লেট ব্যবহার করে নিচের বাস্তবসম্মত তথ্য ও ডেমো উদাহরণ অনুযায়ী ১০০% পূর্ণাঙ্গ, পেশাদার A4 পেজ তৈরি করো:`,
+      `\`${layoutId}\` টেমপ্লেট ব্যবহার করে নিচের নমুনা (Sample/Demo) তথ্য অনুযায়ী একটি পরিষ্কার, প্রিন্ট-উপযোগী A4 পেজ তৈরি করো (স্পষ্টভাবে নমুনা উদাহরণ হিসেবে):`,
     );
   } else {
     lines.push(
-      `\`${layoutId}\` টেমপ্লেট ব্যবহার করে আমার দেওয়া নিচের তথ্যগুলো দিয়ে ১০০% পূর্ণাঙ্গ, প্রিন্ট-উপযোগী A4 পেজ তৈরি করো:`,
+      `\`${layoutId}\` টেমপ্লেট ব্যবহার করে কেবলমাত্র ব্যবহারকারীর প্রদত্ত তথ্য ও সংরক্ষিত প্রোফাইল দিয়ে A4 পেজ তৈরি করো:`,
     );
   }
 
   lines.push("");
   for (const field of guide.fields) {
     const raw = values[field.key]?.trim();
-    const chosen = raw && raw.length > 0 ? raw : field.defaultExample;
-    const tag = raw && raw.length > 0 ? "" : " (ডিফল্ট বাস্তবসম্মত উদাহরণ — প্রয়োজনে অটো-পূর্ণ করো)";
-    lines.push(`- **${field.labelBn}**: ${chosen}${tag}`);
+    if (isExplicitSample) {
+      const chosen = raw && raw.length > 0 ? raw : field.defaultExample;
+      const tag = raw && raw.length > 0 ? "" : " (নমুনা উদাহরণ)";
+      lines.push(`- **${field.labelBn}**: ${chosen}${tag}`);
+    } else if (raw && raw.length > 0) {
+      lines.push(`- **${field.labelBn}**: ${raw}`);
+    } else {
+      lines.push(
+        `- **${field.labelBn}**: (প্রদান করা হয়নি — কোনো কাল্পনিক প্রতিষ্ঠান, অভিজ্ঞতা, ডিগ্রি, উদ্ধৃতি বা সংখ্যা যোগ করবে না; ঐচ্ছিক অংশ "" দিয়ে বাদ দাও অথবা "উল্লেখ নেই" / "Not provided" লেখো)`,
+      );
+    }
   }
 
   if (opts?.profile) {
@@ -2238,7 +2406,7 @@ export function buildGuidedSuperPrompt(
 
   lines.push(`- **আজকের তারিখ (Asia/Dhaka)**: ${todayStr}`);
   lines.push("");
-  lines.push("কঠোর নির্দেশনা (Strict Layout & Quality Rules):");
+  lines.push("কঠোর নির্দেশনা (Strict Layout & Truthfulness Rules):");
   lines.push(
     `১. অবশ্যই insert_layout({ layoutId: "${layoutId}", slotValues: { ... } }) কল করবে এবং নিচের EXACT স্লট ম্যাপ মেনে প্রতিটা কার্ড/বক্সে সঠিক কনটেন্ট বসাবে:`,
   );
@@ -2261,11 +2429,17 @@ export function buildGuidedSuperPrompt(
   guide.slotMap.diagrams?.forEach((desc, idx) => {
     lines.push(`   • diagrams[${idx}]: ${desc}`);
   });
+  if (isExplicitSample) {
+    lines.push(
+      "২. এটি ব্যবহারকারীর অনুরোধকৃত একটি নমুনা/ডেমো উদাহরণ — তাই প্রদত্ত নমুনা তথ্য ব্যবহার করে সম্পূর্ণ কাঠামো দেখাও এবং কোনো [খালি ব্র্যাকেট] রাখবে না।",
+    );
+  } else {
+    lines.push(
+      "২. কোনো [খালি ব্র্যাকেট] যেমন [নাম] বা [প্রতিষ্ঠানের নাম] রাখবে না এবং কখনোই কোনো অপ্রদত্ত ব্যক্তিগত তথ্য, কর্মঅভিজ্ঞতা, প্রতিষ্ঠান, ডিগ্রি, উদ্ধৃতি বা মেট্রিক কাল্পনিকভাবে তৈরি করবে না; অপ্রদত্ত ঐচ্ছিক স্লটে \"\" বা খালি তালিকা দাও অথবা \"Not provided\" / \"উল্লেখ নেই\" লেখো।",
+    );
+  }
   lines.push(
-    "২. কোনো [খালি ব্র্যাকেট] যেমন [নাম], [প্রতিষ্ঠানের নাম], [তারিখ] বা ... রাখবে না — সব জায়গায় উপরের সম্পূর্ণ ও প্রাকৃতিক বাংলা/ইংরেজি তথ্য বসাবে।",
-  );
-  lines.push(
-    "৩. পেজে যোগ করার পর চ্যাটে সংক্ষেপে বলবে কী কী পূরণ করা হয়েছে এবং ব্যবহারকারী চাইলে কী কী (নাম/তারিখ/বিষয়/টাকা) বদলে নিতে পারেন।",
+    "৩. পেজে যোগ করার পর চ্যাটে কেবল ১–২ বাক্যে সংক্ষিপ্ত নিশ্চিতকরণ দেবে; অপ্রয়োজনীয় ফলো-আপ প্রশ্ন বা সাজেশন যোগ করবে না।",
   );
 
   return lines.join("\n");

@@ -162,9 +162,12 @@ function limitNumber(limits: PlanLimits, key: keyof PlanLimits): number {
 export async function assertPlanAllows(
   userId: string,
   action: QuotaAction,
+  opts: { prefetchedUser?: typeof users.$inferSelect } = {},
 ): Promise<QuotaContext> {
   const db = getDb();
-  const [user] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
+  const user =
+    opts.prefetchedUser ??
+    (await db.select().from(users).where(eq(users.id, userId)).limit(1))[0];
 
   if (!user) {
     throw quotaError({
@@ -276,11 +279,13 @@ function quotaExceeded(
 export async function assertAndConsume(
   userId: string,
   action: QuotaAction,
-  opts: { amount?: number; notebookId?: string } = {},
+  opts: { amount?: number; notebookId?: string; prefetchedUser?: typeof users.$inferSelect } = {},
 ): Promise<QuotaContext> {
   const amount = Math.max(0, Math.ceil(opts.amount ?? 1));
   const db = getDb();
-  const [user] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
+  const user =
+    opts.prefetchedUser ??
+    (await db.select().from(users).where(eq(users.id, userId)).limit(1))[0];
 
   if (!user) {
     throw quotaError({
@@ -296,7 +301,7 @@ export async function assertAndConsume(
   const limits = limitsFor(user.plan, isPro);
 
   if (action === "create_notebook" || action === "schedule" || action === "upload") {
-    const ctx = await assertPlanAllows(userId, action);
+    const ctx = await assertPlanAllows(userId, action, { prefetchedUser: user });
     return { ...ctx, used: 0, limit: 0 };
   }
 
