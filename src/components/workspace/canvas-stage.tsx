@@ -1,9 +1,22 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { getStroke } from "perfect-freehand";
 import { toast } from "sonner";
-import { PAGE_HEIGHT, PAGE_WIDTH, pointInPolygon, type Point2D } from "@/lib/notebooks/geometry";
+import { PAGE_HEIGHT, PAGE_WIDTH, hitTestBox, pointInPolygon, type Point2D } from "@/lib/notebooks/geometry";
+import {
+  buildConnectorPath,
+  computeConnectorEndpoints,
+  computeSpawnedBoxPosition,
+  connectorBounds,
+  getAnchorPoint,
+  isBoundConnector,
+  isConnectableElement,
+  nearestAnchorToPoint,
+  oppositeAnchor,
+  type ConnectorAnchor,
+  type ConnectorCurve,
+} from "@/lib/notebooks/connectors";
 import { findStickyPlacementNextTo } from "@/lib/notebooks/placement";
 import { applyStyleToTextRange, clearRunStyleKey } from "@/lib/notebooks/text-runs";
 import { buildPageSummary } from "@/lib/ai/context";
@@ -22,7 +35,12 @@ import {
   type TextSelectionRange,
 } from "@/components/workspace/canvas-blocks";
 import { DiagramBlock } from "@/components/workspace/diagram-block";
-import { StaticElementBody } from "@/components/workspace/static-page-elements";
+import {
+  StaticConnectorsLayer,
+  StaticElementBody,
+  strokeDashArrayFor,
+} from "@/components/workspace/static-page-elements";
+import type { StrokeStyle } from "@/lib/notebooks/elements";
 import {
   clampZoom,
   computeFitZoom,
@@ -50,9 +68,43 @@ const STICKY_SWATCHES: { name: StickyColorName; hex: string }[] = [
   { name: "orange", hex: "#FFDCC2" },
 ];
 
+const FILL_SWATCHES: { label: string; value: string }[] = [
+  { label: "Transparent fill", value: "transparent" },
+  { label: "Paper fill", value: "var(--canvas-paper)" },
+  { label: "Accent tint fill", value: "var(--accent-tint)" },
+  { label: "Teal tint fill", value: "var(--ai-tint)" },
+  { label: "Yellow fill", value: "var(--sticky-yellow)" },
+  { label: "Blue fill", value: "var(--sticky-blue)" },
+  { label: "Green fill", value: "var(--sticky-green)" },
+  { label: "Pink fill", value: "var(--sticky-pink)" },
+];
+
+const STROKE_STYLES: readonly StrokeStyle[] = ["solid", "dashed", "dotted"];
+const OPACITY_STEPS = [1, 0.75, 0.5, 0.25] as const;
+const GRID_SIZE = 16;
+
+function snapToGrid(value: number): number {
+  return Math.round(value / GRID_SIZE) * GRID_SIZE;
+}
+
+function nextOpacityStep(current: number | undefined): number {
+  const val = current ?? 1;
+  const idx = OPACITY_STEPS.findIndex((step) => Math.abs(step - val) < 0.05);
+  return OPACITY_STEPS[(idx + 1) % OPACITY_STEPS.length];
+}
+
 const INK_FALLBACK = "#1B1712";
 
-type DragMode = "pan" | "move" | "resize" | "draw" | "lasso" | "shape" | "erase";
+type DragMode =
+  | "pan"
+  | "move"
+  | "resize"
+  | "draw"
+  | "lasso"
+  | "marquee"
+  | "shape"
+  | "erase"
+  | "connect";
 
 interface DragState {
   mode: DragMode;
@@ -67,8 +119,20 @@ interface DragState {
   scrollLeft: number;
   scrollTop: number;
   id: string;
+  anchor?: ConnectorAnchor;
+  groupOrigins?: Array<{ id: string; origX: number; origY: number }>;
+  collapseToSingleOnClick?: boolean;
   moved: boolean;
   historyRecorded: boolean;
+}
+
+interface ConnectDraft {
+  fromId: string;
+  fromAnchor: ConnectorAnchor;
+  start: Point2D;
+  end: Point2D;
+  targetId: string | null;
+  targetAnchor: ConnectorAnchor | null;
 }
 
 function getSvgPathFromStroke(stroke: number[][]): string {
@@ -108,8 +172,16 @@ export function CanvasStage() {
     stickyColor,
     toolSettings,
     zoom,
+    gridSnap,
+    zenMode,
     addElement,
     updateElement,
+    updateElementsBatch,
+    bringForward,
+    sendBackward,
+    toggleLock,
+    duplicateSelected,
+    deleteSelected,
     deleteElementById,
     commitHistorySnapshot,
     setActiveTool,
@@ -128,25 +200,51 @@ export function CanvasStage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [textSelection, setTextSelection] = useState<TextSelectionRange | null>(null);
   const [connectingFromId, setConnectingFromId] = useState<string | null>(null);
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const [connectDraft, setConnectDraft] = useState<ConnectDraft | null>(null);
+  const [editingConnectorLabelId, setEditingConnectorLabelId] = useState<string | null>(null);
   const [spaceHeld, setSpaceHeld] = useState(false);
   const [panning, setPanning] = useState(false);
-  const [livePoints, setLivePoints] = useState<StrokePoint[]>([]);
   const [lassoPoints, setLassoPoints] = useState<Point2D[]>([]);
+  const [marqueeRect, setMarqueeRect] = useState<{
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+  } | null>(null);
   const [shapeDraft, setShapeDraft] = useState<{ x: number; y: number; w: number; h: number } | null>(
     null,
   );
 
-  const orderedPages = [...pages].sort((a, b) => a.pageNumber - b.pageNumber);
+  const orderedPages = useMemo(
+    () => [...pages].sort((a, b) => a.pageNumber - b.pageNumber),
+    [pages],
+  );
   const activePage = orderedPages.find((p) => p.id === activePageId) ?? orderedPages[0];
-  const elements = activePage ? elementsByPage[activePage.id] ?? [] : [];
+  const elements = useMemo(
+    () => (activePage ? elementsByPage[activePage.id] ?? [] : []),
+    [activePage, elementsByPage],
+  );
+  const elementById = useMemo(
+    () => new Map(elements.map((item) => [item.id, item])),
+    [elements],
+  );
+  const boundConnectors = useMemo(
+    () => elements.filter((item) => isBoundConnector(item)),
+    [elements],
+  );
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const liveCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const liveRafRef = useRef<number | null>(null);
 
   const dragRef = useRef<DragState | null>(null);
+  const connectDraftRef = useRef<ConnectDraft | null>(null);
   const livePointsRef = useRef<StrokePoint[]>([]);
   const lassoRef = useRef<Point2D[]>([]);
+  const marqueeRectRef = useRef<{ x: number; y: number; w: number; h: number } | null>(null);
   const shapeDraftRef = useRef<{ x: number; y: number; w: number; h: number } | null>(null);
   const editHistoryRef = useRef<Set<string>>(new Set());
   const eraserHistoryRef = useRef(false);
@@ -177,7 +275,7 @@ export function CanvasStage() {
     return () => observer.disconnect();
   }, [syncThemeInk]);
 
-  /* ── committed strokes + live preview on the canvas layer ── */
+  /* ── committed strokes on the static backing canvas (never redrawn mid-stroke) ── */
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -194,14 +292,14 @@ export function CanvasStage() {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, PAGE_WIDTH, PAGE_HEIGHT);
 
-    const drawFreehand = (
-      pts: readonly StrokePoint[],
-      color: string,
-      size: number,
-      opacity: number,
-      tool: "pen" | "pencil" | "highlighter",
-    ) => {
-      if (pts.length === 0) return;
+    for (const el of elements) {
+      if (el.type !== "stroke" || el.content.kind !== "stroke") continue;
+      const pts = el.content.points;
+      if (pts.length === 0) continue;
+      const tool = el.style.tool ?? "pen";
+      const color = el.style.color ?? INK_FALLBACK;
+      const size = el.style.strokeWidth ?? 3;
+      const opacity = el.style.opacity ?? 1;
       const outline = getStroke(
         pts.map(([x, y, p]) => [x, y, p ?? 0.5]),
         {
@@ -225,25 +323,79 @@ export function CanvasStage() {
         ctx.stroke(path);
       }
       ctx.restore();
-    };
+    }
+  }, [elements]);
 
-    for (const el of elements) {
-      if (el.type === "stroke" && el.content.kind === "stroke") {
-        drawFreehand(
-          el.content.points,
-          el.style.color ?? INK_FALLBACK,
-          el.style.strokeWidth ?? 3,
-          el.style.opacity ?? 1,
-          el.style.tool ?? "pen",
-        );
+  /* ── cancel pending live-stroke rAF on unmount ── */
+  useEffect(
+    () => () => {
+      if (liveRafRef.current !== null) {
+        cancelAnimationFrame(liveRafRef.current);
+        liveRafRef.current = null;
       }
-    }
+    },
+    [],
+  );
 
-    if (livePoints.length > 0 && drawTool) {
-      const cfg = toolSettings[drawTool];
-      drawFreehand(livePoints, cfg.color, cfg.strokeWidth, cfg.opacity, drawTool);
+  function clearLiveStrokeCanvas() {
+    if (liveRafRef.current !== null) {
+      cancelAnimationFrame(liveRafRef.current);
+      liveRafRef.current = null;
     }
-  }, [elements, livePoints, drawTool, toolSettings]);
+    const canvas = liveCanvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+  }
+
+  function scheduleLiveStrokeDraw() {
+    if (liveRafRef.current !== null) return;
+    liveRafRef.current = requestAnimationFrame(() => {
+      liveRafRef.current = null;
+      const canvas = liveCanvasRef.current;
+      if (!canvas || !drawTool) return;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const targetWidth = Math.round(PAGE_WIDTH * dpr);
+      const targetHeight = Math.round(PAGE_HEIGHT * dpr);
+      if (canvas.width !== targetWidth || canvas.height !== targetHeight) {
+        canvas.width = targetWidth;
+        canvas.height = targetHeight;
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, PAGE_WIDTH, PAGE_HEIGHT);
+
+      const pts = livePointsRef.current;
+      if (pts.length === 0) return;
+      const cfg = toolSettings[drawTool];
+      const outline = getStroke(
+        pts.map(([x, y, p]) => [x, y, p ?? 0.5]),
+        {
+          size: cfg.strokeWidth,
+          thinning: drawTool === "highlighter" ? 0 : 0.45,
+          smoothing: 0.5,
+          streamline: 0.5,
+          simulatePressure: true,
+        },
+      );
+      const path = new Path2D(getSvgPathFromStroke(outline));
+      ctx.save();
+      ctx.globalAlpha = cfg.opacity;
+      if (drawTool === "highlighter") ctx.globalCompositeOperation = "multiply";
+      ctx.fillStyle = cfg.color;
+      ctx.fill(path);
+      if (drawTool === "pencil") {
+        ctx.globalAlpha = cfg.opacity * 0.35;
+        ctx.strokeStyle = cfg.color;
+        ctx.lineWidth = 0.7;
+        ctx.stroke(path);
+      }
+      ctx.restore();
+    });
+  }
 
   /* ── Space-drag temporary pan ── */
   useEffect(() => {
@@ -528,7 +680,7 @@ export function CanvasStage() {
     if (isDrawTool) {
       const captureEl = capturePointer(event);
       livePointsRef.current = [[x, y, pressure]];
-      setLivePoints([[x, y, pressure]]);
+      scheduleLiveStrokeDraw();
       dragRef.current = {
         mode: "draw",
         pointerId: event.pointerId,
@@ -651,42 +803,267 @@ export function CanvasStage() {
       return;
     }
 
-    // Select / lasso / AI cursor click on empty page: clear selection.
+    // Select tool drag on empty canvas starts marquee selection; click clears selection.
     setSelectedIds([]);
     setEditingId(null);
+
+    if (activeTool === "select") {
+      const captureEl = capturePointer(event);
+      marqueeRectRef.current = { x, y, w: 0, h: 0 };
+      setMarqueeRect({ x, y, w: 0, h: 0 });
+      dragRef.current = {
+        mode: "marquee",
+        pointerId: event.pointerId,
+        captureEl,
+        startX: event.clientX,
+        startY: event.clientY,
+        origX: x,
+        origY: y,
+        origW: 0,
+        origH: 0,
+        scrollLeft: 0,
+        scrollTop: 0,
+        id: "",
+        moved: false,
+        historyRecorded: false,
+      };
+    }
+  }
+
+  function findConnectTarget(point: Point2D, excludeId: string): {
+    el: CanvasElement;
+    anchor: ConnectorAnchor;
+    anchorPoint: Point2D;
+  } | null {
+    // Search top-most elements first for predictable snapping.
+    const candidates = [...elements]
+      .filter((item) => item.id !== excludeId && isConnectableElement(item))
+      .sort((a, b) => b.zIndex - a.zIndex);
+    for (const candidate of candidates) {
+      if (hitTestBox(point.x, point.y, candidate, 18)) {
+        const nearest = nearestAnchorToPoint(candidate, point);
+        return { el: candidate, anchor: nearest.anchor, anchorPoint: nearest.point };
+      }
+    }
+    return null;
+  }
+
+  function createBoundConnector(
+    fromEl: CanvasElement,
+    toEl: CanvasElement,
+    fromAnchor: ConnectorAnchor | "auto" = "auto",
+    toAnchor: ConnectorAnchor | "auto" = "auto",
+  ): string | null {
+    if (!activePage || fromEl.id === toEl.id) return null;
+    const duplicate = elements.find(
+      (item) =>
+        isBoundConnector(item) &&
+        item.content.kind === "shape" &&
+        item.content.fromId === fromEl.id &&
+        item.content.toId === toEl.id,
+    );
+    if (duplicate) {
+      setSelectedIds([duplicate.id]);
+      return duplicate.id;
+    }
+
+    const geometry = computeConnectorEndpoints(fromEl, toEl, {
+      fromAnchor,
+      toAnchor,
+      curve: "curved",
+    });
+    const bounds = connectorBounds(geometry.start, geometry.end);
+    const arrowId = crypto.randomUUID();
+    addElement({
+      id: arrowId,
+      pageId: activePage.id,
+      type: "shape",
+      x: bounds.x,
+      y: bounds.y,
+      width: bounds.width,
+      height: bounds.height,
+      rotation: 0,
+      zIndex: maxZIndex + 1,
+      content: {
+        kind: "shape",
+        shape: "arrow",
+        fromId: fromEl.id,
+        toId: toEl.id,
+        fromAnchor,
+        toAnchor,
+        curve: "curved",
+      },
+      style: { color: toolSettings.shape.color || readCanvasInk(), strokeWidth: 2 },
+      createdBy: "user",
+    });
+    setSelectedIds([arrowId]);
+    return arrowId;
+  }
+
+  function spawnConnectedElement(
+    source: CanvasElement,
+    anchor: ConnectorAnchor,
+    overrideCenter?: Point2D,
+  ) {
+    if (!activePage) return;
+    const isShape =
+      source.content.kind === "shape" &&
+      (source.content.shape === "rectangle" ||
+        source.content.shape === "ellipse" ||
+        source.content.shape === "diamond");
+    const isSticky = source.content.kind === "sticky";
+
+    const newW = isSticky ? 180 : Math.min(220, Math.max(150, Math.round(source.width)));
+    const newH = isSticky ? 110 : Math.min(120, Math.max(68, Math.round(source.height)));
+    const pos = overrideCenter
+      ? {
+          x: Math.round(Math.min(Math.max(24, overrideCenter.x - newW / 2), PAGE_WIDTH - newW - 24)),
+          y: Math.round(Math.min(Math.max(24, overrideCenter.y - newH / 2), PAGE_HEIGHT - newH - 24)),
+        }
+      : computeSpawnedBoxPosition(source, anchor, newW, newH, 68);
+
+    const newId = crypto.randomUUID();
+    const ink = readCanvasInk();
+    const newEl: CanvasElement = isShape
+      ? {
+          id: newId,
+          pageId: activePage.id,
+          type: "shape",
+          x: pos.x,
+          y: pos.y,
+          width: newW,
+          height: newH,
+          rotation: 0,
+          zIndex: maxZIndex + 1,
+          content: {
+            kind: "shape",
+            shape: source.content.kind === "shape" ? source.content.shape : "rectangle",
+            label: "",
+          },
+          style: {
+            color: source.style.color ?? ink,
+            strokeWidth: source.style.strokeWidth ?? 2,
+            fontSize: source.style.fontSize ?? 14,
+          },
+          createdBy: "user",
+        }
+      : isSticky
+        ? {
+            id: newId,
+            pageId: activePage.id,
+            type: "sticky",
+            x: pos.x,
+            y: pos.y,
+            width: newW,
+            height: newH,
+            rotation: 0,
+            zIndex: maxZIndex + 1,
+            content: { kind: "sticky", text: "", lang: "bn" },
+            style: { stickyColor: source.style.stickyColor ?? stickyColor },
+            createdBy: "user",
+          }
+        : {
+            id: newId,
+            pageId: activePage.id,
+            type: "shape",
+            x: pos.x,
+            y: pos.y,
+            width: newW,
+            height: newH,
+            rotation: 0,
+            zIndex: maxZIndex + 1,
+            content: { kind: "shape", shape: "rectangle", label: "" },
+            style: { color: toolSettings.shape.color || ink, strokeWidth: 2, fontSize: 14 },
+            createdBy: "user",
+          };
+
+    const arrowId = crypto.randomUUID();
+    const geometry = computeConnectorEndpoints(source, newEl, {
+      fromAnchor: anchor,
+      toAnchor: oppositeAnchor(anchor),
+      curve: "curved",
+    });
+    const bounds = connectorBounds(geometry.start, geometry.end);
+    const arrowEl: CanvasElement = {
+      id: arrowId,
+      pageId: activePage.id,
+      type: "shape",
+      x: bounds.x,
+      y: bounds.y,
+      width: bounds.width,
+      height: bounds.height,
+      rotation: 0,
+      zIndex: maxZIndex + 2,
+      content: {
+        kind: "shape",
+        shape: "arrow",
+        fromId: source.id,
+        toId: newId,
+        fromAnchor: anchor,
+        toAnchor: oppositeAnchor(anchor),
+        curve: "curved",
+      },
+      style: { color: toolSettings.shape.color || ink, strokeWidth: 2 },
+      createdBy: "user",
+    };
+
+    useNotebookDoc.getState().addElementsBatch([newEl, arrowEl]);
+    setActiveTool("select");
+    setSelectedIds([newId]);
+    setEditingId(newId);
+    window.requestAnimationFrame(() => {
+      document
+        .querySelector<HTMLElement>(
+          `[data-element-id="${newId}"] [data-rich-editable="1"], [data-element-id="${newId}"] textarea`,
+        )
+        ?.focus();
+    });
+  }
+
+  function beginConnectPort(
+    event: React.PointerEvent<HTMLElement>,
+    el: CanvasElement,
+    anchor: ConnectorAnchor,
+  ) {
+    event.preventDefault();
+    event.stopPropagation();
+    const captureEl = capturePointer(event);
+    const start = getAnchorPoint(el, anchor);
+    const draft: ConnectDraft = {
+      fromId: el.id,
+      fromAnchor: anchor,
+      start,
+      end: start,
+      targetId: null,
+      targetAnchor: null,
+    };
+    connectDraftRef.current = draft;
+    setConnectDraft(draft);
+    dragRef.current = {
+      mode: "connect",
+      pointerId: event.pointerId,
+      captureEl,
+      startX: event.clientX,
+      startY: event.clientY,
+      origX: start.x,
+      origY: start.y,
+      origW: el.width,
+      origH: el.height,
+      scrollLeft: 0,
+      scrollTop: 0,
+      id: el.id,
+      anchor,
+      moved: false,
+      historyRecorded: false,
+    };
   }
 
   function selectElement(el: CanvasElement, additive: boolean) {
     if (connectingFromId && activePage) {
-      if (connectingFromId !== el.id) {
+      if (connectingFromId !== el.id && isConnectableElement(el)) {
         const from = elements.find((item) => item.id === connectingFromId);
         if (from) {
-          const fromRight = from.x + from.width;
-          const toLeft = el.x;
-          const x1 = fromRight <= toLeft ? fromRight : from.x + from.width / 2;
-          const y1 = from.y + from.height / 2;
-          const x2 = fromRight <= toLeft ? toLeft : el.x + el.width / 2;
-          const y2 = el.y + el.height / 2;
-          const left = Math.min(x1, x2);
-          const top = Math.min(y1, y2) - 12;
-          const width = Math.max(40, Math.abs(x2 - x1));
-          const height = Math.max(24, Math.abs(y2 - y1) + 24);
-          const arrowId = crypto.randomUUID();
-          addElement({
-            id: arrowId,
-            pageId: activePage.id,
-            type: "shape",
-            x: left,
-            y: top,
-            width,
-            height,
-            rotation: 0,
-            zIndex: maxZIndex + 1,
-            content: { kind: "shape", shape: "arrow" },
-            style: { color: readCanvasInk(), strokeWidth: 2 },
-            createdBy: "user",
-          });
-          setSelectedIds([arrowId]);
+          createBoundConnector(from, el);
         }
       }
       setConnectingFromId(null);
@@ -704,10 +1081,29 @@ export function CanvasStage() {
     }
   }
 
-  function beginMove(event: React.PointerEvent<HTMLElement>, el: CanvasElement) {
+  function beginMove(
+    event: React.PointerEvent<HTMLElement>,
+    el: CanvasElement,
+    currentSelectedIds: readonly string[] = selectedIds,
+    collapseToSingleOnClick = false,
+  ) {
+    if (el.style.locked) return;
     event.preventDefault();
     event.stopPropagation();
     const captureEl = capturePointer(event);
+
+    const isGroupDrag = currentSelectedIds.includes(el.id) && currentSelectedIds.length > 1;
+    const groupOrigins = isGroupDrag
+      ? elements
+          .filter(
+            (item) =>
+              currentSelectedIds.includes(item.id) &&
+              !item.style.locked &&
+              !isBoundConnector(item),
+          )
+          .map((item) => ({ id: item.id, origX: item.x, origY: item.y }))
+      : undefined;
+
     dragRef.current = {
       mode: "move",
       pointerId: event.pointerId,
@@ -721,12 +1117,15 @@ export function CanvasStage() {
       scrollLeft: 0,
       scrollTop: 0,
       id: el.id,
+      groupOrigins,
+      collapseToSingleOnClick,
       moved: false,
       historyRecorded: false,
     };
   }
 
   function beginResize(event: React.PointerEvent<HTMLElement>, el: CanvasElement) {
+    if (el.style.locked) return;
     event.preventDefault();
     event.stopPropagation();
     const captureEl = capturePointer(event);
@@ -767,7 +1166,7 @@ export function CanvasStage() {
         selectElement(el, true);
         return;
       }
-      beginMove(event, el);
+      beginMove(event, el, selectedIds, false);
       return;
     }
 
@@ -791,8 +1190,12 @@ export function CanvasStage() {
         selectElement(el, true);
         return;
       }
+      if (selectedIds.includes(el.id) && selectedIds.length > 1) {
+        beginMove(event, el, selectedIds, true);
+        return;
+      }
       selectElement(el, false);
-      beginMove(event, el);
+      beginMove(event, el, [el.id], false);
       return;
     }
 
@@ -809,8 +1212,34 @@ export function CanvasStage() {
     if (drag.mode === "pan") setPanning(false);
     if (drag.mode === "draw") finalizeStroke();
     if (drag.mode === "lasso") finalizeLasso();
+    if (drag.mode === "marquee") finalizeMarquee();
     if (drag.mode === "shape") finalizeShape();
     if (drag.mode === "erase") eraserHistoryRef.current = false;
+    if (drag.mode === "move" && !drag.moved && drag.collapseToSingleOnClick) {
+      setSelectedIds([drag.id]);
+    }
+    if (drag.mode === "connect") {
+      const draft = connectDraftRef.current;
+      connectDraftRef.current = null;
+      setConnectDraft(null);
+      if (draft && drag.anchor) {
+        const source = elements.find((item) => item.id === draft.fromId);
+        if (source) {
+          if (!drag.moved) {
+            // Single click on port → auto-spawn a connected box in that direction!
+            spawnConnectedElement(source, drag.anchor);
+          } else if (draft.targetId && draft.targetAnchor) {
+            const target = elements.find((item) => item.id === draft.targetId);
+            if (target) {
+              createBoundConnector(source, target, draft.fromAnchor, draft.targetAnchor);
+            }
+          } else {
+            // Dragged to empty canvas → create connected box where dropped!
+            spawnConnectedElement(source, drag.anchor, draft.end);
+          }
+        }
+      }
+    }
   }
 
   function handlePointerMove(event: React.PointerEvent<HTMLDivElement>) {
@@ -833,8 +1262,8 @@ export function CanvasStage() {
 
     if (drag.mode === "draw") {
       const [x, y, pressure] = toPageCoords(event);
-      livePointsRef.current = [...livePointsRef.current, [x, y, pressure]];
-      setLivePoints(livePointsRef.current);
+      livePointsRef.current.push([x, y, pressure]);
+      scheduleLiveStrokeDraw();
       return;
     }
 
@@ -848,6 +1277,39 @@ export function CanvasStage() {
       const [x, y] = toPageCoords(event);
       lassoRef.current = [...lassoRef.current, { x, y }];
       setLassoPoints(lassoRef.current);
+      return;
+    }
+
+    if (drag.mode === "marquee") {
+      const [x, y] = toPageCoords(event);
+      const next = {
+        x: drag.origX,
+        y: drag.origY,
+        w: x - drag.origX,
+        h: y - drag.origY,
+      };
+      marqueeRectRef.current = next;
+      setMarqueeRect(next);
+      return;
+    }
+
+    if (drag.mode === "connect") {
+      const [x, y] = toPageCoords(event);
+      if (!drag.moved && Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) >= 6) {
+        drag.moved = true;
+      }
+      const prev = connectDraftRef.current;
+      if (prev) {
+        const hit = findConnectTarget({ x, y }, prev.fromId);
+        const next: ConnectDraft = {
+          ...prev,
+          end: hit ? hit.anchorPoint : { x, y },
+          targetId: hit ? hit.el.id : null,
+          targetAnchor: hit ? hit.anchor : null,
+        };
+        connectDraftRef.current = next;
+        setConnectDraft(next);
+      }
       return;
     }
 
@@ -872,7 +1334,25 @@ export function CanvasStage() {
         commitHistorySnapshot();
         drag.historyRecorded = true;
       }
-      updateElement(drag.id, { x: drag.origX + dx, y: drag.origY + dy });
+      const nextX = gridSnap ? snapToGrid(drag.origX + dx) : drag.origX + dx;
+      const nextY = gridSnap ? snapToGrid(drag.origY + dy) : drag.origY + dy;
+      const effectiveDx = nextX - drag.origX;
+      const effectiveDy = nextY - drag.origY;
+
+      if (drag.groupOrigins && drag.groupOrigins.length > 1) {
+        updateElementsBatch(
+          drag.groupOrigins.map((origin) => ({
+            id: origin.id,
+            patch: {
+              x: origin.origX + effectiveDx,
+              y: origin.origY + effectiveDy,
+            },
+          })),
+          false,
+        );
+      } else {
+        updateElement(drag.id, { x: nextX, y: nextY });
+      }
       return;
     }
 
@@ -885,9 +1365,11 @@ export function CanvasStage() {
         commitHistorySnapshot();
         drag.historyRecorded = true;
       }
+      const rawW = drag.origW + dx;
+      const rawH = drag.origH + dy;
       updateElement(drag.id, {
-        width: Math.max(44, drag.origW + dx),
-        height: Math.max(36, drag.origH + dy),
+        width: Math.max(44, gridSnap ? snapToGrid(rawW) : rawW),
+        height: Math.max(36, gridSnap ? snapToGrid(rawH) : rawH),
       });
     }
   }
@@ -900,11 +1382,15 @@ export function CanvasStage() {
     if (drag.mode === "pan") setPanning(false);
     if (drag.mode === "erase") eraserHistoryRef.current = false;
     livePointsRef.current = [];
-    setLivePoints([]);
+    clearLiveStrokeCanvas();
     lassoRef.current = [];
     setLassoPoints([]);
+    marqueeRectRef.current = null;
+    setMarqueeRect(null);
     shapeDraftRef.current = null;
     setShapeDraft(null);
+    connectDraftRef.current = null;
+    setConnectDraft(null);
   }
 
   /* ───────────────────── tool finalizers ───────────────────── */
@@ -912,7 +1398,7 @@ export function CanvasStage() {
   function finalizeStroke() {
     const points = livePointsRef.current;
     livePointsRef.current = [];
-    setLivePoints([]);
+    clearLiveStrokeCanvas();
     if (points.length < 2 || !drawTool) return;
     const cfg = toolSettings[drawTool];
     const bounds = strokeBounds(points);
@@ -943,9 +1429,35 @@ export function CanvasStage() {
     setLassoPoints([]);
     if (points.length < 4) return;
     const matched = elements
-      .filter((el) =>
-        pointInPolygon({ x: el.x + el.width / 2, y: el.y + el.height / 2 }, points),
+      .filter(
+        (el) =>
+          !el.style.locked &&
+          pointInPolygon({ x: el.x + el.width / 2, y: el.y + el.height / 2 }, points),
       )
+      .map((el) => el.id);
+    setSelectedIds(matched);
+  }
+
+  function finalizeMarquee() {
+    const rect = marqueeRectRef.current;
+    marqueeRectRef.current = null;
+    setMarqueeRect(null);
+    if (!rect) return;
+    if (Math.abs(rect.w) < 4 && Math.abs(rect.h) < 4) return;
+    const rx = Math.min(rect.x, rect.x + rect.w);
+    const ry = Math.min(rect.y, rect.y + rect.h);
+    const rw = Math.abs(rect.w);
+    const rh = Math.abs(rect.h);
+    const matched = elements
+      .filter((el) => {
+        if (el.style.locked || isBoundConnector(el)) return false;
+        return !(
+          el.x + el.width < rx ||
+          el.x > rx + rw ||
+          el.y + el.height < ry ||
+          el.y > ry + rh
+        );
+      })
       .map((el) => el.id);
     setSelectedIds(matched);
   }
@@ -956,9 +1468,31 @@ export function CanvasStage() {
     setShapeDraft(null);
     if (!draft) return;
     if (Math.abs(draft.w) < 8 && Math.abs(draft.h) < 8) return;
-    const rect = normalizeDragRect(draft.x, draft.y, draft.x + draft.w, draft.y + draft.h, 8, 8);
+
+    // Arrow tool dragged between two connectable elements creates a live bound connector.
+    if (shapeKind === "arrow") {
+      const startPt = { x: draft.x, y: draft.y };
+      const endPt = { x: draft.x + draft.w, y: draft.y + draft.h };
+      const fromHit = findConnectTarget(startPt, "");
+      const toHit = fromHit ? findConnectTarget(endPt, fromHit.el.id) : null;
+      if (fromHit && toHit) {
+        createBoundConnector(fromHit.el, toHit.el, fromHit.anchor, toHit.anchor);
+        return;
+      }
+    }
+
+    const rawRect = normalizeDragRect(draft.x, draft.y, draft.x + draft.w, draft.y + draft.h, 8, 8);
+    const rect = gridSnap
+      ? {
+          x: snapToGrid(rawRect.x),
+          y: snapToGrid(rawRect.y),
+          width: Math.max(GRID_SIZE, snapToGrid(rawRect.width)),
+          height: Math.max(GRID_SIZE, snapToGrid(rawRect.height)),
+        }
+      : rawRect;
+    const id = crypto.randomUUID();
     addElement({
-      id: crypto.randomUUID(),
+      id,
       pageId: activePage.id,
       type: "shape",
       x: rect.x,
@@ -975,6 +1509,9 @@ export function CanvasStage() {
       },
       createdBy: "user",
     });
+    if (shapeKind === "rectangle" || shapeKind === "ellipse" || shapeKind === "diamond") {
+      setSelectedIds([id]);
+    }
   }
 
   function eraseAt(px: number, py: number) {
@@ -1121,14 +1658,26 @@ export function CanvasStage() {
       case "file":
         return <FileBlock {...props} />;
       case "shape": {
-        const isClosed = el.content.shape === "rectangle" || el.content.shape === "ellipse";
+        if (isBoundConnector(el)) return null;
+        const isClosed =
+          el.content.shape === "rectangle" ||
+          el.content.shape === "ellipse" ||
+          el.content.shape === "diamond";
         const isEditingShape = editingId === el.id;
         const label = el.content.label ?? "";
+        const stroke = el.style.color ?? "var(--canvas-ink)";
+        const strokeWidth = el.style.strokeWidth ?? 2;
+        const dashArray = strokeDashArrayFor(el.style.strokeStyle, strokeWidth);
+        const fill =
+          el.style.fillColor === "transparent"
+            ? "transparent"
+            : (el.style.fillColor ?? "var(--canvas-paper)");
+        const fillOpacity = el.style.fillColor === "transparent" ? 0 : 0.92;
         return (
           <div
             className="relative h-full w-full"
             onDoubleClick={(event) => {
-              if (!isClosed) return;
+              if (!isClosed || el.style.locked) return;
               event.stopPropagation();
               setEditingId(el.id);
               window.requestAnimationFrame(() => {
@@ -1145,10 +1694,12 @@ export function CanvasStage() {
                   y={1}
                   width={Math.max(4, el.width - 2)}
                   height={Math.max(4, el.height - 2)}
-                  rx={6}
-                  fill="none"
-                  stroke={el.style.color ?? "var(--canvas-ink)"}
-                  strokeWidth={el.style.strokeWidth ?? 2}
+                  rx={8}
+                  fill={fill}
+                  fillOpacity={fillOpacity}
+                  stroke={stroke}
+                  strokeWidth={strokeWidth}
+                  strokeDasharray={dashArray}
                 />
               )}
               {el.content.shape === "ellipse" && (
@@ -1157,9 +1708,22 @@ export function CanvasStage() {
                   cy={el.height / 2}
                   rx={Math.max(4, el.width / 2 - 1)}
                   ry={Math.max(4, el.height / 2 - 1)}
-                  fill="none"
-                  stroke={el.style.color ?? "var(--canvas-ink)"}
-                  strokeWidth={el.style.strokeWidth ?? 2}
+                  fill={fill}
+                  fillOpacity={fillOpacity}
+                  stroke={stroke}
+                  strokeWidth={strokeWidth}
+                  strokeDasharray={dashArray}
+                />
+              )}
+              {el.content.shape === "diamond" && (
+                <polygon
+                  points={`${el.width / 2},2 ${Math.max(4, el.width - 2)},${el.height / 2} ${el.width / 2},${Math.max(4, el.height - 2)} 2,${el.height / 2}`}
+                  fill={fill}
+                  fillOpacity={fillOpacity}
+                  stroke={stroke}
+                  strokeWidth={strokeWidth}
+                  strokeDasharray={dashArray}
+                  strokeLinejoin="round"
                 />
               )}
               {el.content.shape === "line" && (
@@ -1168,8 +1732,9 @@ export function CanvasStage() {
                   y1={el.height / 2}
                   x2={el.width}
                   y2={el.height / 2}
-                  stroke={el.style.color ?? "var(--canvas-ink)"}
-                  strokeWidth={el.style.strokeWidth ?? 2}
+                  stroke={stroke}
+                  strokeWidth={strokeWidth}
+                  strokeDasharray={dashArray}
                 />
               )}
               {el.content.shape === "arrow" && (
@@ -1179,12 +1744,13 @@ export function CanvasStage() {
                     y1={el.height / 2}
                     x2={Math.max(8, el.width - 10)}
                     y2={el.height / 2}
-                    stroke={el.style.color ?? "var(--canvas-ink)"}
-                    strokeWidth={el.style.strokeWidth ?? 2}
+                    stroke={stroke}
+                    strokeWidth={strokeWidth}
+                    strokeDasharray={dashArray}
                   />
                   <polygon
                     points={`${el.width},${el.height / 2} ${Math.max(2, el.width - 12)},${el.height / 2 - 6} ${Math.max(2, el.width - 12)},${el.height / 2 + 6}`}
-                    fill={el.style.color ?? "var(--canvas-ink)"}
+                    fill={stroke}
                   />
                 </g>
               )}
@@ -1318,9 +1884,19 @@ export function CanvasStage() {
     }
   }
   const toolbarLeft = singleSelected
-    ? Math.min(PAGE_WIDTH - 300, Math.max(8, singleSelected.x))
+    ? Math.min(PAGE_WIDTH - 420, Math.max(8, singleSelected.x))
     : 0;
-  const toolbarTop = singleSelected ? Math.max(8, singleSelected.y - 42) : 0;
+  const toolbarTop = singleSelected ? Math.max(8, singleSelected.y - 46) : 0;
+
+  const multiSelectionBounds = useMemo(() => {
+    if (selectedElements.length < 2) return null;
+    const minX = Math.min(...selectedElements.map((el) => el.x));
+    const minY = Math.min(...selectedElements.map((el) => el.y));
+    return {
+      left: Math.min(PAGE_WIDTH - 220, Math.max(8, minX)),
+      top: Math.max(8, minY - 40),
+    };
+  }, [selectedElements]);
 
   const pageTouchClass =
     drawTool || activeTool === "eraser" || activeTool === "lasso" || activeTool === "shape"
@@ -1340,7 +1916,9 @@ export function CanvasStage() {
   return (
     <div
       ref={scrollRef}
-      className={`desk-grid relative flex-1 overflow-auto bg-paper-deep/40 px-2 pb-28 pt-2 sm:p-8 sm:pb-32 ${cursorClass}`}
+      className={`${zenMode ? "" : "desk-grid"} relative flex-1 overflow-auto bg-paper-deep/40 ${
+        zenMode ? "px-2 py-4 sm:p-6" : "px-2 pb-28 pt-2 sm:p-8 sm:pb-32"
+      } ${cursorClass}`}
       data-canvas-scroller="1"
     >
       {connectingFromId && (
@@ -1370,7 +1948,12 @@ export function CanvasStage() {
                   }
                 }}
                 className="group relative cursor-pointer"
-                style={{ width: PAGE_WIDTH * zoom, height: PAGE_HEIGHT * zoom }}
+                style={{
+                  width: PAGE_WIDTH * zoom,
+                  height: PAGE_HEIGHT * zoom,
+                  contentVisibility: "auto",
+                  containIntrinsicSize: `${Math.round(PAGE_WIDTH * zoom)}px ${Math.round(PAGE_HEIGHT * zoom)}px`,
+                }}
               >
                 <div
                   style={{
@@ -1389,30 +1972,36 @@ export function CanvasStage() {
                     className="canvas-ink relative shrink-0 overflow-hidden rounded-[var(--radius-sm)] border border-line opacity-95 shadow-paper transition group-hover:border-ai/60 sm:rounded-[var(--radius-md)] sm:shadow-sheet"
                   >
                     <TemplateRenderer templateId={pageItem.template} />
-                    {pageStaticEls.map((el) => (
-                      <div
-                        key={el.id}
-                        style={{
-                          position: "absolute",
-                          left: el.x,
-                          top: el.y,
-                          width: el.width,
-                          height: el.height,
-                          transform: el.rotation ? `rotate(${el.rotation}deg)` : undefined,
-                          zIndex: el.zIndex,
-                        }}
-                      >
-                        <StaticElementBody content={el.content} style={el.style} />
-                      </div>
-                    ))}
+                    <StaticConnectorsLayer elements={pageStaticEls} />
+                    {pageStaticEls.map((el) => {
+                      if (isBoundConnector(el)) return null;
+                      return (
+                        <div
+                          key={el.id}
+                          style={{
+                            position: "absolute",
+                            left: el.x,
+                            top: el.y,
+                            width: el.width,
+                            height: el.height,
+                            transform: el.rotation ? `rotate(${el.rotation}deg)` : undefined,
+                            zIndex: el.zIndex,
+                          }}
+                        >
+                          <StaticElementBody content={el.content} style={el.style} />
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
-                <span
-                  data-editor-chrome="1"
-                  className="pointer-events-none absolute right-2 top-2 rounded-full border border-line bg-surface/90 px-2.5 py-0.5 text-[11px] font-medium text-ink-soft shadow-xs backdrop-blur-sm"
-                >
-                  Page {pageItem.pageNumber} / {orderedPages.length} · Tap to edit
-                </span>
+                {!zenMode && (
+                  <span
+                    data-editor-chrome="1"
+                    className="pointer-events-none absolute right-2 top-2 rounded-full border border-line bg-surface/90 px-2.5 py-0.5 text-[11px] font-medium text-ink-soft shadow-xs backdrop-blur-sm"
+                  >
+                    Page {pageItem.pageNumber} / {orderedPages.length} · Tap to edit
+                  </span>
+                )}
               </div>
             );
           }
@@ -1423,7 +2012,7 @@ export function CanvasStage() {
               className="relative"
               style={{ width: PAGE_WIDTH * zoom, height: PAGE_HEIGHT * zoom }}
             >
-              {orderedPages.length > 1 && (
+              {!zenMode && orderedPages.length > 1 && (
                 <span
                   data-editor-chrome="1"
                   className="pointer-events-none absolute right-2 top-2 z-20 rounded-full border border-ai/40 bg-ai-tint/90 px-2.5 py-0.5 text-[11px] font-semibold text-ai shadow-xs backdrop-blur-sm"
@@ -1458,10 +2047,31 @@ export function CanvasStage() {
                 >
             <TemplateRenderer templateId={activePage.template} />
 
-            {/* Committed strokes + live stroke preview (exported, so not chrome) */}
+            {/* Subtle 16px snap dot grid overlay (editor-only chrome) */}
+            {gridSnap && (
+              <div
+                data-editor-chrome="1"
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0"
+                style={{
+                  backgroundImage:
+                    "radial-gradient(circle, color-mix(in srgb, var(--ink) 22%, transparent) 1px, transparent 1px)",
+                  backgroundSize: `${GRID_SIZE}px ${GRID_SIZE}px`,
+                  zIndex: 0,
+                }}
+              />
+            )}
+
+            {/* Committed strokes (static backing canvas — never redrawn mid-stroke) */}
             <canvas
               ref={canvasRef}
               className="pointer-events-none absolute inset-0 h-full w-full"
+            />
+            {/* Active freehand stroke preview (60fps rAF, zero React re-renders) */}
+            <canvas
+              ref={liveCanvasRef}
+              className="pointer-events-none absolute inset-0 h-full w-full"
+              style={{ zIndex: 2 }}
             />
 
             {/* Lasso path — editor-only chrome */}
@@ -1481,6 +2091,206 @@ export function CanvasStage() {
               </svg>
             )}
 
+            {/* Live bound connectors (auto-reroute when any box, text, or sticky moves) */}
+            <svg
+              className="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
+              style={{ zIndex: 1 }}
+              aria-hidden="false"
+            >
+              {boundConnectors.map((conn) => {
+                  if (conn.content.kind !== "shape" || !conn.content.fromId || !conn.content.toId) {
+                    return null;
+                  }
+                  const { fromId, toId } = conn.content;
+                  const fromEl = elementById.get(fromId);
+                  const toEl = elementById.get(toId);
+                  if (!fromEl || !toEl) return null;
+                  const curve: ConnectorCurve = conn.content.curve ?? "curved";
+                  const geom = computeConnectorEndpoints(fromEl, toEl, {
+                    fromAnchor: conn.content.fromAnchor ?? "auto",
+                    toAnchor: conn.content.toAnchor ?? "auto",
+                    curve,
+                  });
+                  const color = conn.style.color ?? "var(--canvas-ink)";
+                  const isSelected = selectedIds.includes(conn.id);
+                  const arrowStroke = isSelected ? "var(--accent)" : color;
+                  const connStrokeWidth = isSelected
+                    ? (conn.style.strokeWidth ?? 2) + 0.8
+                    : (conn.style.strokeWidth ?? 2);
+                  const connDashArray = strokeDashArrayFor(
+                    conn.style.strokeStyle,
+                    conn.style.strokeWidth ?? 2,
+                  );
+                  const headTransform = `translate(${geom.end.x.toFixed(1)}, ${geom.end.y.toFixed(1)}) rotate(${geom.angleDeg.toFixed(1)})`;
+
+                  return (
+                    <g key={conn.id} opacity={conn.style.opacity ?? 1}>
+                      {/* Wide transparent hit target for easy click selection */}
+                      <path
+                        d={geom.path}
+                        fill="none"
+                        stroke="transparent"
+                        strokeWidth={14}
+                        className="pointer-events-auto cursor-pointer"
+                        onPointerDown={(event) => {
+                          if (activeTool !== "select" || panMode) return;
+                          event.stopPropagation();
+                          selectElement(conn, event.shiftKey);
+                        }}
+                        onDoubleClick={(event) => {
+                          event.stopPropagation();
+                          setSelectedIds([conn.id]);
+                          setEditingConnectorLabelId(conn.id);
+                        }}
+                      />
+                      <path
+                        d={geom.path}
+                        fill="none"
+                        stroke={arrowStroke}
+                        strokeWidth={connStrokeWidth}
+                        strokeDasharray={connDashArray}
+                        strokeLinecap="round"
+                      />
+                      <polygon
+                        points="0,0 -11,-5 -11,5"
+                        fill={arrowStroke}
+                        transform={headTransform}
+                      />
+                      {conn.content.label && editingConnectorLabelId !== conn.id && (
+                        <g
+                          transform={`translate(${geom.mid.x.toFixed(1)}, ${geom.mid.y.toFixed(1)})`}
+                          className="pointer-events-auto cursor-pointer"
+                          onPointerDown={(event) => {
+                            if (activeTool !== "select") return;
+                            event.stopPropagation();
+                            setSelectedIds([conn.id]);
+                          }}
+                          onDoubleClick={(event) => {
+                            event.stopPropagation();
+                            setSelectedIds([conn.id]);
+                            setEditingConnectorLabelId(conn.id);
+                          }}
+                        >
+                          <rect
+                            x={-Math.max(24, conn.content.label.length * 4.2 + 10)}
+                            y={-11}
+                            width={Math.max(48, conn.content.label.length * 8.4 + 20)}
+                            height={22}
+                            rx={11}
+                            fill="var(--canvas-paper)"
+                            stroke={isSelected ? "var(--accent)" : "var(--line-strong)"}
+                            strokeWidth={1}
+                          />
+                          <text
+                            textAnchor="middle"
+                            dominantBaseline="central"
+                            fontSize="11"
+                            fontWeight="500"
+                            fill="var(--canvas-ink)"
+                          >
+                            {conn.content.label}
+                          </text>
+                        </g>
+                      )}
+                    </g>
+                  );
+                })}
+
+              {/* Live preview arrow while dragging from an anchor port */}
+              {connectDraft && (() => {
+                const targetAnchor = connectDraft.targetAnchor ?? oppositeAnchor(connectDraft.fromAnchor);
+                const preview = buildConnectorPath(
+                  connectDraft.start,
+                  connectDraft.end,
+                  connectDraft.fromAnchor,
+                  targetAnchor,
+                  "curved",
+                );
+                return (
+                  <g>
+                    <path
+                      d={preview.path}
+                      fill="none"
+                      stroke="var(--accent)"
+                      strokeWidth={2}
+                      strokeDasharray="6 4"
+                      strokeLinecap="round"
+                    />
+                    <polygon
+                      points="0,0 -11,-5 -11,5"
+                      fill="var(--accent)"
+                      transform={`translate(${connectDraft.end.x.toFixed(1)}, ${connectDraft.end.y.toFixed(1)}) rotate(${preview.angleDeg.toFixed(1)})`}
+                    />
+                  </g>
+                );
+              })()}
+            </svg>
+
+            {/* Inline connector label editor */}
+            {editingConnectorLabelId && (() => {
+              const conn = elements.find((item) => item.id === editingConnectorLabelId);
+              if (!conn || conn.content.kind !== "shape" || !conn.content.fromId || !conn.content.toId) {
+                return null;
+              }
+              const { fromId, toId } = conn.content;
+              const fromEl = elements.find((item) => item.id === fromId);
+              const toEl = elements.find((item) => item.id === toId);
+              if (!fromEl || !toEl) return null;
+              const geom = computeConnectorEndpoints(fromEl, toEl, {
+                fromAnchor: conn.content.fromAnchor ?? "auto",
+                toAnchor: conn.content.toAnchor ?? "auto",
+                curve: conn.content.curve ?? "curved",
+              });
+              return (
+                <input
+                  key={conn.id}
+                  data-editor-chrome="1"
+                  type="text"
+                  autoFocus
+                  value={conn.content.label ?? ""}
+                  onPointerDown={(event) => event.stopPropagation()}
+                  onChange={(event) => {
+                    if (conn.content.kind !== "shape") return;
+                    updateElement(conn.id, {
+                      content: { ...conn.content, label: event.target.value },
+                    });
+                  }}
+                  onBlur={() => setEditingConnectorLabelId(null)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === "Escape") {
+                      event.preventDefault();
+                      setEditingConnectorLabelId(null);
+                    }
+                  }}
+                  placeholder="Label…"
+                  aria-label="Connector label"
+                  style={{
+                    left: geom.mid.x - 64,
+                    top: geom.mid.y - 14,
+                    width: 128,
+                    zIndex: 70,
+                  }}
+                  className="absolute h-7 rounded-full border border-accent bg-surface px-2.5 text-center text-xs font-medium text-ink shadow-sm focus:outline-none"
+                />
+              );
+            })()}
+
+            {/* Marquee drag-selection box (editor-only chrome) */}
+            {marqueeRect && (Math.abs(marqueeRect.w) >= 3 || Math.abs(marqueeRect.h) >= 3) && (
+              <div
+                data-editor-chrome="1"
+                aria-hidden="true"
+                className="pointer-events-none absolute border border-accent bg-accent-tint/25"
+                style={{
+                  left: marqueeRect.w < 0 ? marqueeRect.x + marqueeRect.w : marqueeRect.x,
+                  top: marqueeRect.h < 0 ? marqueeRect.y + marqueeRect.h : marqueeRect.y,
+                  width: Math.abs(marqueeRect.w),
+                  height: Math.abs(marqueeRect.h),
+                  zIndex: 55,
+                }}
+              />
+            )}
+
             {/* Shape draft preview */}
             {shapeDraft && (
               <div
@@ -1491,18 +2301,54 @@ export function CanvasStage() {
                   top: shapeDraft.h < 0 ? shapeDraft.y + shapeDraft.h : shapeDraft.y,
                   width: Math.abs(shapeDraft.w),
                   height: Math.abs(shapeDraft.h),
-                  borderRadius: shapeKind === "ellipse" ? "9999px" : "4px",
+                  borderRadius: shapeKind === "ellipse" ? "9999px" : "6px",
+                  transform: shapeKind === "diamond" ? "rotate(45deg) scale(0.72)" : undefined,
                 }}
               />
             )}
 
             {/* DOM elements */}
             {elements.map((el) => {
-              if (el.type === "stroke") return null;
+              if (el.type === "stroke" || isBoundConnector(el)) return null;
+              const isConnectTarget = connectDraft?.targetId === el.id;
+              const isLocked = Boolean(el.style.locked);
+              const hasFill = Boolean(el.style.fillColor && el.style.fillColor !== "transparent");
+              const hasBorder =
+                (el.type === "text" || el.type === "sticky") &&
+                Boolean(el.style.strokeStyle && el.style.strokeStyle !== "solid");
+
+              const wrapperStyle: React.CSSProperties & Record<string, string | number | undefined> = {
+                left: el.x,
+                top: el.y,
+                width: el.width,
+                height: el.height,
+                zIndex: el.zIndex,
+                opacity: el.style.opacity ?? 1,
+              };
+
+              if (el.type === "text" && hasFill) {
+                wrapperStyle.backgroundColor = el.style.fillColor;
+                wrapperStyle.borderRadius = "var(--radius-sm)";
+              }
+              if (el.type === "sticky" && hasFill) {
+                const stickyKey = el.style.stickyColor ?? "yellow";
+                wrapperStyle[`--sticky-${stickyKey}`] = el.style.fillColor;
+              }
+              if (hasBorder) {
+                wrapperStyle.border = `1.5px ${el.style.strokeStyle} ${el.style.color ?? "var(--line-strong)"}`;
+                wrapperStyle.borderRadius =
+                  el.type === "sticky" ? "var(--radius-md)" : "var(--radius-sm)";
+              }
+
               return (
                 <div
                   key={el.id}
                   data-element-id={el.id}
+                  data-locked={isLocked ? "1" : undefined}
+                  onPointerEnter={() => setHoveredId(el.id)}
+                  onPointerLeave={() =>
+                    setHoveredId((current) => (current === el.id ? null : current))
+                  }
                   onPointerDown={(event) => handleElementPointerDown(event, el)}
                   onClick={(event) => {
                     // Only the select tool follows links/buttons; drawing tools
@@ -1512,16 +2358,10 @@ export function CanvasStage() {
                       event.stopPropagation();
                     }
                   }}
-                  style={{
-                    left: el.x,
-                    top: el.y,
-                    width: el.width,
-                    height: el.height,
-                    zIndex: el.zIndex,
-                  }}
+                  style={wrapperStyle}
                   className={`absolute ${
                     activeTool === "select" || activeTool === "lasso" ? "cursor-default" : ""
-                  }`}
+                  } ${isConnectTarget ? "ring-2 ring-accent ring-offset-2 rounded-[var(--radius-sm)]" : ""}`}
                 >
                   {renderElementBody(el)}
                 </div>
@@ -1529,31 +2369,107 @@ export function CanvasStage() {
             })}
 
             {/* Selection outlines (hidden during export) */}
-            {selectedElements.map((el) => (
-              <div
-                key={`outline-${el.id}`}
-                data-editor-chrome="1"
-                aria-hidden="true"
-                className="pointer-events-none absolute rounded-[var(--radius-sm)] ring-2 ring-accent ring-offset-1 ring-offset-transparent"
-                style={{
-                  left: el.x - 1,
-                  top: el.y - 1,
-                  width: el.width + 2,
-                  height: el.height + 2,
-                  zIndex: el.zIndex + 1,
-                }}
-              />
-            ))}
+            {selectedElements
+              .filter((el) => !isBoundConnector(el))
+              .map((el) => (
+                <div
+                  key={`outline-${el.id}`}
+                  data-editor-chrome="1"
+                  aria-hidden="true"
+                  className={`pointer-events-none absolute rounded-[var(--radius-sm)] ring-2 ring-offset-1 ring-offset-transparent ${
+                    el.style.locked ? "ring-line-strong" : "ring-accent"
+                  }`}
+                  style={{
+                    left: el.x - 1,
+                    top: el.y - 1,
+                    width: el.width + 2,
+                    height: el.height + 2,
+                    zIndex: el.zIndex + 1,
+                  }}
+                >
+                  {el.style.locked && (
+                    <span className="absolute -right-2 -top-2 inline-flex h-5 w-5 items-center justify-center rounded-full border border-line-strong bg-surface text-ink-soft shadow-xs">
+                      <svg viewBox="0 0 16 16" className="h-3 w-3" aria-hidden="true">
+                        <path
+                          d="M5 7V5.5a3 3 0 0 1 6 0V7M4 7h8v6H4V7Z"
+                          stroke="currentColor"
+                          strokeWidth="1.3"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          fill="none"
+                        />
+                      </svg>
+                    </span>
+                  )}
+                </div>
+              ))}
 
-            {/* Move grip + resize handle for the selection */}
+            {/* Excalidraw-style 4 anchor ports: click to auto-spawn connected box, drag to link */}
             {activeTool === "select" &&
-              selectedElements.map((el) => (
+              !panMode &&
+              elements
+                .filter(
+                  (el) =>
+                    !el.style.locked &&
+                    isConnectableElement(el) &&
+                    ((!zenMode && hoveredId === el.id) ||
+                      selectedIds.includes(el.id) ||
+                      connectDraft?.targetId === el.id),
+                )
+                .map((el) => {
+                  const ports: { anchor: ConnectorAnchor; x: number; y: number; title: string }[] = [
+                    { anchor: "top", x: el.x + el.width / 2, y: el.y - 14, title: "Click to add or drag to connect (top)" },
+                    { anchor: "right", x: el.x + el.width + 14, y: el.y + el.height / 2, title: "Click to add or drag to connect (right)" },
+                    { anchor: "bottom", x: el.x + el.width / 2, y: el.y + el.height + 14, title: "Click to add or drag to connect (bottom)" },
+                    { anchor: "left", x: el.x - 14, y: el.y + el.height / 2, title: "Click to add or drag to connect (left)" },
+                  ];
+                  return (
+                    <div
+                      key={`ports-${el.id}`}
+                      data-editor-chrome="1"
+                      onPointerEnter={() => setHoveredId(el.id)}
+                    >
+                      {ports.map((port) => {
+                        const isTargetAnchor =
+                          connectDraft?.targetId === el.id &&
+                          connectDraft?.targetAnchor === port.anchor;
+                        return (
+                          <button
+                            key={port.anchor}
+                            type="button"
+                            aria-label={port.title}
+                            title={port.title}
+                            onPointerDown={(event) => beginConnectPort(event, el, port.anchor)}
+                            style={{
+                              left: port.x - 8,
+                              top: port.y - 8,
+                              zIndex: el.zIndex + 10,
+                            }}
+                            className={`absolute flex h-4 w-4 items-center justify-center rounded-full border bg-surface text-[10px] font-bold shadow-sm transition-transform hover:scale-125 hover:border-accent hover:bg-accent hover:text-white ${
+                              isTargetAnchor
+                                ? "scale-125 border-accent bg-accent text-white"
+                                : "border-accent/60 text-accent"
+                            }`}
+                          >
+                            +
+                          </button>
+                        );
+                      })}
+                    </div>
+                  );
+                })}
+
+            {/* Move grip + resize handle for the selection (locked elements ignore move/resize) */}
+            {activeTool === "select" &&
+              selectedElements
+                .filter((el) => !isBoundConnector(el) && !el.style.locked)
+                .map((el) => (
                 <div key={`handles-${el.id}`} data-editor-chrome="1">
                   <button
                     type="button"
                     aria-label="Move element"
                     title="Drag to move"
-                    onPointerDown={(event) => beginMove(event, el)}
+                    onPointerDown={(event) => beginMove(event, el, selectedIds, false)}
                     className="absolute inline-flex h-6 w-6 cursor-move items-center justify-center rounded-full border border-line bg-surface text-ink-soft shadow-sm hover:bg-paper-deep"
                     style={{
                       left: el.x + el.width - 30,
@@ -1586,6 +2502,49 @@ export function CanvasStage() {
                 </div>
               ))}
 
+            {/* Multi-selection action bar */}
+            {multiSelectionBounds && activeTool === "select" && (
+              <div
+                data-editor-chrome="1"
+                role="toolbar"
+                aria-label="Multi-selection actions"
+                onPointerDown={(event) => event.stopPropagation()}
+                className="absolute z-[60] flex items-center gap-1 rounded-[var(--radius-md)] border border-line bg-surface p-1 shadow-lift"
+                style={{ left: multiSelectionBounds.left, top: multiSelectionBounds.top }}
+              >
+                <span className="px-1.5 text-[11px] font-semibold text-ink-soft">
+                  {selectedElements.length} selected
+                </span>
+                <span className="mx-0.5 h-4 w-px bg-line" />
+                <button
+                  type="button"
+                  onClick={duplicateSelected}
+                  aria-label="Duplicate selected elements"
+                  title="Duplicate"
+                  className="h-6 rounded px-2 text-[11px] font-medium text-ink-soft hover:bg-paper-deep"
+                >
+                  Duplicate
+                </button>
+                <button
+                  type="button"
+                  onClick={deleteSelected}
+                  aria-label="Delete selected elements"
+                  title="Delete"
+                  className="inline-flex h-6 w-6 items-center justify-center rounded text-danger hover:bg-danger/10"
+                >
+                  <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" aria-hidden="true">
+                    <path
+                      d="M3 4h10M6 4V2.5h4V4M4.5 4l.5 9h6l.5-9M6.5 6.5v4M9.5 6.5v4"
+                      stroke="currentColor"
+                      strokeWidth="1.2"
+                      strokeLinecap="round"
+                      fill="none"
+                    />
+                  </svg>
+                </button>
+              </div>
+            )}
+
             {/* Context toolbar for the selected element */}
             {singleSelected && activeTool === "select" && (
               <div
@@ -1597,7 +2556,7 @@ export function CanvasStage() {
                   const target = event.target as HTMLElement;
                   if (target.closest("button")) event.preventDefault();
                 }}
-                className="absolute z-[60] flex flex-wrap items-center gap-1 rounded-[var(--radius-md)] border border-line bg-surface p-1 shadow-lift"
+                className="absolute z-[60] flex max-w-[calc(100%-16px)] flex-wrap items-center gap-1 rounded-[var(--radius-md)] border border-line bg-surface p-1 shadow-lift"
                 style={{ left: toolbarLeft, top: toolbarTop }}
               >
                 {(singleSelected.content.kind === "text" ||
@@ -1706,10 +2665,80 @@ export function CanvasStage() {
                   </>
                 )}
 
-                {singleSelected.content.kind === "shape" && (
+                {(singleSelected.content.kind === "text" ||
+                  singleSelected.content.kind === "sticky") && (
+                  <>
+                    <span className="mx-0.5 h-4 w-px bg-line" />
+                    <button
+                      type="button"
+                      onClick={() => setConnectingFromId(singleSelected.id)}
+                      className="h-6 rounded bg-accent-tint px-2 text-[11px] font-semibold text-accent-ink hover:opacity-90"
+                    >
+                      Connect →
+                    </button>
+                  </>
+                )}
+
+                {singleSelected.content.kind === "shape" && isBoundConnector(singleSelected) && (
+                  <>
+                    <span className="px-1 text-[11px] font-medium text-muted">Arrow</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (singleSelected.content.kind !== "shape") return;
+                        const nextCurve: ConnectorCurve =
+                          (singleSelected.content.curve ?? "curved") === "curved"
+                            ? "straight"
+                            : "curved";
+                        updateElement(
+                          singleSelected.id,
+                          { content: { ...singleSelected.content, curve: nextCurve } },
+                          true,
+                        );
+                      }}
+                      className="h-6 rounded border border-line px-2 text-[11px] font-medium text-ink-soft hover:bg-paper-deep"
+                    >
+                      {(singleSelected.content.curve ?? "curved") === "curved"
+                        ? "Straight"
+                        : "Curved"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditingConnectorLabelId(singleSelected.id)}
+                      className="h-6 rounded border border-line px-2 text-[11px] font-medium text-ink-soft hover:bg-paper-deep"
+                    >
+                      Label
+                    </button>
+                    <span className="mx-0.5 h-4 w-px bg-line" />
+                    {["#1B1712", "#D98324", "#0F766E", "#DC2626", "#2563EB", "#7C3AED"].map(
+                      (hex) => (
+                        <button
+                          key={hex}
+                          type="button"
+                          onClick={() =>
+                            updateElement(
+                              singleSelected.id,
+                              { style: { ...singleSelected.style, color: hex } },
+                              true,
+                            )
+                          }
+                          aria-label={`Connector color ${hex}`}
+                          className={`h-4 w-4 rounded-full border ${
+                            (singleSelected.style.color ?? "#1B1712") === hex
+                              ? "scale-110 border-ink"
+                              : "border-line-strong"
+                          }`}
+                          style={{ backgroundColor: hex }}
+                        />
+                      ),
+                    )}
+                  </>
+                )}
+
+                {singleSelected.content.kind === "shape" && !isBoundConnector(singleSelected) && (
                   <>
                     <span className="text-[11px] font-medium text-muted">Shape</span>
-                    {["rectangle", "ellipse", "line", "arrow"].map((kind) => (
+                    {(["rectangle", "diamond", "ellipse", "line", "arrow"] as const).map((kind) => (
                       <button
                         key={kind}
                         type="button"
@@ -1719,7 +2748,11 @@ export function CanvasStage() {
                             {
                               content: {
                                 kind: "shape",
-                                shape: kind as "rectangle" | "ellipse" | "line" | "arrow",
+                                shape: kind,
+                                label:
+                                  singleSelected.content.kind === "shape"
+                                    ? singleSelected.content.label
+                                    : undefined,
                               },
                             },
                             true,
@@ -1733,12 +2766,21 @@ export function CanvasStage() {
                             : "text-ink-soft hover:bg-paper-deep"
                         }`}
                       >
-                        {kind[0].toUpperCase()}
+                        {kind === "rectangle"
+                          ? "▭"
+                          : kind === "diamond"
+                            ? "◇"
+                            : kind === "ellipse"
+                              ? "○"
+                              : kind === "line"
+                                ? "—"
+                                : "→"}
                       </button>
                     ))}
                     {singleSelected.content.kind === "shape" &&
                       (singleSelected.content.shape === "rectangle" ||
-                        singleSelected.content.shape === "ellipse") && (
+                        singleSelected.content.shape === "ellipse" ||
+                        singleSelected.content.shape === "diamond") && (
                       <>
                         <button
                           type="button"
@@ -1759,7 +2801,7 @@ export function CanvasStage() {
                         <button
                           type="button"
                           onClick={() => setConnectingFromId(singleSelected.id)}
-                          className="h-6 rounded bg-ai-tint px-1.5 text-[11px] font-semibold text-ai hover:opacity-90"
+                          className="h-6 rounded bg-accent-tint px-2 text-[11px] font-semibold text-accent-ink hover:opacity-90"
                         >
                           Connect →
                         </button>
@@ -1790,6 +2832,227 @@ export function CanvasStage() {
                     )}
                   </>
                 )}
+
+                {/* Compact style controls: stroke style, fill swatches, opacity, z-order, duplicate, lock */}
+                {(singleSelected.content.kind === "shape" ||
+                  singleSelected.content.kind === "text" ||
+                  singleSelected.content.kind === "sticky") && (
+                  <>
+                    <span className="mx-0.5 h-4 w-px bg-line" />
+                    {STROKE_STYLES.map((st) => {
+                      const active = (singleSelected.style.strokeStyle ?? "solid") === st;
+                      return (
+                        <button
+                          key={st}
+                          type="button"
+                          onClick={() =>
+                            updateElement(
+                              singleSelected.id,
+                              { style: { ...singleSelected.style, strokeStyle: st } },
+                              true,
+                            )
+                          }
+                          aria-label={`${st} stroke`}
+                          aria-pressed={active}
+                          title={`Stroke: ${st}`}
+                          className={`inline-flex h-6 w-6 items-center justify-center rounded ${
+                            active ? "bg-accent text-white" : "text-ink-soft hover:bg-paper-deep"
+                          }`}
+                        >
+                          <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" aria-hidden="true">
+                            <line
+                              x1="2"
+                              y1="8"
+                              x2="14"
+                              y2="8"
+                              stroke="currentColor"
+                              strokeWidth="2"
+                              strokeLinecap="round"
+                              strokeDasharray={
+                                st === "dashed" ? "4 3" : st === "dotted" ? "1.5 3" : undefined
+                              }
+                            />
+                          </svg>
+                        </button>
+                      );
+                    })}
+                  </>
+                )}
+
+                {((singleSelected.content.kind === "shape" &&
+                  !isBoundConnector(singleSelected) &&
+                  (singleSelected.content.shape === "rectangle" ||
+                    singleSelected.content.shape === "ellipse" ||
+                    singleSelected.content.shape === "diamond")) ||
+                  singleSelected.content.kind === "text" ||
+                  singleSelected.content.kind === "sticky") && (
+                  <>
+                    <span className="mx-0.5 h-4 w-px bg-line" />
+                    {FILL_SWATCHES.map((swatch) => {
+                      const active = singleSelected.style.fillColor === swatch.value;
+                      return (
+                        <button
+                          key={swatch.value}
+                          type="button"
+                          onClick={() =>
+                            updateElement(
+                              singleSelected.id,
+                              { style: { ...singleSelected.style, fillColor: swatch.value } },
+                              true,
+                            )
+                          }
+                          aria-label={swatch.label}
+                          aria-pressed={active}
+                          title={swatch.label}
+                          className={`relative h-4 w-4 rounded-sm border ${
+                            active ? "scale-110 border-ink ring-1 ring-accent" : "border-line-strong"
+                          }`}
+                          style={{
+                            backgroundColor:
+                              swatch.value === "transparent" ? "var(--surface)" : swatch.value,
+                          }}
+                        >
+                          {swatch.value === "transparent" && (
+                            <svg
+                              viewBox="0 0 12 12"
+                              className="h-full w-full text-danger"
+                              aria-hidden="true"
+                            >
+                              <line
+                                x1="1"
+                                y1="11"
+                                x2="11"
+                                y2="1"
+                                stroke="currentColor"
+                                strokeWidth="1.5"
+                              />
+                            </svg>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </>
+                )}
+
+                <span className="mx-0.5 h-4 w-px bg-line" />
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateElement(
+                      singleSelected.id,
+                      {
+                        style: {
+                          ...singleSelected.style,
+                          opacity: nextOpacityStep(singleSelected.style.opacity),
+                        },
+                      },
+                      true,
+                    )
+                  }
+                  aria-label="Cycle element opacity"
+                  title="Cycle opacity (100% / 75% / 50% / 25%)"
+                  className="h-6 rounded px-1.5 text-[11px] font-medium tabular-nums text-ink-soft hover:bg-paper-deep"
+                >
+                  {Math.round((singleSelected.style.opacity ?? 1) * 100)}%
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => bringForward(singleSelected.id)}
+                  aria-label="Bring forward"
+                  title="Bring forward"
+                  className="inline-flex h-6 w-6 items-center justify-center rounded text-ink-soft hover:bg-paper-deep"
+                >
+                  <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" aria-hidden="true">
+                    <path
+                      d="M8 3v10M4.5 6.5 8 3l3.5 3.5"
+                      stroke="currentColor"
+                      strokeWidth="1.4"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      fill="none"
+                    />
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => sendBackward(singleSelected.id)}
+                  aria-label="Send backward"
+                  title="Send backward"
+                  className="inline-flex h-6 w-6 items-center justify-center rounded text-ink-soft hover:bg-paper-deep"
+                >
+                  <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" aria-hidden="true">
+                    <path
+                      d="M8 3v10M4.5 9.5 8 13l3.5-3.5"
+                      stroke="currentColor"
+                      strokeWidth="1.4"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      fill="none"
+                    />
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  onClick={duplicateSelected}
+                  aria-label="Duplicate selected element"
+                  title="Duplicate"
+                  className="inline-flex h-6 w-6 items-center justify-center rounded text-ink-soft hover:bg-paper-deep"
+                >
+                  <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" aria-hidden="true">
+                    <rect
+                      x="5"
+                      y="5"
+                      width="8"
+                      height="8"
+                      rx="1.5"
+                      stroke="currentColor"
+                      strokeWidth="1.3"
+                      fill="none"
+                    />
+                    <path
+                      d="M3 10.5V4a1 1 0 0 1 1-1h6.5"
+                      stroke="currentColor"
+                      strokeWidth="1.3"
+                      strokeLinecap="round"
+                      fill="none"
+                    />
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => toggleLock(singleSelected.id)}
+                  aria-label={singleSelected.style.locked ? "Unlock element" : "Lock element"}
+                  aria-pressed={Boolean(singleSelected.style.locked)}
+                  title={singleSelected.style.locked ? "Unlock" : "Lock"}
+                  className={`inline-flex h-6 w-6 items-center justify-center rounded ${
+                    singleSelected.style.locked
+                      ? "bg-accent-tint text-accent-ink"
+                      : "text-ink-soft hover:bg-paper-deep"
+                  }`}
+                >
+                  <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" aria-hidden="true">
+                    {singleSelected.style.locked ? (
+                      <path
+                        d="M5 7V5.5a3 3 0 0 1 6 0V7M4 7h8v6H4V7Z"
+                        stroke="currentColor"
+                        strokeWidth="1.3"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        fill="none"
+                      />
+                    ) : (
+                      <path
+                        d="M5 7V5.5a3 3 0 0 1 5.6-1.5M4 7h8v6H4V7Z"
+                        stroke="currentColor"
+                        strokeWidth="1.3"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        fill="none"
+                      />
+                    )}
+                  </svg>
+                </button>
 
                 <span className="mx-0.5 h-4 w-px bg-line" />
                 <button

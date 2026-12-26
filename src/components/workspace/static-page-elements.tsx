@@ -3,6 +3,11 @@
 import { useMemo } from "react";
 import { getStroke } from "perfect-freehand";
 import { useKatex } from "@/lib/use-katex";
+import {
+  computeConnectorEndpoints,
+  isBoundConnector,
+  type ConnectorCurve,
+} from "@/lib/notebooks/connectors";
 import type { ElementContent, ElementStyle, TextRun } from "@/lib/notebooks/elements";
 
 const STICKY_COLORS = new Set(["yellow", "pink", "blue", "green", "purple", "orange"]);
@@ -15,6 +20,19 @@ export const STATIC_FONT_FAMILIES: Record<NonNullable<ElementStyle["fontFamily"]
   "serif-bn": "var(--font-bn)",
   mono: "var(--font-mono)",
 };
+
+export function strokeDashArrayFor(
+  strokeStyle?: ElementStyle["strokeStyle"],
+  strokeWidth = 2,
+): string | undefined {
+  if (strokeStyle === "dashed") {
+    return `${Math.max(6, strokeWidth * 3)} ${Math.max(4, strokeWidth * 2)}`;
+  }
+  if (strokeStyle === "dotted") {
+    return `${Math.max(1.5, strokeWidth)} ${Math.max(4, strokeWidth * 2)}`;
+  }
+  return undefined;
+}
 
 function svgPathFromStroke(stroke: number[][]): string {
   if (!stroke.length) return "";
@@ -96,10 +114,22 @@ function Equation({ latex }: { latex: string }) {
 
 function ShapeBlock({ content, style }: { content: ElementContent; style: ElementStyle }) {
   if (content.kind !== "shape") return null;
+  if (isBoundConnector({ content })) return null;
   const stroke = style.color ?? "var(--canvas-ink)";
+  const strokeWidth = style.strokeWidth ?? 2;
+  const dashArray = strokeDashArrayFor(style.strokeStyle, strokeWidth);
+  const fill =
+    style.fillColor === "transparent"
+      ? "transparent"
+      : (style.fillColor ?? "var(--canvas-paper)");
+  const fillOpacity = style.fillColor === "transparent" ? 0 : 0.92;
   const label = content.label ?? "";
   return (
-    <div className="relative h-full w-full">
+    <div
+      className="relative h-full w-full"
+      style={{ opacity: style.opacity ?? 1 }}
+      data-locked={style.locked ? "1" : undefined}
+    >
       <svg className="h-full w-full overflow-visible" aria-hidden="true">
         {content.shape === "rectangle" && (
           <rect
@@ -107,10 +137,12 @@ function ShapeBlock({ content, style }: { content: ElementContent; style: Elemen
             y="1%"
             width="98%"
             height="98%"
-            rx={4}
-            fill="none"
+            rx={8}
+            fill={fill}
+            fillOpacity={fillOpacity}
             stroke={stroke}
-            strokeWidth={style.strokeWidth ?? 2}
+            strokeWidth={strokeWidth}
+            strokeDasharray={dashArray}
           />
         )}
         {content.shape === "ellipse" && (
@@ -119,13 +151,34 @@ function ShapeBlock({ content, style }: { content: ElementContent; style: Elemen
             cy="50%"
             rx="48%"
             ry="48%"
-            fill="none"
+            fill={fill}
+            fillOpacity={fillOpacity}
             stroke={stroke}
-            strokeWidth={style.strokeWidth ?? 2}
+            strokeWidth={strokeWidth}
+            strokeDasharray={dashArray}
+          />
+        )}
+        {content.shape === "diamond" && (
+          <polygon
+            points="50%,2% 98%,50% 50%,98% 2%,50%"
+            fill={fill}
+            fillOpacity={fillOpacity}
+            stroke={stroke}
+            strokeWidth={strokeWidth}
+            strokeDasharray={dashArray}
+            strokeLinejoin="round"
           />
         )}
         {content.shape === "line" && (
-          <line x1="0" y1="50%" x2="100%" y2="50%" stroke={stroke} strokeWidth={style.strokeWidth ?? 2} />
+          <line
+            x1="0"
+            y1="50%"
+            x2="100%"
+            y2="50%"
+            stroke={stroke}
+            strokeWidth={strokeWidth}
+            strokeDasharray={dashArray}
+          />
         )}
         {content.shape === "arrow" && (
           <g>
@@ -135,7 +188,8 @@ function ShapeBlock({ content, style }: { content: ElementContent; style: Elemen
               x2="94%"
               y2="50%"
               stroke={stroke}
-              strokeWidth={style.strokeWidth ?? 2}
+              strokeWidth={strokeWidth}
+              strokeDasharray={dashArray}
             />
             <polygon points="100%,50% 92%,46% 92%,54%" fill={stroke} />
           </g>
@@ -177,6 +231,89 @@ export function renderStaticTextRuns(text: string, runs?: ReadonlyArray<TextRun>
   ));
 }
 
+export interface StaticConnectorElement {
+  id: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  content: ElementContent;
+  style: ElementStyle;
+}
+
+/** Renders all bound connectors between elements inside a static/preview page. */
+export function StaticConnectorsLayer({ elements }: { elements: readonly StaticConnectorElement[] }) {
+  const connectors = elements.filter((el) => isBoundConnector(el));
+  if (connectors.length === 0) return null;
+
+  return (
+    <svg
+      className="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
+      style={{ zIndex: 1 }}
+      aria-hidden="true"
+    >
+      {connectors.map((conn) => {
+        if (conn.content.kind !== "shape" || !conn.content.fromId || !conn.content.toId) {
+          return null;
+        }
+        const { fromId, toId } = conn.content;
+        const fromEl = elements.find((item) => item.id === fromId);
+        const toEl = elements.find((item) => item.id === toId);
+        if (!fromEl || !toEl) return null;
+        const curve: ConnectorCurve = conn.content.curve ?? "curved";
+        const geom = computeConnectorEndpoints(fromEl, toEl, {
+          fromAnchor: conn.content.fromAnchor ?? "auto",
+          toAnchor: conn.content.toAnchor ?? "auto",
+          curve,
+        });
+        const stroke = conn.style.color ?? "var(--canvas-ink)";
+        const strokeWidth = conn.style.strokeWidth ?? 2;
+        const dashArray = strokeDashArrayFor(conn.style.strokeStyle, strokeWidth);
+        return (
+          <g key={conn.id} opacity={conn.style.opacity ?? 1}>
+            <path
+              d={geom.path}
+              fill="none"
+              stroke={stroke}
+              strokeWidth={strokeWidth}
+              strokeDasharray={dashArray}
+              strokeLinecap="round"
+            />
+            <polygon
+              points="0,0 -11,-5 -11,5"
+              fill={stroke}
+              transform={`translate(${geom.end.x.toFixed(1)}, ${geom.end.y.toFixed(1)}) rotate(${geom.angleDeg.toFixed(1)})`}
+            />
+            {conn.content.label && (
+              <g transform={`translate(${geom.mid.x.toFixed(1)}, ${geom.mid.y.toFixed(1)})`}>
+                <rect
+                  x={-Math.max(24, conn.content.label.length * 4.2 + 10)}
+                  y={-11}
+                  width={Math.max(48, conn.content.label.length * 8.4 + 20)}
+                  height={22}
+                  rx={11}
+                  fill="var(--canvas-paper)"
+                  stroke="var(--line-strong)"
+                  strokeWidth={1}
+                />
+                <text
+                  textAnchor="middle"
+                  dominantBaseline="central"
+                  fontSize="11"
+                  fontWeight="500"
+                  fill="var(--canvas-ink)"
+                >
+                  {conn.content.label}
+                </text>
+              </g>
+            )}
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
 export function StaticElementBody({
   content,
   style,
@@ -185,10 +322,13 @@ export function StaticElementBody({
   style: ElementStyle;
 }) {
   switch (content.kind) {
-    case "text":
+    case "text": {
+      const hasFill = Boolean(style.fillColor && style.fillColor !== "transparent");
+      const hasBorder = Boolean(style.strokeStyle && style.strokeStyle !== "solid");
       return (
         <div
           lang={content.lang ?? "bn"}
+          data-locked={style.locked ? "1" : undefined}
           className="h-full w-full overflow-visible whitespace-pre-wrap break-words p-1.5 leading-[1.7]"
           style={{
             fontFamily: STATIC_FONT_FAMILIES[style.fontFamily ?? "bn"],
@@ -196,24 +336,37 @@ export function StaticElementBody({
             color: style.color ?? "var(--canvas-ink)",
             textAlign: style.textAlign ?? "left",
             opacity: style.opacity ?? 1,
+            backgroundColor: hasFill ? style.fillColor : undefined,
+            borderRadius: hasFill || hasBorder ? "var(--radius-sm)" : undefined,
+            border: hasBorder
+              ? `1.5px ${style.strokeStyle} ${style.color ?? "var(--line-strong)"}`
+              : undefined,
           }}
         >
           {renderStaticTextRuns(content.text, content.runs)}
         </div>
       );
+    }
 
     case "sticky": {
       const color =
         style.stickyColor && STICKY_COLORS.has(style.stickyColor) ? style.stickyColor : "yellow";
+      const hasCustomFill = Boolean(style.fillColor && style.fillColor !== "transparent");
+      const hasBorder = Boolean(style.strokeStyle && style.strokeStyle !== "solid");
       return (
         <div
           lang={content.lang ?? "bn"}
+          data-locked={style.locked ? "1" : undefined}
           className="h-full w-full overflow-visible rounded-[var(--radius-md)] p-3 leading-[1.7] shadow-paper"
           style={{
-            backgroundColor: `var(--sticky-${color})`,
+            backgroundColor: hasCustomFill ? style.fillColor : `var(--sticky-${color})`,
             color: `var(--sticky-${color}-ink)`,
             fontFamily: STATIC_FONT_FAMILIES[style.fontFamily ?? "bn"],
             fontSize: style.fontSize ?? 14,
+            opacity: style.opacity ?? 1,
+            border: hasBorder
+              ? `1.5px ${style.strokeStyle} ${style.color ?? "var(--line-strong)"}`
+              : undefined,
           }}
         >
           <div className="whitespace-pre-wrap break-words">

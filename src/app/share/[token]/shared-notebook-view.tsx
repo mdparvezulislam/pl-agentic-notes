@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { TemplateRenderer } from "@/components/workspace/template-renderer";
-import { StaticElementBody } from "@/components/workspace/static-page-elements";
+import { StaticConnectorsLayer, StaticElementBody } from "@/components/workspace/static-page-elements";
 import { PAGE_HEIGHT, PAGE_WIDTH } from "@/lib/notebooks/geometry";
 import type { ElementContent, ElementStyle, ElementType } from "@/lib/notebooks/elements";
 
@@ -82,6 +82,7 @@ function PageFrame({
             className="relative overflow-hidden rounded-none border border-line bg-surface shadow-paper sm:rounded-[var(--radius-md)]"
           >
             <TemplateRenderer templateId={page.template} />
+            <StaticConnectorsLayer elements={elements} />
             {elements.map((el) => (
               <div
                 key={el.id}

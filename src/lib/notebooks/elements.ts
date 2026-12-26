@@ -27,10 +27,18 @@ export const StickyColorSchema = z.enum([
   "orange",
 ]);
 
+export const StrokeStyleSchema = z.enum(["solid", "dashed", "dotted"]);
+
+export type StrokeStyle = z.infer<typeof StrokeStyleSchema>;
+
 export const ElementStyleSchema = z.object({
   color: z.string().optional(),
   backgroundColor: z.string().optional(),
+  fillColor: z.string().optional(),
   strokeWidth: z.number().min(0.5).max(64).optional(),
+  strokeStyle: StrokeStyleSchema.optional(),
+  roughness: z.number().min(0).max(2).optional(),
+  locked: z.boolean().optional(),
   opacity: z.number().min(0).max(1).optional(),
   fontFamily: z.enum(["sans", "bn", "hand-bn", "hand-en", "serif-bn", "mono"]).optional(),
   fontSize: z.number().min(10).max(96).optional(),
@@ -72,8 +80,13 @@ export const ElementContentSchema = z.discriminatedUnion("kind", [
   }),
   z.object({
     kind: z.literal("shape"),
-    shape: z.enum(["rectangle", "ellipse", "line", "arrow"]),
+    shape: z.enum(["rectangle", "ellipse", "diamond", "line", "arrow"]),
     label: z.string().optional(),
+    fromId: z.string().optional(),
+    toId: z.string().optional(),
+    fromAnchor: z.enum(["top", "right", "bottom", "left", "auto"]).optional(),
+    toAnchor: z.enum(["top", "right", "bottom", "left", "auto"]).optional(),
+    curve: z.enum(["straight", "curved"]).optional(),
   }),
   z.object({
     kind: z.literal("image"),

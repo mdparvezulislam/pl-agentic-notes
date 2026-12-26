@@ -10,18 +10,15 @@
       "custom_domain": true
     }
   ],
-  "hyperdrive": [
-    {
-      "binding": "HYPERDRIVE",
-      "id": "38ff1c3985eb468e92e97bf968eff95c"
-    }
-  ],
   // ── Hyperdrive (warm Postgres pool) ─────────────────────────────────────
   // workerd cannot reuse TCP sockets across requests, so without this binding
   // every request pays a ~2s TCP+TLS handshake to the remote Postgres.
   // Config: pan-agentic-notebook (created 2026-12-06).
   "hyperdrive": [
-    { "binding": "HYPERDRIVE", "id": "38ff1c3985eb468e92e97bf968eff95c" }
+    {
+      "binding": "HYPERDRIVE",
+      "id": "38ff1c3985eb468e92e97bf968eff95c"
+    }
   ],
   "assets": {
     "not_found_handling": "none",

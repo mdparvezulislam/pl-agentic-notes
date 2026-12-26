@@ -1,10 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { Group, Panel, Separator } from "react-resizable-panels";
 import { toast } from "sonner";
+import { HugeiconsIcon } from "@hugeicons/react";
+import { Cancel01Icon, Search01Icon } from "@hugeicons/core-free-icons";
 import {
   useNotebookDoc,
   type CanvasElement,
@@ -85,6 +87,7 @@ export function NotebookWorkspace({
     setNotebookTitle,
     pages,
     activePageId,
+    setActivePage,
     elementsByPage,
     dirtyUpserts,
     dirtyDeletes,
@@ -99,7 +102,11 @@ export function NotebookWorkspace({
     redo,
     copySelected,
     pasteClipboard,
+    duplicateSelected,
     deleteSelected,
+    toggleGridSnap,
+    toggleZenMode,
+    zenMode,
     aiDrawerOpen,
   } = useNotebookDoc();
 
@@ -108,6 +115,10 @@ export function NotebookWorkspace({
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [voiceOpen, setVoiceOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
+  const [quickFindOpen, setQuickFindOpen] = useState(false);
+  const [quickFindQuery, setQuickFindQuery] = useState("");
+  const [quickFindIndex, setQuickFindIndex] = useState(0);
+  const quickFindInputRef = useRef<HTMLInputElement | null>(null);
 
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -302,6 +313,19 @@ export function NotebookWorkspace({
         return;
       }
 
+      if (mod && key === "k") {
+        event.preventDefault();
+        setQuickFindOpen((prev) => {
+          const next = !prev;
+          if (next) {
+            setQuickFindQuery("");
+            setQuickFindIndex(0);
+          }
+          return next;
+        });
+        return;
+      }
+
       const target = event.target as HTMLElement | null;
       if (
         target &&
@@ -310,6 +334,20 @@ export function NotebookWorkspace({
           target.tagName === "SELECT" ||
           target.isContentEditable)
       ) {
+        return;
+      }
+
+      if (event.altKey && !mod) {
+        if (event.code === "KeyG" || key === "g") {
+          event.preventDefault();
+          toggleGridSnap();
+          return;
+        }
+        if (event.code === "KeyZ" || key === "z") {
+          event.preventDefault();
+          toggleZenMode();
+          return;
+        }
         return;
       }
 
@@ -336,8 +374,7 @@ export function NotebookWorkspace({
       }
       if (mod && key === "d") {
         event.preventDefault();
-        copySelected();
-        pasteClipboard();
+        duplicateSelected();
         return;
       }
       if (mod && key === "a") {
@@ -406,7 +443,19 @@ export function NotebookWorkspace({
       else if (key === "l") setActiveTool("lasso");
       else if (key === "t") setActiveTool("text");
       else if (key === "n") setActiveTool("sticky");
-      else if (key === "s") setActiveTool("shape");
+      else if (key === "r") {
+        useNotebookDoc.getState().setShapeKind("rectangle");
+        setActiveTool("shape");
+      } else if (key === "d") {
+        useNotebookDoc.getState().setShapeKind("diamond");
+        setActiveTool("shape");
+      } else if (key === "o") {
+        useNotebookDoc.getState().setShapeKind("ellipse");
+        setActiveTool("shape");
+      } else if (key === "a") {
+        useNotebookDoc.getState().setShapeKind("arrow");
+        setActiveTool("shape");
+      } else if (key === "s") setActiveTool("shape");
       else if (key === "p") setActiveTool("pen");
       else if (key === "b") setActiveTool("pencil");
       else if (key === "h") setActiveTool("highlighter");
@@ -419,10 +468,72 @@ export function NotebookWorkspace({
     redo,
     copySelected,
     pasteClipboard,
+    duplicateSelected,
     deleteSelected,
+    toggleGridSnap,
+    toggleZenMode,
     setActiveTool,
     setSelectedIds,
   ]);
+
+  interface QuickFindResult {
+    elementId: string;
+    pageId: string;
+    pageNumber: number;
+    kind: "text" | "sticky" | "shape";
+    snippet: string;
+  }
+
+  const quickFindResults = useMemo<QuickFindResult[]>(() => {
+    if (!quickFindOpen) return [];
+    const normalized = quickFindQuery.trim().toLowerCase();
+    const matches: QuickFindResult[] = [];
+
+    for (const page of pages) {
+      const elements = elementsByPage[page.id] ?? [];
+      for (const el of elements) {
+        let searchable = "";
+        let kind: QuickFindResult["kind"] | null = null;
+        if (el.content.kind === "text") {
+          searchable = el.content.text;
+          kind = "text";
+        } else if (el.content.kind === "sticky") {
+          searchable = el.content.text;
+          kind = "sticky";
+        } else if (el.content.kind === "shape") {
+          searchable = el.content.label ?? "";
+          kind = "shape";
+        }
+        if (!kind) continue;
+        const trimmed = searchable.trim();
+        if (!trimmed) continue;
+        if (normalized && !trimmed.toLowerCase().includes(normalized)) continue;
+        matches.push({
+          elementId: el.id,
+          pageId: page.id,
+          pageNumber: page.pageNumber,
+          kind,
+          snippet: trimmed.replace(/\s+/g, " ").slice(0, 120),
+        });
+      }
+    }
+    return matches;
+  }, [quickFindOpen, quickFindQuery, pages, elementsByPage]);
+
+  useEffect(() => {
+    if (!quickFindOpen) return;
+    quickFindInputRef.current?.focus({ preventScroll: true });
+  }, [quickFindOpen]);
+
+  const jumpToQuickFindResult = useCallback(
+    (item: QuickFindResult) => {
+      setActivePage(item.pageId);
+      setActiveTool("select");
+      setSelectedIds([item.elementId]);
+      setQuickFindOpen(false);
+    },
+    [setActivePage, setActiveTool, setSelectedIds],
+  );
 
   async function handleRenameNotebook(title: string) {
     setNotebookTitle(title);
@@ -903,14 +1014,14 @@ export function NotebookWorkspace({
 
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
         <PageSidebar
-          open={sidebarOpen}
+          open={sidebarOpen && !zenMode}
           onClose={() => setSidebarOpen(false)}
           onAddPage={handleAddPage}
           onDeletePage={handleDeletePage}
           onChangeTemplate={handleChangeTemplate}
         />
 
-        {showDesktopSplit ? (
+        {showDesktopSplit && !zenMode ? (
           <Group orientation="horizontal" className="flex min-w-0 flex-1 overflow-hidden">
             <Panel defaultSize="72" minSize="45" maxSize="80" className="flex overflow-hidden">
               <CanvasStage />
@@ -927,10 +1038,115 @@ export function NotebookWorkspace({
         <FloatingDrawingDock />
         {voiceOpen && <VoiceRecorderBar open={voiceOpen} onClose={() => setVoiceOpen(false)} />}
         {shareOpen && <ExportShareModal open={shareOpen} onClose={() => setShareOpen(false)} />}
+
+        {quickFindOpen && (
+          <div
+            className="fixed inset-0 z-[70] flex items-start justify-center bg-black/45 p-4 pt-[12vh]"
+            role="presentation"
+            onPointerDown={(event) => {
+              if (event.target === event.currentTarget) setQuickFindOpen(false);
+            }}
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Quick Find across notebook pages"
+              className="w-full max-w-md overflow-hidden rounded-[var(--radius-lg)] border border-line bg-surface shadow-lift"
+            >
+              <div className="flex items-center gap-2 border-b border-line px-3 py-2.5">
+                <HugeiconsIcon icon={Search01Icon} size={16} className="shrink-0 text-muted" />
+                <input
+                  ref={quickFindInputRef}
+                  type="text"
+                  value={quickFindQuery}
+                  onChange={(event) => {
+                    setQuickFindQuery(event.target.value);
+                    setQuickFindIndex(0);
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "Escape") {
+                      event.preventDefault();
+                      setQuickFindOpen(false);
+                    } else if (event.key === "ArrowDown") {
+                      event.preventDefault();
+                      setQuickFindIndex((prev) =>
+                        quickFindResults.length > 0 ? (prev + 1) % quickFindResults.length : 0,
+                      );
+                    } else if (event.key === "ArrowUp") {
+                      event.preventDefault();
+                      setQuickFindIndex((prev) =>
+                        quickFindResults.length > 0
+                          ? (prev - 1 + quickFindResults.length) % quickFindResults.length
+                          : 0,
+                      );
+                    } else if (event.key === "Enter" && quickFindResults.length > 0) {
+                      event.preventDefault();
+                      const chosen =
+                        quickFindResults[Math.min(quickFindIndex, quickFindResults.length - 1)];
+                      if (chosen) jumpToQuickFindResult(chosen);
+                    }
+                  }}
+                  placeholder="Find text, shapes, or sticky notes…"
+                  aria-label="Search text, shapes, and sticky notes across pages"
+                  className="w-full bg-transparent text-sm text-ink placeholder:text-muted focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setQuickFindOpen(false)}
+                  aria-label="Close Quick Find"
+                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--radius-sm)] text-ink-soft hover:bg-paper-deep"
+                >
+                  <HugeiconsIcon icon={Cancel01Icon} size={15} />
+                </button>
+              </div>
+
+              <div className="max-h-72 overflow-y-auto p-1.5">
+                {quickFindResults.length === 0 ? (
+                  <div className="px-3 py-6 text-center">
+                    <p className="text-xs font-medium text-ink-soft">No matching items</p>
+                    <p lang="bn" className="mt-1 text-[11px] leading-relaxed text-muted">
+                      নোটবুকের কোনো পেজে মিল পাওয়া যায়নি।
+                    </p>
+                  </div>
+                ) : (
+                  <ul role="listbox" aria-label="Search results" className="space-y-0.5">
+                    {quickFindResults.map((item, idx) => {
+                      const active = idx === Math.min(quickFindIndex, quickFindResults.length - 1);
+                      return (
+                        <li key={`${item.pageId}-${item.elementId}`} role="option" aria-selected={active}>
+                          <button
+                            type="button"
+                            onMouseEnter={() => setQuickFindIndex(idx)}
+                            onClick={() => jumpToQuickFindResult(item)}
+                            className={`flex w-full items-center justify-between gap-2 rounded-[var(--radius-sm)] px-2.5 py-2 text-left text-xs transition-colors ${
+                              active ? "bg-accent/15 text-ink" : "text-ink-soft hover:bg-paper-deep"
+                            }`}
+                          >
+                            <span className="min-w-0 flex-1 truncate font-medium text-ink">
+                              {item.snippet}
+                            </span>
+                            <span className="shrink-0 rounded bg-paper-deep px-1.5 py-0.5 text-[10px] font-medium capitalize text-muted">
+                              {item.kind} · P{item.pageNumber}
+                            </span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+
+              <div className="flex items-center justify-between border-t border-line px-3 py-1.5 text-[11px] text-muted">
+                <span lang="bn">সব পেজের টেক্সট, শেপ ও স্টিকি নোট খুঁজুন</span>
+                <span>↑↓ · Enter · Esc</span>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Phones/tablets: the AI panel is a full-width overlay, not a split pane. */}
-      {drawerVisible && !isDesktop && (
+      {drawerVisible && !isDesktop && !zenMode && (
         <div
           className="fixed inset-x-0 bottom-0 top-[calc(3rem+env(safe-area-inset-top))] z-40 flex border-t border-line bg-surface md:hidden"
           role="dialog"

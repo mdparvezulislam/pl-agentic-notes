@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { TemplateRenderer } from "@/components/workspace/template-renderer";
-import { StaticElementBody } from "@/components/workspace/static-page-elements";
+import { StaticConnectorsLayer, StaticElementBody } from "@/components/workspace/static-page-elements";
 import { PAGE_HEIGHT, PAGE_WIDTH } from "@/lib/notebooks/geometry";
 import type { CanvasElement, NotebookPageModel } from "@/store/use-notebook-doc";
 
@@ -59,6 +59,7 @@ export function PrintableNotebook({
             className="print-a4-page canvas-ink relative overflow-hidden"
           >
             <TemplateRenderer templateId={page.template} />
+            <StaticConnectorsLayer elements={pageElements} />
             {pageElements.map((el) => (
               <div
                 key={el.id}

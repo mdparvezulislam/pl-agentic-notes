@@ -46,7 +46,7 @@ export type ActiveTool =
   | "sticky"
   | "shape";
 
-export type ShapeKind = "rectangle" | "ellipse" | "line" | "arrow";
+export type ShapeKind = "rectangle" | "ellipse" | "diamond" | "line" | "arrow";
 export type EraserMode = "stroke" | "pixel";
 export type DockPosition = "bottom" | "left" | "right";
 export type StickyColorName = "yellow" | "pink" | "blue" | "green" | "purple" | "orange";
@@ -178,6 +178,8 @@ interface NotebookDocState {
   dockPosition: DockPosition;
   zoom: number;
   zoomMode: "fit" | "manual";
+  gridSnap: boolean;
+  zenMode: boolean;
 
   toolSettings: NotebookToolSettings;
   /** Last `--canvas-ink` value applied, so theme switches only re-tint defaults. */
@@ -216,6 +218,8 @@ interface NotebookDocState {
   setZoom: (zoom: number) => void;
   setAutoFitZoom: (zoom: number) => void;
   setZoomModeFit: () => void;
+  toggleGridSnap: () => void;
+  toggleZenMode: () => void;
   updateToolSetting: (tool: DrawingToolKey, patch: Partial<DrawingToolConfig>) => void;
   updateTextSetting: (patch: Partial<TextToolConfig>) => void;
   setEraserWidth: (width: number) => void;
@@ -227,6 +231,14 @@ interface NotebookDocState {
   addElement: (el: CanvasElement) => void;
   addElementsBatch: (els: CanvasElement[]) => void;
   updateElement: (id: string, patch: Partial<CanvasElement>, recordHistory?: boolean) => void;
+  updateElementsBatch: (
+    updates: Array<{ id: string; patch: Partial<CanvasElement> }>,
+    recordHistory?: boolean,
+  ) => void;
+  bringForward: (id: string) => void;
+  sendBackward: (id: string) => void;
+  toggleLock: (id: string) => void;
+  duplicateSelected: () => void;
   commitHistorySnapshot: () => void;
   deleteSelected: () => void;
   deleteElementById: (pageId: string, id: string) => void;
@@ -292,6 +304,8 @@ export const useNotebookDoc = create<NotebookDocState>()(
     dockPosition: "bottom",
     zoom: 1,
     zoomMode: "fit",
+    gridSnap: false,
+    zenMode: false,
 
     toolSettings: {
       pen: { color: "#1B1712", strokeWidth: 3, opacity: 1 },
@@ -422,6 +436,16 @@ export const useNotebookDoc = create<NotebookDocState>()(
     setZoomModeFit: () =>
       set((state) => {
         state.zoomMode = "fit";
+      }),
+
+    toggleGridSnap: () =>
+      set((state) => {
+        state.gridSnap = !state.gridSnap;
+      }),
+
+    toggleZenMode: () =>
+      set((state) => {
+        state.zenMode = !state.zenMode;
       }),
 
     updateToolSetting: (tool, patch) =>
@@ -555,6 +579,216 @@ export const useNotebookDoc = create<NotebookDocState>()(
         }
       }),
 
+    updateElementsBatch: (updates, recordHistory = false) =>
+      set((state) => {
+        if (updates.length === 0) return;
+        if (recordHistory) {
+          state.past.push({
+            elementsByPage: clonePlain(state.elementsByPage),
+            selectedIds: [...state.selectedIds],
+          });
+          if (state.past.length > MAX_HISTORY) state.past.shift();
+          state.future = [];
+        }
+
+        let changed = false;
+        for (const { id, patch } of updates) {
+          for (const [pageId, list] of Object.entries(state.elementsByPage)) {
+            const idx = list.findIndex((e) => e.id === id);
+            if (idx !== -1) {
+              const updated = { ...list[idx], ...patch };
+              list[idx] = updated;
+              if (!state.dirtyUpserts[pageId]) state.dirtyUpserts[pageId] = {};
+              state.dirtyUpserts[pageId][id] = updated;
+              changed = true;
+              break;
+            }
+          }
+        }
+        if (changed) state.saveStatus = "idle";
+      }),
+
+    bringForward: (id) =>
+      set((state) => {
+        for (const [pageId, list] of Object.entries(state.elementsByPage)) {
+          const exists = list.some((e) => e.id === id);
+          if (!exists) continue;
+          const ordered = list
+            .map((el, idx) => ({ el, idx }))
+            .sort((a, b) => a.el.zIndex - b.el.zIndex || a.idx - b.idx);
+          const pos = ordered.findIndex((entry) => entry.el.id === id);
+          if (pos === -1 || pos === ordered.length - 1) return;
+
+          state.past.push({
+            elementsByPage: clonePlain(state.elementsByPage),
+            selectedIds: [...state.selectedIds],
+          });
+          if (state.past.length > MAX_HISTORY) state.past.shift();
+          state.future = [];
+
+          if (!state.dirtyUpserts[pageId]) state.dirtyUpserts[pageId] = {};
+          const currentEntry = ordered[pos];
+          const nextEntry = ordered[pos + 1];
+
+          if (currentEntry.el.zIndex === nextEntry.el.zIndex) {
+            const originalZ = new Map(ordered.map((entry) => [entry.el.id, entry.el.zIndex]));
+            ordered.forEach((entry, index) => {
+              entry.el.zIndex = index + 1;
+            });
+            const tmp = currentEntry.el.zIndex;
+            currentEntry.el.zIndex = nextEntry.el.zIndex;
+            nextEntry.el.zIndex = tmp;
+            for (const entry of ordered) {
+              if (originalZ.get(entry.el.id) !== entry.el.zIndex) {
+                state.dirtyUpserts[pageId][entry.el.id] = entry.el;
+              }
+            }
+          } else {
+            const tmp = currentEntry.el.zIndex;
+            currentEntry.el.zIndex = nextEntry.el.zIndex;
+            nextEntry.el.zIndex = tmp;
+            state.dirtyUpserts[pageId][currentEntry.el.id] = currentEntry.el;
+            state.dirtyUpserts[pageId][nextEntry.el.id] = nextEntry.el;
+          }
+
+          state.saveStatus = "idle";
+          return;
+        }
+      }),
+
+    sendBackward: (id) =>
+      set((state) => {
+        for (const [pageId, list] of Object.entries(state.elementsByPage)) {
+          const exists = list.some((e) => e.id === id);
+          if (!exists) continue;
+          const ordered = list
+            .map((el, idx) => ({ el, idx }))
+            .sort((a, b) => a.el.zIndex - b.el.zIndex || a.idx - b.idx);
+          const pos = ordered.findIndex((entry) => entry.el.id === id);
+          if (pos <= 0) return;
+
+          state.past.push({
+            elementsByPage: clonePlain(state.elementsByPage),
+            selectedIds: [...state.selectedIds],
+          });
+          if (state.past.length > MAX_HISTORY) state.past.shift();
+          state.future = [];
+
+          if (!state.dirtyUpserts[pageId]) state.dirtyUpserts[pageId] = {};
+          const currentEntry = ordered[pos];
+          const prevEntry = ordered[pos - 1];
+
+          if (currentEntry.el.zIndex === prevEntry.el.zIndex) {
+            const originalZ = new Map(ordered.map((entry) => [entry.el.id, entry.el.zIndex]));
+            ordered.forEach((entry, index) => {
+              entry.el.zIndex = index + 1;
+            });
+            const tmp = currentEntry.el.zIndex;
+            currentEntry.el.zIndex = prevEntry.el.zIndex;
+            prevEntry.el.zIndex = tmp;
+            for (const entry of ordered) {
+              if (originalZ.get(entry.el.id) !== entry.el.zIndex) {
+                state.dirtyUpserts[pageId][entry.el.id] = entry.el;
+              }
+            }
+          } else {
+            const tmp = currentEntry.el.zIndex;
+            currentEntry.el.zIndex = prevEntry.el.zIndex;
+            prevEntry.el.zIndex = tmp;
+            state.dirtyUpserts[pageId][currentEntry.el.id] = currentEntry.el;
+            state.dirtyUpserts[pageId][prevEntry.el.id] = prevEntry.el;
+          }
+
+          state.saveStatus = "idle";
+          return;
+        }
+      }),
+
+    toggleLock: (id) =>
+      set((state) => {
+        for (const [pageId, list] of Object.entries(state.elementsByPage)) {
+          const idx = list.findIndex((e) => e.id === id);
+          if (idx === -1) continue;
+
+          state.past.push({
+            elementsByPage: clonePlain(state.elementsByPage),
+            selectedIds: [...state.selectedIds],
+          });
+          if (state.past.length > MAX_HISTORY) state.past.shift();
+          state.future = [];
+
+          const updated: CanvasElement = {
+            ...list[idx],
+            style: {
+              ...list[idx].style,
+              locked: !list[idx].style.locked,
+            },
+          };
+          list[idx] = updated;
+          if (!state.dirtyUpserts[pageId]) state.dirtyUpserts[pageId] = {};
+          state.dirtyUpserts[pageId][id] = updated;
+          state.saveStatus = "idle";
+          return;
+        }
+      }),
+
+    duplicateSelected: () =>
+      set((state) => {
+        const pageId = state.activePageId;
+        if (!pageId || state.selectedIds.length === 0) return;
+        const list = state.elementsByPage[pageId] ?? [];
+        const sel = new Set(state.selectedIds);
+        const targets = list.filter((e) => sel.has(e.id));
+        if (targets.length === 0) return;
+
+        state.past.push({
+          elementsByPage: clonePlain(state.elementsByPage),
+          selectedIds: [...state.selectedIds],
+        });
+        if (state.past.length > MAX_HISTORY) state.past.shift();
+        state.future = [];
+
+        if (!state.dirtyUpserts[pageId]) state.dirtyUpserts[pageId] = {};
+        if (!state.knownIds[pageId]) state.knownIds[pageId] = [];
+
+        const idMap = new Map<string, string>();
+        for (const item of targets) {
+          idMap.set(item.id, crypto.randomUUID());
+        }
+
+        let maxZ = list.reduce((max, el) => Math.max(max, el.zIndex), 0);
+        const duplicatedIds: string[] = [];
+
+        for (const item of targets) {
+          const newId = idMap.get(item.id) ?? crypto.randomUUID();
+          const cloned = clonePlain(item);
+          if (cloned.content.kind === "shape" && cloned.content.shape === "arrow") {
+            if (cloned.content.fromId && idMap.has(cloned.content.fromId)) {
+              cloned.content.fromId = idMap.get(cloned.content.fromId);
+            }
+            if (cloned.content.toId && idMap.has(cloned.content.toId)) {
+              cloned.content.toId = idMap.get(cloned.content.toId);
+            }
+          }
+          maxZ += 1;
+          const duplicate: CanvasElement = {
+            ...cloned,
+            id: newId,
+            pageId,
+            x: item.x + 24,
+            y: item.y + 24,
+            zIndex: maxZ,
+          };
+          list.push(duplicate);
+          state.knownIds[pageId].push(newId);
+          state.dirtyUpserts[pageId][newId] = duplicate;
+          duplicatedIds.push(newId);
+        }
+
+        state.selectedIds = duplicatedIds;
+        state.saveStatus = "idle";
+      }),
+
     deleteElementById: (pageId, id) =>
       set((state) => {
         const list = state.elementsByPage[pageId];
@@ -569,14 +803,29 @@ export const useNotebookDoc = create<NotebookDocState>()(
         if (state.past.length > MAX_HISTORY) state.past.shift();
         state.future = [];
 
-        state.elementsByPage[pageId] = list.filter((e) => e.id !== id);
-        if (state.knownIds[pageId]) {
-          state.knownIds[pageId] = state.knownIds[pageId].filter((x) => x !== id);
+        const delSet = new Set([id]);
+        for (const candidate of list) {
+          if (
+            candidate.content.kind === "shape" &&
+            candidate.content.shape === "arrow" &&
+            (candidate.content.fromId === id || candidate.content.toId === id)
+          ) {
+            delSet.add(candidate.id);
+          }
         }
-        if (state.dirtyUpserts[pageId]) delete state.dirtyUpserts[pageId][id];
+
+        state.elementsByPage[pageId] = list.filter((e) => !delSet.has(e.id));
+        if (state.knownIds[pageId]) {
+          state.knownIds[pageId] = state.knownIds[pageId].filter((x) => !delSet.has(x));
+        }
         if (!state.dirtyDeletes[pageId]) state.dirtyDeletes[pageId] = [];
-        if (!state.dirtyDeletes[pageId].includes(id)) state.dirtyDeletes[pageId].push(id);
-        state.selectedIds = state.selectedIds.filter((s) => s !== id);
+        for (const delId of delSet) {
+          if (state.dirtyUpserts[pageId]) delete state.dirtyUpserts[pageId][delId];
+          if (!state.dirtyDeletes[pageId].includes(delId)) {
+            state.dirtyDeletes[pageId].push(delId);
+          }
+        }
+        state.selectedIds = state.selectedIds.filter((s) => !delSet.has(s));
         state.saveStatus = "idle";
       }),
 
@@ -591,17 +840,26 @@ export const useNotebookDoc = create<NotebookDocState>()(
         if (state.past.length > MAX_HISTORY) state.past.shift();
         state.future = [];
 
+        const list = state.elementsByPage[activePageId] ?? [];
         const delSet = new Set(state.selectedIds);
-        state.elementsByPage[activePageId] = (state.elementsByPage[activePageId] ?? []).filter(
-          (e) => !delSet.has(e.id),
-        );
+        for (const candidate of list) {
+          if (
+            candidate.content.kind === "shape" &&
+            candidate.content.shape === "arrow" &&
+            ((candidate.content.fromId && delSet.has(candidate.content.fromId)) ||
+              (candidate.content.toId && delSet.has(candidate.content.toId)))
+          ) {
+            delSet.add(candidate.id);
+          }
+        }
+        state.elementsByPage[activePageId] = list.filter((e) => !delSet.has(e.id));
         if (!state.dirtyDeletes[activePageId]) state.dirtyDeletes[activePageId] = [];
         if (state.knownIds[activePageId]) {
           state.knownIds[activePageId] = state.knownIds[activePageId].filter(
             (x) => !delSet.has(x),
           );
         }
-        for (const id of state.selectedIds) {
+        for (const id of delSet) {
           if (state.dirtyUpserts[activePageId]) delete state.dirtyUpserts[activePageId][id];
           if (!state.dirtyDeletes[activePageId].includes(id)) {
             state.dirtyDeletes[activePageId].push(id);
