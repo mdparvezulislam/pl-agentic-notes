@@ -31,10 +31,21 @@ export const StrokeStyleSchema = z.enum(["solid", "dashed", "dotted"]);
 
 export type StrokeStyle = z.infer<typeof StrokeStyleSchema>;
 
+export const FillStyleSchema = z.enum(["solid", "hachure", "cross-hatch"]);
+export type FillStyle = z.infer<typeof FillStyleSchema>;
+
+export const EdgeStyleSchema = z.enum(["sharp", "round"]);
+export type EdgeStyle = z.infer<typeof EdgeStyleSchema>;
+
+export const ArrowheadSchema = z.enum(["none", "arrow", "triangle", "dot", "bar"]);
+export type Arrowhead = z.infer<typeof ArrowheadSchema>;
+
 export const ElementStyleSchema = z.object({
   color: z.string().optional(),
   backgroundColor: z.string().optional(),
   fillColor: z.string().optional(),
+  fillStyle: FillStyleSchema.optional(),
+  edgeStyle: EdgeStyleSchema.optional(),
   strokeWidth: z.number().min(0.5).max(64).optional(),
   strokeStyle: StrokeStyleSchema.optional(),
   roughness: z.number().min(0).max(2).optional(),
@@ -86,7 +97,9 @@ export const ElementContentSchema = z.discriminatedUnion("kind", [
     toId: z.string().optional(),
     fromAnchor: z.enum(["top", "right", "bottom", "left", "auto"]).optional(),
     toAnchor: z.enum(["top", "right", "bottom", "left", "auto"]).optional(),
-    curve: z.enum(["straight", "curved"]).optional(),
+    curve: z.enum(["straight", "curved", "elbow"]).optional(),
+    startArrowhead: ArrowheadSchema.optional(),
+    endArrowhead: ArrowheadSchema.optional(),
   }),
   z.object({
     kind: z.literal("image"),

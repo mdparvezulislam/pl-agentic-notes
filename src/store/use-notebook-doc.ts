@@ -162,6 +162,17 @@ interface HistorySnapshot {
 
 const MAX_HISTORY = 50;
 
+export type AlignDirection = "left" | "center-h" | "right" | "top" | "center-v" | "bottom";
+
+export interface ShapeDefaultsConfig {
+  fillColor: string;
+  fillStyle: "solid" | "hachure" | "cross-hatch";
+  edgeStyle: "sharp" | "round";
+  strokeStyle: "solid" | "dashed" | "dotted";
+  roughness: number;
+  curve: "straight" | "curved" | "elbow";
+}
+
 interface NotebookDocState {
   notebookId: string;
   notebookTitle: string;
@@ -180,6 +191,8 @@ interface NotebookDocState {
   zoomMode: "fit" | "manual";
   gridSnap: boolean;
   zenMode: boolean;
+  toolLocked: boolean;
+  shapeDefaults: ShapeDefaultsConfig;
 
   toolSettings: NotebookToolSettings;
   /** Last `--canvas-ink` value applied, so theme switches only re-tint defaults. */
@@ -220,6 +233,8 @@ interface NotebookDocState {
   setZoomModeFit: () => void;
   toggleGridSnap: () => void;
   toggleZenMode: () => void;
+  toggleToolLocked: () => void;
+  updateShapeDefaults: (patch: Partial<ShapeDefaultsConfig>) => void;
   updateToolSetting: (tool: DrawingToolKey, patch: Partial<DrawingToolConfig>) => void;
   updateTextSetting: (patch: Partial<TextToolConfig>) => void;
   setEraserWidth: (width: number) => void;
@@ -237,6 +252,9 @@ interface NotebookDocState {
   ) => void;
   bringForward: (id: string) => void;
   sendBackward: (id: string) => void;
+  bringToFront: (id: string) => void;
+  sendToBack: (id: string) => void;
+  alignSelected: (direction: AlignDirection) => void;
   toggleLock: (id: string) => void;
   duplicateSelected: () => void;
   commitHistorySnapshot: () => void;
@@ -306,6 +324,15 @@ export const useNotebookDoc = create<NotebookDocState>()(
     zoomMode: "fit",
     gridSnap: false,
     zenMode: false,
+    toolLocked: false,
+    shapeDefaults: {
+      fillColor: "transparent",
+      fillStyle: "hachure",
+      edgeStyle: "round",
+      strokeStyle: "solid",
+      roughness: 1,
+      curve: "curved",
+    },
 
     toolSettings: {
       pen: { color: "#1B1712", strokeWidth: 3, opacity: 1 },
@@ -446,6 +473,16 @@ export const useNotebookDoc = create<NotebookDocState>()(
     toggleZenMode: () =>
       set((state) => {
         state.zenMode = !state.zenMode;
+      }),
+
+    toggleToolLocked: () =>
+      set((state) => {
+        state.toolLocked = !state.toolLocked;
+      }),
+
+    updateShapeDefaults: (patch) =>
+      set((state) => {
+        Object.assign(state.shapeDefaults, patch);
       }),
 
     updateToolSetting: (tool, patch) =>
@@ -702,6 +739,81 @@ export const useNotebookDoc = create<NotebookDocState>()(
           state.saveStatus = "idle";
           return;
         }
+      }),
+
+    bringToFront: (id) =>
+      set((state) => {
+        for (const [pageId, list] of Object.entries(state.elementsByPage)) {
+          const target = list.find((e) => e.id === id);
+          if (!target) continue;
+          const maxZ = list.reduce((m, e) => Math.max(m, e.zIndex), 0);
+          if (target.zIndex > maxZ) return;
+          state.past.push({
+            elementsByPage: clonePlain(state.elementsByPage),
+            selectedIds: [...state.selectedIds],
+          });
+          if (state.past.length > MAX_HISTORY) state.past.shift();
+          state.future = [];
+          target.zIndex = maxZ + 1;
+          if (!state.dirtyUpserts[pageId]) state.dirtyUpserts[pageId] = {};
+          state.dirtyUpserts[pageId][id] = target;
+          state.saveStatus = "idle";
+          return;
+        }
+      }),
+
+    sendToBack: (id) =>
+      set((state) => {
+        for (const [pageId, list] of Object.entries(state.elementsByPage)) {
+          const target = list.find((e) => e.id === id);
+          if (!target) continue;
+          const minZ = list.reduce((m, e) => Math.min(m, e.zIndex), 1);
+          state.past.push({
+            elementsByPage: clonePlain(state.elementsByPage),
+            selectedIds: [...state.selectedIds],
+          });
+          if (state.past.length > MAX_HISTORY) state.past.shift();
+          state.future = [];
+          target.zIndex = Math.max(0, minZ - 1);
+          if (!state.dirtyUpserts[pageId]) state.dirtyUpserts[pageId] = {};
+          state.dirtyUpserts[pageId][id] = target;
+          state.saveStatus = "idle";
+          return;
+        }
+      }),
+
+    alignSelected: (direction) =>
+      set((state) => {
+        const pageId = state.activePageId;
+        const list = state.elementsByPage[pageId] ?? [];
+        const sel = list.filter((e) => state.selectedIds.includes(e.id) && !e.style.locked);
+        if (sel.length < 2) return;
+
+        state.past.push({
+          elementsByPage: clonePlain(state.elementsByPage),
+          selectedIds: [...state.selectedIds],
+        });
+        if (state.past.length > MAX_HISTORY) state.past.shift();
+        state.future = [];
+
+        const minX = Math.min(...sel.map((e) => e.x));
+        const maxX = Math.max(...sel.map((e) => e.x + e.width));
+        const minY = Math.min(...sel.map((e) => e.y));
+        const maxY = Math.max(...sel.map((e) => e.y + e.height));
+        const midX = (minX + maxX) / 2;
+        const midY = (minY + maxY) / 2;
+
+        if (!state.dirtyUpserts[pageId]) state.dirtyUpserts[pageId] = {};
+        for (const el of sel) {
+          if (direction === "left") el.x = minX;
+          else if (direction === "center-h") el.x = Math.round(midX - el.width / 2);
+          else if (direction === "right") el.x = maxX - el.width;
+          else if (direction === "top") el.y = minY;
+          else if (direction === "center-v") el.y = Math.round(midY - el.height / 2);
+          else if (direction === "bottom") el.y = maxY - el.height;
+          state.dirtyUpserts[pageId][el.id] = el;
+        }
+        state.saveStatus = "idle";
       }),
 
     toggleLock: (id) =>

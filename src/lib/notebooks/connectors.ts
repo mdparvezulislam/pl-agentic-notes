@@ -2,7 +2,7 @@ import { PAGE_HEIGHT, PAGE_WIDTH, type Point2D } from "@/lib/notebooks/geometry"
 
 export type ConnectorAnchor = "top" | "right" | "bottom" | "left";
 export type ConnectorAnchorSetting = ConnectorAnchor | "auto";
-export type ConnectorCurve = "straight" | "curved";
+export type ConnectorCurve = "straight" | "curved" | "elbow";
 
 export interface BoxRect {
   id: string;
@@ -20,6 +20,7 @@ export interface ConnectorEndpoints {
   mid: Point2D;
   path: string;
   angleDeg: number;
+  startAngleDeg: number;
 }
 
 const ALL_ANCHORS: readonly ConnectorAnchor[] = ["top", "right", "bottom", "left"];
@@ -150,22 +151,66 @@ export function nearestAnchorToPoint(
   return { anchor: bestAnchor, point: bestPoint, distance: bestDist };
 }
 
-/** Builds straight or smooth cubic Bezier path data between two anchor points. */
+/** Builds straight, smooth cubic Bezier, or 90-degree elbow path data between two anchor points. */
 export function buildConnectorPath(
   start: Point2D,
   end: Point2D,
   fromAnchor: ConnectorAnchor,
   toAnchor: ConnectorAnchor,
   curve: ConnectorCurve = "curved",
-): { path: string; mid: Point2D; angleDeg: number } {
+): { path: string; mid: Point2D; angleDeg: number; startAngleDeg: number } {
   if (curve === "straight") {
     const mid = { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 };
     const angleDeg = (Math.atan2(end.y - start.y, end.x - start.x) * 180) / Math.PI;
+    const startAngleDeg = angleDeg + 180;
     return {
       path: `M ${start.x.toFixed(1)} ${start.y.toFixed(1)} L ${end.x.toFixed(1)} ${end.y.toFixed(1)}`,
       mid,
       angleDeg,
+      startAngleDeg,
     };
+  }
+
+  if (curve === "elbow") {
+    const fn = ANCHOR_NORMAL[fromAnchor];
+    const tn = ANCHOR_NORMAL[toAnchor];
+    const horizontalStart = fromAnchor === "left" || fromAnchor === "right";
+    const horizontalEnd = toAnchor === "left" || toAnchor === "right";
+    let pts: Point2D[];
+    if (horizontalStart && horizontalEnd) {
+      const mx = (start.x + end.x) / 2;
+      pts = [start, { x: mx, y: start.y }, { x: mx, y: end.y }, end];
+    } else if (!horizontalStart && !horizontalEnd) {
+      const my = (start.y + end.y) / 2;
+      pts = [start, { x: start.x, y: my }, { x: end.x, y: my }, end];
+    } else if (horizontalStart) {
+      pts = [start, { x: end.x, y: start.y }, end];
+    } else {
+      pts = [start, { x: start.x, y: end.y }, end];
+    }
+
+    const path = pts
+      .map((p, i) => `${i === 0 ? "M" : "L"} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
+      .join(" ");
+    const midIdx = Math.floor(pts.length / 2);
+    const pA = pts[midIdx - 1];
+    const pB = pts[midIdx];
+    const mid = { x: (pA.x + pB.x) / 2, y: (pA.y + pB.y) / 2 };
+    const lastPrev = pts[pts.length - 2];
+    const dxEnd = end.x - lastPrev.x;
+    const dyEnd = end.y - lastPrev.y;
+    const angleDeg =
+      Math.hypot(dxEnd, dyEnd) > 0.5
+        ? (Math.atan2(dyEnd, dxEnd) * 180) / Math.PI
+        : (Math.atan2(-tn.y, -tn.x) * 180) / Math.PI;
+    const firstNext = pts[1];
+    const dxStart = start.x - firstNext.x;
+    const dyStart = start.y - firstNext.y;
+    const startAngleDeg =
+      Math.hypot(dxStart, dyStart) > 0.5
+        ? (Math.atan2(dyStart, dxStart) * 180) / Math.PI
+        : (Math.atan2(-fn.y, -fn.x) * 180) / Math.PI;
+    return { path, mid, angleDeg, startAngleDeg };
   }
 
   const dist = Math.hypot(end.x - start.x, end.y - start.y);
@@ -190,8 +235,15 @@ export function buildConnectorPath(
       ? (Math.atan2(ty, tx) * 180) / Math.PI
       : (Math.atan2(end.y - start.y, end.x - start.x) * 180) / Math.PI;
 
+  const stx = start.x - c1.x;
+  const sty = start.y - c1.y;
+  const startAngleDeg =
+    Math.hypot(stx, sty) > 0.5
+      ? (Math.atan2(sty, stx) * 180) / Math.PI
+      : angleDeg + 180;
+
   const path = `M ${start.x.toFixed(1)} ${start.y.toFixed(1)} C ${c1.x.toFixed(1)} ${c1.y.toFixed(1)}, ${c2.x.toFixed(1)} ${c2.y.toFixed(1)}, ${end.x.toFixed(1)} ${end.y.toFixed(1)}`;
-  return { path, mid, angleDeg };
+  return { path, mid, angleDeg, startAngleDeg };
 }
 
 /** Computes full geometry for a bound arrow connecting two elements. */
@@ -212,14 +264,14 @@ export function computeConnectorEndpoints(
   );
   const start = getAnchorPoint(from, fromAnchor);
   const end = getAnchorPoint(to, toAnchor);
-  const { path, mid, angleDeg } = buildConnectorPath(
+  const { path, mid, angleDeg, startAngleDeg } = buildConnectorPath(
     start,
     end,
     fromAnchor,
     toAnchor,
     options?.curve ?? "curved",
   );
-  return { fromAnchor, toAnchor, start, end, mid, path, angleDeg };
+  return { fromAnchor, toAnchor, start, end, mid, path, angleDeg, startAngleDeg };
 }
 
 /**
