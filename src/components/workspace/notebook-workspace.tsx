@@ -17,6 +17,7 @@ import { WorkspaceHeader } from "@/components/workspace/workspace-header";
 import { PageSidebar } from "@/components/workspace/page-sidebar";
 import { CanvasStage } from "@/components/workspace/canvas-stage";
 import { FloatingDrawingDock } from "@/components/workspace/floating-drawing-dock";
+import { PropertiesPanel } from "@/components/workspace/properties-panel";
 
 const AiAgentDrawer = dynamic(
   () => import("@/components/workspace/ai-agent-drawer").then((m) => m.AiAgentDrawer),
@@ -112,7 +113,7 @@ export function NotebookWorkspace({
 
   useToolSettingsPersistence(initialToolSettings);
 
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [voiceOpen, setVoiceOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [quickFindOpen, setQuickFindOpen] = useState(false);
@@ -135,9 +136,9 @@ export function NotebookWorkspace({
     });
   }, [hydrate, notebookId, notebookTitle, initialPages, initialElements]);
 
-  // Sidebar starts collapsed on phones so the canvas is never squeezed, and open on desktop.
+  // Keep Pages sidebar collapsed by default for a clean Excalidraw-style canvas.
   useEffect(() => {
-    setSidebarOpen(isDesktop);
+    if (!isDesktop) setSidebarOpen(false);
   }, [isDesktop]);
 
   const flushDirty = useCallback(async () => {
@@ -438,10 +439,19 @@ export function NotebookWorkspace({
         return;
       }
 
+      if (event.shiftKey && key === "x") {
+        event.preventDefault();
+        useNotebookDoc.getState().toggleAutoShape();
+        return;
+      }
+
       if (key === "v") setActiveTool("select");
+      else if (key === "q") useNotebookDoc.getState().toggleToolLocked();
       else if (key === "g") setActiveTool("hand");
-      else if (key === "l") setActiveTool("lasso");
-      else if (key === "t") setActiveTool("text");
+      else if (key === "l") {
+        useNotebookDoc.getState().setShapeKind("line");
+        setActiveTool("shape");
+      } else if (key === "t") setActiveTool("text");
       else if (key === "n") setActiveTool("sticky");
       else if (key === "r") {
         useNotebookDoc.getState().setShapeKind("rectangle");
@@ -1023,8 +1033,10 @@ export function NotebookWorkspace({
 
         {showDesktopSplit && !zenMode ? (
           <Group orientation="horizontal" className="flex min-w-0 flex-1 overflow-hidden">
-            <Panel defaultSize="72" minSize="45" maxSize="80" className="flex overflow-hidden">
+            <Panel defaultSize="72" minSize="45" maxSize="80" className="relative flex overflow-hidden">
               <CanvasStage />
+              <PropertiesPanel />
+              <FloatingDrawingDock />
             </Panel>
             <Separator className="w-1.5 cursor-col-resize bg-line transition-colors hover:bg-ai" />
             <Panel defaultSize="28" minSize="20" maxSize="55" className="flex overflow-hidden">
@@ -1032,10 +1044,13 @@ export function NotebookWorkspace({
             </Panel>
           </Group>
         ) : (
-          <CanvasStage />
+          <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
+            <CanvasStage />
+            <PropertiesPanel />
+            <FloatingDrawingDock />
+          </div>
         )}
 
-        <FloatingDrawingDock />
         {voiceOpen && <VoiceRecorderBar open={voiceOpen} onClose={() => setVoiceOpen(false)} />}
         {shareOpen && <ExportShareModal open={shareOpen} onClose={() => setShareOpen(false)} />}
 

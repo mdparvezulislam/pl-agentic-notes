@@ -81,25 +81,45 @@ export async function POST(
         .where(eq(pageElements.pageId, input.duplicateFromPageId));
 
       if (sourceEls.length > 0) {
+        const idMap = new Map<string, string>(
+          sourceEls.map((el) => [el.id, crypto.randomUUID()]),
+        );
         copiedElements = await db
           .insert(pageElements)
           .values(
-            sourceEls.map((el) => ({
-              id: crypto.randomUUID(),
-              pageId: newPageId,
-              // The copier owns the new rows, whoever drew the originals.
-              userId: user.id,
-              type: el.type,
-              x: el.x,
-              y: el.y,
-              width: el.width,
-              height: el.height,
-              rotation: el.rotation,
-              zIndex: el.zIndex,
-              content: el.content,
-              style: el.style,
-              createdBy: el.createdBy,
-            })),
+            sourceEls.map((el) => {
+              let nextContent = el.content;
+              if (
+                nextContent.kind === "shape" &&
+                (nextContent.fromId || nextContent.toId)
+              ) {
+                nextContent = {
+                  ...nextContent,
+                  fromId: nextContent.fromId
+                    ? (idMap.get(nextContent.fromId) ?? nextContent.fromId)
+                    : undefined,
+                  toId: nextContent.toId
+                    ? (idMap.get(nextContent.toId) ?? nextContent.toId)
+                    : undefined,
+                };
+              }
+              return {
+                id: idMap.get(el.id) ?? crypto.randomUUID(),
+                pageId: newPageId,
+                // The copier owns the new rows, whoever drew the originals.
+                userId: user.id,
+                type: el.type,
+                x: el.x,
+                y: el.y,
+                width: el.width,
+                height: el.height,
+                rotation: el.rotation,
+                zIndex: el.zIndex,
+                content: nextContent,
+                style: el.style,
+                createdBy: el.createdBy,
+              };
+            }),
           )
           .returning();
       }

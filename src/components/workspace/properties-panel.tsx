@@ -73,6 +73,8 @@ export function PropertiesPanel() {
     activeTool,
     shapeKind,
     zenMode,
+    autoShape,
+    toggleAutoShape,
     stickyColor,
     setStickyColor,
     toolSettings,
@@ -239,7 +241,7 @@ export function PropertiesPanel() {
       aria-label="Properties inspector"
       data-editor-chrome="1"
       onPointerDown={(event) => event.stopPropagation()}
-      className="fixed left-3 top-[4.5rem] z-20 hidden max-h-[calc(100vh-8.5rem)] w-[204px] flex-col gap-3 overflow-y-auto rounded-[var(--radius-lg)] border border-line bg-surface/95 p-3 shadow-lift backdrop-blur-md lg:flex"
+      className="absolute left-3 top-3 z-20 hidden max-h-[calc(100%-4.75rem)] w-[200px] flex-col gap-2.5 overflow-y-auto rounded-[var(--radius-lg)] border border-line bg-surface/95 p-2.5 shadow-lift backdrop-blur-md lg:flex"
     >
       {isEraser ? (
         <>
@@ -407,31 +409,58 @@ export function PropertiesPanel() {
             </>
           )}
 
-          {/* Stroke width */}
-          {(isClosedShape || isArrowOrLine || isFreehand) && (
+          {/* Auto-shape toggle when Pen is active */}
+          {!single && activeTool === "pen" && (
             <div>
-              <SectionLabel>Stroke width</SectionLabel>
+              <SectionLabel>Smart ink</SectionLabel>
               <div className="flex gap-1">
-                {[
-                  { label: "Thin", w: isFreehand && activeTool === "highlighter" ? 12 : 1.5 },
-                  { label: "Medium", w: isFreehand && activeTool === "highlighter" ? 18 : 2.5 },
-                  { label: "Bold", w: isFreehand && activeTool === "highlighter" ? 28 : 4 },
-                ].map((opt) => (
-                  <SegButton
-                    key={opt.label}
-                    active={Math.abs(currentStrokeWidth - opt.w) < 0.6}
-                    title={opt.label}
-                    onClick={() => patchStyle({ strokeWidth: opt.w })}
-                  >
-                    <span
-                      className="w-4 rounded-full bg-current"
-                      style={{ height: opt.label === "Thin" ? 1.5 : opt.label === "Medium" ? 2.5 : 4 }}
-                    />
-                  </SegButton>
-                ))}
+                <SegButton
+                  active={autoShape}
+                  title="Auto-snap drawn circles, boxes, diamonds & lines (Shift+X)"
+                  onClick={toggleAutoShape}
+                >
+                  {autoShape ? "✦ Auto-shape: On" : "Auto-shape: Off"}
+                </SegButton>
               </div>
+              <p lang="bn" className="mt-1 text-[10px] leading-relaxed text-muted">
+                বৃত্ত/বক্স আঁকলে অটো নিখুঁত হবে; বাংলা/ইংরেজি অক্ষর স্মুথ থাকবে।
+              </p>
             </div>
           )}
+
+          {/* Stroke width */}
+          {(isClosedShape || isArrowOrLine || isFreehand) && (() => {
+            const widthOptions = [
+              { label: "Thin", w: isFreehand && activeTool === "highlighter" ? 12 : 1.5 },
+              { label: "Medium", w: isFreehand && activeTool === "highlighter" ? 18 : 2.5 },
+              { label: "Bold", w: isFreehand && activeTool === "highlighter" ? 28 : 4 },
+            ];
+            const closestOption = widthOptions.reduce((best, opt) =>
+              Math.abs(currentStrokeWidth - opt.w) < Math.abs(currentStrokeWidth - best.w)
+                ? opt
+                : best,
+            );
+            return (
+              <div>
+                <SectionLabel>Stroke width</SectionLabel>
+                <div className="flex gap-1">
+                  {widthOptions.map((opt) => (
+                    <SegButton
+                      key={opt.label}
+                      active={closestOption.label === opt.label}
+                      title={opt.label}
+                      onClick={() => patchStyle({ strokeWidth: opt.w })}
+                    >
+                      <span
+                        className="w-4 rounded-full bg-current"
+                        style={{ height: opt.label === "Thin" ? 1.5 : opt.label === "Medium" ? 2.5 : 4 }}
+                      />
+                    </SegButton>
+                  ))}
+                </div>
+              </div>
+            );
+          })()}
 
           {/* Stroke style */}
           {(isClosedShape || isArrowOrLine) && (

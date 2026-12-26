@@ -409,7 +409,7 @@ export function WorkspaceHeader({
             )}
           </div>
 
-          <div className="hidden items-center gap-0.5 rounded-[var(--radius-sm)] border border-line/80 bg-paper/70 px-0.5 py-0.5 lg:flex">
+          <div className="hidden items-center gap-0.5 rounded-[var(--radius-sm)] border border-line/80 bg-paper/70 px-0.5 py-0.5">
             <button
               type="button"
               onClick={() => setZoom(stepZoom(zoom, -1))}

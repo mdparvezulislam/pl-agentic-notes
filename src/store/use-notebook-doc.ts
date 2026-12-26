@@ -192,6 +192,7 @@ interface NotebookDocState {
   gridSnap: boolean;
   zenMode: boolean;
   toolLocked: boolean;
+  autoShape: boolean;
   shapeDefaults: ShapeDefaultsConfig;
 
   toolSettings: NotebookToolSettings;
@@ -234,6 +235,7 @@ interface NotebookDocState {
   toggleGridSnap: () => void;
   toggleZenMode: () => void;
   toggleToolLocked: () => void;
+  toggleAutoShape: () => void;
   updateShapeDefaults: (patch: Partial<ShapeDefaultsConfig>) => void;
   updateToolSetting: (tool: DrawingToolKey, patch: Partial<DrawingToolConfig>) => void;
   updateTextSetting: (patch: Partial<TextToolConfig>) => void;
@@ -325,6 +327,7 @@ export const useNotebookDoc = create<NotebookDocState>()(
     gridSnap: false,
     zenMode: false,
     toolLocked: false,
+    autoShape: true,
     shapeDefaults: {
       fillColor: "transparent",
       fillStyle: "hachure",
@@ -426,6 +429,17 @@ export const useNotebookDoc = create<NotebookDocState>()(
     setActiveTool: (tool) =>
       set((state) => {
         state.activeTool = tool;
+        if (
+          tool === "pen" ||
+          tool === "pencil" ||
+          tool === "highlighter" ||
+          tool === "eraser" ||
+          tool === "shape" ||
+          tool === "text" ||
+          tool === "sticky"
+        ) {
+          state.selectedIds = [];
+        }
       }),
 
     setShapeKind: (kind) =>
@@ -478,6 +492,11 @@ export const useNotebookDoc = create<NotebookDocState>()(
     toggleToolLocked: () =>
       set((state) => {
         state.toolLocked = !state.toolLocked;
+      }),
+
+    toggleAutoShape: () =>
+      set((state) => {
+        state.autoShape = !state.autoShape;
       }),
 
     updateShapeDefaults: (patch) =>

@@ -17,6 +17,16 @@ import {
   type ConnectorAnchor,
   type ConnectorCurve,
 } from "@/lib/notebooks/connectors";
+import {
+  buildRoughDiamondPath,
+  buildRoughEllipsePath,
+  buildRoughRectPath,
+} from "@/lib/notebooks/rough-paths";
+import {
+  recognizeDrawnStroke,
+  smoothHandwritingPoints,
+} from "@/lib/notebooks/shape-recognizer";
+import type { Arrowhead } from "@/lib/notebooks/elements";
 import { findStickyPlacementNextTo } from "@/lib/notebooks/placement";
 import { applyStyleToTextRange, clearRunStyleKey } from "@/lib/notebooks/text-runs";
 import { buildPageSummary } from "@/lib/ai/context";
@@ -93,12 +103,49 @@ function nextOpacityStep(current: number | undefined): number {
   return OPACITY_STEPS[(idx + 1) % OPACITY_STEPS.length];
 }
 
+function renderArrowheadSvg(kind: Arrowhead, color: string, transform: string) {
+  if (kind === "none") return null;
+  if (kind === "triangle") {
+    return <polygon points="0,0 -11,-5 -11,5" fill={color} transform={transform} />;
+  }
+  if (kind === "dot") {
+    return <circle cx={-4} cy={0} r={4} fill={color} transform={transform} />;
+  }
+  if (kind === "bar") {
+    return (
+      <line
+        x1={-1}
+        y1={-6}
+        x2={-1}
+        y2={6}
+        stroke={color}
+        strokeWidth={2.2}
+        strokeLinecap="round"
+        transform={transform}
+      />
+    );
+  }
+  // Open Excalidraw-style chevron arrow
+  return (
+    <path
+      d="M -11 -5.5 L 0 0 L -11 5.5"
+      fill="none"
+      stroke={color}
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      transform={transform}
+    />
+  );
+}
+
 const INK_FALLBACK = "#1B1712";
 
 type DragMode =
   | "pan"
   | "move"
   | "resize"
+  | "rotate"
   | "draw"
   | "lasso"
   | "marquee"
@@ -174,6 +221,9 @@ export function CanvasStage() {
     zoom,
     gridSnap,
     zenMode,
+    toolLocked,
+    autoShape,
+    shapeDefaults,
     addElement,
     updateElement,
     updateElementsBatch,
@@ -566,6 +616,69 @@ export function CanvasStage() {
         return;
       }
 
+      if (event.key === "Enter" && !isTypingTarget(event.target) && activePage) {
+        const state = useNotebookDoc.getState();
+        if (state.selectedIds.length === 1) {
+          const target = elements.find((el) => el.id === state.selectedIds[0]);
+          if (target && !target.style.locked) {
+            if (isBoundConnector(target)) {
+              event.preventDefault();
+              setEditingConnectorLabelId(target.id);
+              return;
+            }
+            if (
+              target.content.kind === "shape" &&
+              (target.content.shape === "rectangle" ||
+                target.content.shape === "ellipse" ||
+                target.content.shape === "diamond")
+            ) {
+              event.preventDefault();
+              event.stopPropagation();
+              setEditingId(target.id);
+              window.requestAnimationFrame(() => {
+                const ta = document.querySelector<HTMLTextAreaElement>(
+                  `[data-element-id="${target.id}"] textarea`,
+                );
+                if (ta) {
+                  ta.focus();
+                  const len = ta.value.length;
+                  ta.setSelectionRange(len, len);
+                }
+              });
+              return;
+            }
+          }
+        }
+      }
+
+      if (
+        (event.metaKey || event.ctrlKey) &&
+        !isTypingTarget(event.target) &&
+        activePage &&
+        (event.key === "ArrowUp" ||
+          event.key === "ArrowDown" ||
+          event.key === "ArrowLeft" ||
+          event.key === "ArrowRight")
+      ) {
+        const state = useNotebookDoc.getState();
+        if (state.selectedIds.length === 1) {
+          const source = elements.find((el) => el.id === state.selectedIds[0]);
+          if (source && isConnectableElement(source) && !source.style.locked) {
+            event.preventDefault();
+            const dir: ConnectorAnchor =
+              event.key === "ArrowRight"
+                ? "right"
+                : event.key === "ArrowLeft"
+                  ? "left"
+                  : event.key === "ArrowDown"
+                    ? "bottom"
+                    : "top";
+            spawnConnectedElement(source, dir);
+            return;
+          }
+        }
+      }
+
       if (event.key !== "Escape") return;
       if (connectingFromId) {
         setConnectingFromId(null);
@@ -867,10 +980,11 @@ export function CanvasStage() {
       return duplicate.id;
     }
 
+    const curve = shapeDefaults.curve;
     const geometry = computeConnectorEndpoints(fromEl, toEl, {
       fromAnchor,
       toAnchor,
-      curve: "curved",
+      curve,
     });
     const bounds = connectorBounds(geometry.start, geometry.end);
     const arrowId = crypto.randomUUID();
@@ -891,11 +1005,18 @@ export function CanvasStage() {
         toId: toEl.id,
         fromAnchor,
         toAnchor,
-        curve: "curved",
+        curve,
+        startArrowhead: "none",
+        endArrowhead: "arrow",
       },
-      style: { color: toolSettings.shape.color || readCanvasInk(), strokeWidth: 2 },
+      style: {
+        color: toolSettings.shape.color || readCanvasInk(),
+        strokeWidth: toolSettings.shape.strokeWidth ?? 2,
+        strokeStyle: shapeDefaults.strokeStyle,
+      },
       createdBy: "user",
     });
+    if (!toolLocked) setActiveTool("select");
     setSelectedIds([arrowId]);
     return arrowId;
   }
@@ -1371,6 +1492,21 @@ export function CanvasStage() {
         width: Math.max(44, gridSnap ? snapToGrid(rawW) : rawW),
         height: Math.max(36, gridSnap ? snapToGrid(rawH) : rawH),
       });
+      return;
+    }
+
+    if (drag.mode === "rotate") {
+      const [px, py] = toPageCoords(event);
+      const cx = drag.origX + drag.origW / 2;
+      const cy = drag.origY + drag.origH / 2;
+      if (!drag.moved) {
+        drag.moved = true;
+        commitHistorySnapshot();
+        drag.historyRecorded = true;
+      }
+      const rawDeg = (Math.atan2(py - cy, px - cx) * 180) / Math.PI + 90;
+      const snapped = event.shiftKey ? Math.round(rawDeg / 15) * 15 : Math.round(rawDeg);
+      updateElement(drag.id, { rotation: ((snapped % 360) + 360) % 360 });
     }
   }
 
@@ -1401,7 +1537,72 @@ export function CanvasStage() {
     clearLiveStrokeCanvas();
     if (points.length < 2 || !drawTool) return;
     const cfg = toolSettings[drawTool];
-    const bounds = strokeBounds(points);
+
+    // Draw-to-Shape (circle/box/diamond/line) + smooth handwriting beautification for Pen.
+    if (drawTool === "pen" && autoShape) {
+      const recognized = recognizeDrawnStroke(points);
+      if (recognized.kind === "shape") {
+        // Straight line drawn between two boxes auto-binds a live connector arrow!
+        if (recognized.shape === "line") {
+          const fromHit = findConnectTarget(recognized.start, "");
+          const toHit = fromHit ? findConnectTarget(recognized.end, fromHit.el.id) : null;
+          if (fromHit && toHit) {
+            createBoundConnector(fromHit.el, toHit.el, fromHit.anchor, toHit.anchor);
+            return;
+          }
+        }
+        addElement({
+          id: crypto.randomUUID(),
+          pageId: activePage.id,
+          type: "shape",
+          x: recognized.x,
+          y: recognized.y,
+          width: recognized.width,
+          height: recognized.height,
+          rotation: 0,
+          zIndex: maxZIndex + 1,
+          content: { kind: "shape", shape: recognized.shape },
+          style: {
+            color: cfg.color,
+            strokeWidth: Math.max(2, cfg.strokeWidth),
+            strokeStyle: shapeDefaults.strokeStyle,
+            fillColor: shapeDefaults.fillColor,
+            fillStyle: shapeDefaults.fillStyle,
+            edgeStyle: shapeDefaults.edgeStyle,
+            roughness: shapeDefaults.roughness,
+            opacity: cfg.opacity,
+          },
+          createdBy: "user",
+        });
+        return;
+      }
+
+      const smoothed = recognized.smoothedPoints;
+      const bounds = strokeBounds(smoothed);
+      addElement({
+        id: crypto.randomUUID(),
+        pageId: activePage.id,
+        type: "stroke",
+        x: bounds.x,
+        y: bounds.y,
+        width: bounds.width,
+        height: bounds.height,
+        rotation: 0,
+        zIndex: maxZIndex + 1,
+        content: { kind: "stroke", points: smoothed },
+        style: {
+          color: cfg.color,
+          strokeWidth: cfg.strokeWidth,
+          opacity: cfg.opacity,
+          tool: drawTool,
+        },
+        createdBy: "user",
+      });
+      return;
+    }
+
+    const finalPoints = drawTool === "pen" ? smoothHandwritingPoints(points) : points;
+    const bounds = strokeBounds(finalPoints);
     addElement({
       id: crypto.randomUUID(),
       pageId: activePage.id,
@@ -1412,7 +1613,7 @@ export function CanvasStage() {
       height: bounds.height,
       rotation: 0,
       zIndex: maxZIndex + 1,
-      content: { kind: "stroke", points },
+      content: { kind: "stroke", points: finalPoints },
       style: {
         color: cfg.color,
         strokeWidth: cfg.strokeWidth,
@@ -1505,10 +1706,16 @@ export function CanvasStage() {
       style: {
         color: toolSettings.shape.color,
         strokeWidth: toolSettings.shape.strokeWidth,
+        strokeStyle: shapeDefaults.strokeStyle,
+        fillColor: shapeDefaults.fillColor,
+        fillStyle: shapeDefaults.fillStyle,
+        edgeStyle: shapeDefaults.edgeStyle,
+        roughness: shapeDefaults.roughness,
         opacity: 1,
       },
       createdBy: "user",
     });
+    if (!toolLocked) setActiveTool("select");
     if (shapeKind === "rectangle" || shapeKind === "ellipse" || shapeKind === "diamond") {
       setSelectedIds([id]);
     }
@@ -1668,11 +1875,21 @@ export function CanvasStage() {
         const stroke = el.style.color ?? "var(--canvas-ink)";
         const strokeWidth = el.style.strokeWidth ?? 2;
         const dashArray = strokeDashArrayFor(el.style.strokeStyle, strokeWidth);
-        const fill =
-          el.style.fillColor === "transparent"
+        const rawFill = el.style.fillColor ?? "transparent";
+        const fillStyle = el.style.fillStyle ?? "solid";
+        const roughness = el.style.roughness ?? 0;
+        const edgeStyle = el.style.edgeStyle ?? "round";
+        const patternId = `fill-pat-${el.id}`;
+        const usesPattern = rawFill !== "transparent" && fillStyle !== "solid";
+        const svgFill =
+          rawFill === "transparent"
             ? "transparent"
-            : (el.style.fillColor ?? "var(--canvas-paper)");
-        const fillOpacity = el.style.fillColor === "transparent" ? 0 : 0.92;
+            : usesPattern
+              ? `url(#${patternId})`
+              : rawFill;
+        const fillOpacity = rawFill === "transparent" ? 0 : usesPattern ? 1 : 0.92;
+        const cornerRx = edgeStyle === "sharp" ? 0 : 12;
+
         return (
           <div
             className="relative h-full w-full"
@@ -1688,44 +1905,123 @@ export function CanvasStage() {
             }}
           >
             <svg className="pointer-events-none h-full w-full overflow-visible" aria-hidden="true">
-              {el.content.shape === "rectangle" && (
-                <rect
-                  x={1}
-                  y={1}
-                  width={Math.max(4, el.width - 2)}
-                  height={Math.max(4, el.height - 2)}
-                  rx={8}
-                  fill={fill}
-                  fillOpacity={fillOpacity}
-                  stroke={stroke}
-                  strokeWidth={strokeWidth}
-                  strokeDasharray={dashArray}
-                />
+              {usesPattern && (
+                <defs>
+                  <pattern
+                    id={patternId}
+                    width="10"
+                    height="10"
+                    patternUnits="userSpaceOnUse"
+                    patternTransform="rotate(42)"
+                  >
+                    <line x1="0" y1="0" x2="0" y2="10" stroke={rawFill} strokeWidth="2.4" />
+                    {fillStyle === "cross-hatch" && (
+                      <line x1="0" y1="0" x2="10" y2="0" stroke={rawFill} strokeWidth="2" />
+                    )}
+                  </pattern>
+                </defs>
               )}
-              {el.content.shape === "ellipse" && (
-                <ellipse
-                  cx={el.width / 2}
-                  cy={el.height / 2}
-                  rx={Math.max(4, el.width / 2 - 1)}
-                  ry={Math.max(4, el.height / 2 - 1)}
-                  fill={fill}
-                  fillOpacity={fillOpacity}
-                  stroke={stroke}
-                  strokeWidth={strokeWidth}
-                  strokeDasharray={dashArray}
-                />
-              )}
-              {el.content.shape === "diamond" && (
-                <polygon
-                  points={`${el.width / 2},2 ${Math.max(4, el.width - 2)},${el.height / 2} ${el.width / 2},${Math.max(4, el.height - 2)} 2,${el.height / 2}`}
-                  fill={fill}
-                  fillOpacity={fillOpacity}
-                  stroke={stroke}
-                  strokeWidth={strokeWidth}
-                  strokeDasharray={dashArray}
-                  strokeLinejoin="round"
-                />
-              )}
+              {el.content.shape === "rectangle" &&
+                (roughness > 0 ? (
+                  <g>
+                    <rect
+                      x={2}
+                      y={2}
+                      width={Math.max(4, el.width - 4)}
+                      height={Math.max(4, el.height - 4)}
+                      rx={cornerRx}
+                      fill={svgFill}
+                      fillOpacity={fillOpacity}
+                      stroke="none"
+                    />
+                    <path
+                      d={buildRoughRectPath(el.id, el.width, el.height, roughness, edgeStyle === "round")}
+                      fill="none"
+                      stroke={stroke}
+                      strokeWidth={strokeWidth}
+                      strokeDasharray={dashArray}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </g>
+                ) : (
+                  <rect
+                    x={1}
+                    y={1}
+                    width={Math.max(4, el.width - 2)}
+                    height={Math.max(4, el.height - 2)}
+                    rx={cornerRx}
+                    fill={svgFill}
+                    fillOpacity={fillOpacity}
+                    stroke={stroke}
+                    strokeWidth={strokeWidth}
+                    strokeDasharray={dashArray}
+                  />
+                ))}
+              {el.content.shape === "ellipse" &&
+                (roughness > 0 ? (
+                  <g>
+                    <ellipse
+                      cx={el.width / 2}
+                      cy={el.height / 2}
+                      rx={Math.max(4, el.width / 2 - 2)}
+                      ry={Math.max(4, el.height / 2 - 2)}
+                      fill={svgFill}
+                      fillOpacity={fillOpacity}
+                      stroke="none"
+                    />
+                    <path
+                      d={buildRoughEllipsePath(el.id, el.width, el.height, roughness)}
+                      fill="none"
+                      stroke={stroke}
+                      strokeWidth={strokeWidth}
+                      strokeDasharray={dashArray}
+                      strokeLinecap="round"
+                    />
+                  </g>
+                ) : (
+                  <ellipse
+                    cx={el.width / 2}
+                    cy={el.height / 2}
+                    rx={Math.max(4, el.width / 2 - 1)}
+                    ry={Math.max(4, el.height / 2 - 1)}
+                    fill={svgFill}
+                    fillOpacity={fillOpacity}
+                    stroke={stroke}
+                    strokeWidth={strokeWidth}
+                    strokeDasharray={dashArray}
+                  />
+                ))}
+              {el.content.shape === "diamond" &&
+                (roughness > 0 ? (
+                  <g>
+                    <polygon
+                      points={`${el.width / 2},2 ${Math.max(4, el.width - 2)},${el.height / 2} ${el.width / 2},${Math.max(4, el.height - 2)} 2,${el.height / 2}`}
+                      fill={svgFill}
+                      fillOpacity={fillOpacity}
+                      stroke="none"
+                    />
+                    <path
+                      d={buildRoughDiamondPath(el.id, el.width, el.height, roughness)}
+                      fill="none"
+                      stroke={stroke}
+                      strokeWidth={strokeWidth}
+                      strokeDasharray={dashArray}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </g>
+                ) : (
+                  <polygon
+                    points={`${el.width / 2},2 ${Math.max(4, el.width - 2)},${el.height / 2} ${el.width / 2},${Math.max(4, el.height - 2)} 2,${el.height / 2}`}
+                    fill={svgFill}
+                    fillOpacity={fillOpacity}
+                    stroke={stroke}
+                    strokeWidth={strokeWidth}
+                    strokeDasharray={dashArray}
+                    strokeLinejoin="round"
+                  />
+                ))}
               {el.content.shape === "line" && (
                 <line
                   x1={0}
@@ -1888,15 +2184,16 @@ export function CanvasStage() {
     : 0;
   const toolbarTop = singleSelected ? Math.max(8, singleSelected.y - 46) : 0;
 
-  const multiSelectionBounds = useMemo(() => {
-    if (selectedElements.length < 2) return null;
-    const minX = Math.min(...selectedElements.map((el) => el.x));
-    const minY = Math.min(...selectedElements.map((el) => el.y));
-    return {
-      left: Math.min(PAGE_WIDTH - 220, Math.max(8, minX)),
-      top: Math.max(8, minY - 40),
-    };
-  }, [selectedElements]);
+  const multiSelectionBounds =
+    selectedElements.length >= 2
+      ? {
+          left: Math.min(
+            PAGE_WIDTH - 220,
+            Math.max(8, Math.min(...selectedElements.map((el) => el.x))),
+          ),
+          top: Math.max(8, Math.min(...selectedElements.map((el) => el.y)) - 40),
+        }
+      : null;
 
   const pageTouchClass =
     drawTool || activeTool === "eraser" || activeTool === "lasso" || activeTool === "shape"
@@ -1917,7 +2214,7 @@ export function CanvasStage() {
     <div
       ref={scrollRef}
       className={`${zenMode ? "" : "desk-grid"} relative flex-1 overflow-auto bg-paper-deep/40 ${
-        zenMode ? "px-2 py-4 sm:p-6" : "px-2 pb-28 pt-2 sm:p-8 sm:pb-32"
+        zenMode ? "px-2 py-4 sm:p-6" : "px-2 pb-24 pt-2 sm:px-8 sm:pb-16 md:pt-24"
       } ${cursorClass}`}
       data-canvas-scroller="1"
     >
@@ -2150,12 +2447,18 @@ export function CanvasStage() {
                         strokeWidth={connStrokeWidth}
                         strokeDasharray={connDashArray}
                         strokeLinecap="round"
+                        strokeLinejoin="round"
                       />
-                      <polygon
-                        points="0,0 -11,-5 -11,5"
-                        fill={arrowStroke}
-                        transform={headTransform}
-                      />
+                      {renderArrowheadSvg(
+                        conn.content.startArrowhead ?? "none",
+                        arrowStroke,
+                        `translate(${geom.start.x.toFixed(1)}, ${geom.start.y.toFixed(1)}) rotate(${geom.startAngleDeg.toFixed(1)})`,
+                      )}
+                      {renderArrowheadSvg(
+                        conn.content.endArrowhead ?? "arrow",
+                        arrowStroke,
+                        headTransform,
+                      )}
                       {conn.content.label && editingConnectorLabelId !== conn.id && (
                         <g
                           transform={`translate(${geom.mid.x.toFixed(1)}, ${geom.mid.y.toFixed(1)})`}
@@ -2324,6 +2627,7 @@ export function CanvasStage() {
                 height: el.height,
                 zIndex: el.zIndex,
                 opacity: el.style.opacity ?? 1,
+                transform: el.rotation ? `rotate(${el.rotation}deg)` : undefined,
               };
 
               if (el.type === "text" && hasFill) {
@@ -2385,8 +2689,38 @@ export function CanvasStage() {
                     width: el.width + 2,
                     height: el.height + 2,
                     zIndex: el.zIndex + 1,
+                    transform: el.rotation ? `rotate(${el.rotation}deg)` : undefined,
                   }}
                 >
+                  {!el.style.locked && activeTool === "select" && selectedElements.length === 1 && (
+                    <button
+                      type="button"
+                      aria-label="Rotate element"
+                      title="Drag to rotate (Shift for 15° steps)"
+                      onPointerDown={(event) => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        const captureEl = capturePointer(event);
+                        dragRef.current = {
+                          mode: "rotate",
+                          pointerId: event.pointerId,
+                          captureEl,
+                          startX: event.clientX,
+                          startY: event.clientY,
+                          origX: el.x,
+                          origY: el.y,
+                          origW: el.width,
+                          origH: el.height,
+                          scrollLeft: 0,
+                          scrollTop: 0,
+                          id: el.id,
+                          moved: false,
+                          historyRecorded: false,
+                        };
+                      }}
+                      className="pointer-events-auto absolute -top-7 left-1/2 h-3.5 w-3.5 -translate-x-1/2 cursor-grab rounded-full border-2 border-accent bg-surface shadow-xs hover:scale-125 active:cursor-grabbing"
+                    />
+                  )}
                   {el.style.locked && (
                     <span className="absolute -right-2 -top-2 inline-flex h-5 w-5 items-center justify-center rounded-full border border-line-strong bg-surface text-ink-soft shadow-xs">
                       <svg viewBox="0 0 16 16" className="h-3 w-3" aria-hidden="true">
@@ -2556,7 +2890,7 @@ export function CanvasStage() {
                   const target = event.target as HTMLElement;
                   if (target.closest("button")) event.preventDefault();
                 }}
-                className="absolute z-[60] flex max-w-[calc(100%-16px)] flex-wrap items-center gap-1 rounded-[var(--radius-md)] border border-line bg-surface p-1 shadow-lift"
+                className="absolute z-[60] flex max-w-[calc(100%-16px)] flex-wrap items-center gap-1 rounded-[var(--radius-md)] border border-line bg-surface p-1 shadow-lift lg:hidden"
                 style={{ left: toolbarLeft, top: toolbarTop }}
               >
                 {(singleSelected.content.kind === "text" ||
